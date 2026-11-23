@@ -27,7 +27,7 @@ pub struct Ctx<'a> {
 
 pub type Stage = fn(&mut Romfs, &Ctx, &mut Vec<Out>) -> Res<()>;
 
-pub const STAGES: [(&str, Stage); 37] = [
+pub const STAGES: [(&str, Stage); 38] = [
     ("boss heart chests", boss_hearts),
     ("trap chests", trap_chests),
     ("songs", songs),
@@ -62,10 +62,18 @@ pub const STAGES: [(&str, Stage); 37] = [
     ("dpad items", dpad),
     ("pot rows", pot_rows),
     ("start defaults", start_defaults),
+    ("triforce hunt", triforce),
     ("scrub rows", scrub_rows),
     ("debug location names", debug_names),
     ("threads of time keys", key_log),
 ];
+
+fn triforce(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
+    match c.p.triforce {
+        Some(h) => crate::triforce::stage(rf, h, c.work, more),
+        None => Ok(()),
+    }
+}
 
 fn key_log(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     let mut kp: crate::key_log::Plan = crate::key_log::plan(c.d, c.seed, c.p.souls)?;
