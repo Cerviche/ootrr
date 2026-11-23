@@ -109,6 +109,9 @@ pub fn allowed(d: &Data, w: &World, p: &Plan, it: ItemId, l: LocId) -> bool {
     let Some(i) = d.item(&w.items.names[it]) else {
         return false;
     };
+    if i.name == crate::triforce::ITEM {
+        return p.triforce.is_some() && crate::triforce::spot_ok(d, name);
+    }
     if !buildable(d, w, p, it, l) {
         return false;
     }
@@ -314,6 +317,9 @@ pub fn prepare(d: &Data, s: &Settings, seed: &str, plando: &[Entry]) -> Res<Prep
     if p.rewards.trade {
         let n: Vec<String> = crate::open_world::trade_shuffle::pool(d, &w, &pk.free, &mut base)?;
         p.notes.extend(n);
+    }
+    if let Some(h) = p.triforce {
+        crate::triforce::fill_pool(d, &w, h, &pk.free, &mut base, seed)?;
     }
     let ex: Vec<String> = check_excluded(d, &w, &p, &pk.free, &base)?;
     p.notes.extend(ex);
