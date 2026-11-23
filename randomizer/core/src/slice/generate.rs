@@ -293,7 +293,7 @@ pub fn prepare(d: &Data, s: &Settings, seed: &str, plando: &[Entry]) -> Res<Prep
     if p.world.on() && !pk.free.iter().any(|l| pu::listed(d, &w.locs[*l].name)) {
         p.notes.retain(|n| !pu::is_note(n));
     }
-    let base: Placement = pooled(d, &w, &mut p, &vanilla, &pk.free, seed)?;
+    let base: Placement = pooled(d, s, &w, &mut p, &vanilla, &pk.free, seed)?;
     let gates: Option<crate::entr::Layout> = crate::entr::choose(s, &mut w, seed, &base, &pk.free)?;
     let spawn: Option<crate::spawn::Roll> = if p.spawn && p.no_logic {
         let mut real: World = crate::slice::no_logic::real_world(d, &p, lay.as_ref(), seed, gates.as_ref(), None)?;
@@ -339,13 +339,16 @@ pub fn shuffled(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>, seed
     Ok((w, vanilla, pk))
 }
 
-pub fn pooled(d: &Data, w: &World, p: &mut Plan, vanilla: &Placement, free: &[LocId], seed: &str) -> Res<Placement> {
+pub fn pooled(d: &Data, s: &Settings, w: &World, p: &mut Plan, vanilla: &Placement, free: &[LocId], seed: &str) -> Res<Placement> {
     let mut kept: Placement = restore_upgrades(w, d, vanilla, free, &|it: ItemId, l: LocId| allowed(d, w, p, it, l));
     let n: Vec<String> = crate::child_wallet::pool(d, w, p, free, &mut kept)?;
     p.notes.extend(n);
     p.notes.push(p.bag.note().to_string());
     let (mut base, gone): (Placement, Vec<String>) = crate::start_items::pool::base(d, w, p, &kept, free)?;
     p.notes.extend(gone);
+    if let Some(note) = crate::start_items::pool::adjust_hearts(w, s, seed, &mut base, free)? {
+        p.notes.push(note);
+    }
     if p.souls.on() {
         let n: Vec<String> = crate::boss_souls::pool::add(d, w, p, free, &mut base)?;
         p.notes.extend(n);
