@@ -126,6 +126,7 @@ pub mod teleport_sim;
 pub mod teleport_start;
 pub mod trap_rooms;
 pub mod triforce;
+pub mod triforce_look;
 
 pub const TITLE_ID: &str = "0400486024DEC000";
 

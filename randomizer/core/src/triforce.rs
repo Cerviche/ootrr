@@ -24,7 +24,7 @@ pub const GOAL: &str = "triforce_goal_per_world";
 pub const ITEM: &str = "Triforce Piece";
 pub const LOGIC_ITEM: &str = "Triforce_Piece";
 pub const MAX: u16 = 200;
-pub const CARRIER: &str = "TBox_Rupee_Green";
+pub const CARRIER: &str = crate::triforce_look::ACTOR;
 pub const COUNTER: &str = "OOTRR_TriforcePieceNum";
 pub const ENTRY: &str = "Success_Triforce";
 pub const ROOT_ENTRY: &str = "Success_";
@@ -174,9 +174,9 @@ pub fn message_id(label: &str) -> String {
 
 pub fn text(k: u16, goal: u16) -> String {
     if k > goal {
-        format!("You found a Triforce Piece!\n{k} of {goal}. The Triforce is already complete.")
+        format!("Triforce Pieces: {k} of {goal}.\nThe Triforce is already complete.")
     } else {
-        format!("You found a Triforce Piece!\n{k} of {goal}.")
+        format!("Triforce Pieces: {k} of {goal}.")
     }
 }
 
