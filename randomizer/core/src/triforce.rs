@@ -23,7 +23,20 @@ pub const COUNT: &str = "triforce_count_per_world";
 pub const GOAL: &str = "triforce_goal_per_world";
 pub const ITEM: &str = "Triforce Piece";
 pub const LOGIC_ITEM: &str = "Triforce_Piece";
-pub const MAX: u16 = 200;
+pub const MAX: u16 = 100;
+pub const MAX_SETTING: i64 = MAX as i64;
+pub const GANON_SETTING: &str = "triforce_hunt_ganon";
+pub const GANON_NUM: u16 = 180;
+pub const BRIDGE_VALUE: &str = "triforce";
+pub const BRIDGE_COUNT: &str = "bridge_triforce";
+pub const BRIDGE_NUM: u16 = 181;
+pub const LACS_VALUE: &str = "lacs_triforce";
+pub const LACS_COUNT: &str = "lacs_triforce";
+pub const LACS_NUM: u16 = 182;
+pub const BRIDGE_FLAG: &str = "OOTRR_TriforceBridge";
+pub const LACS_FLAG: &str = "OOTRR_TriforceLacs";
+pub const BRIDGE_FLAGS: [&str; 1] = [BRIDGE_FLAG];
+pub const LACS_FLAGS: [&str; 1] = [LACS_FLAG];
 pub const CARRIER: &str = crate::triforce_look::ACTOR;
 pub const COUNTER: &str = "OOTRR_TriforcePieceNum";
 pub const ENTRY: &str = "Success_Triforce";
@@ -41,6 +54,7 @@ const GAME: &str = "GameSystemActor";
 const UI: &str = "UISystemActor";
 const WAITER: &str = "EventSystemActor";
 const WAIT: &str = "EventWait";
+const SET: &str = "EventTriggerSetGameDataBool";
 const GET_EVENT: &str = "GetEventName";
 
 pub const JUNK: [&str; 20] = [
@@ -70,18 +84,123 @@ pub const JUNK: [&str; 20] = [
 pub struct Hunt {
     pub count: u16,
     pub goal: u16,
+    pub ganon: bool,
+    pub key: bool,
+    pub bridge: Option<u16>,
+    pub lacs: Option<u16>,
 }
 
 impl Hunt {
-    pub fn logic(&self) -> [(&'static str, &'static str); 2] {
-        [(SETTING, "true"), (GOAL, num(self.goal))]
+    pub fn new(count: u16, goal: u16) -> Hunt {
+        Hunt { count, goal, ganon: false, key: false, bridge: None, lacs: None }
+    }
+
+    pub fn logic(&self) -> Vec<(&'static str, &'static str)> {
+        let mut out: Vec<(&'static str, &'static str)> = vec![(SETTING, "true"), (GOAL, num(self.goal))];
+        if self.ganon {
+            out.push((GANON_SETTING, "true"));
+        }
+        if self.key {
+            out.push((KEY_SETTING, KEY_VALUE));
+        }
+        out
+    }
+
+    pub fn flags(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        if self.bridge.is_some() {
+            out.push(BRIDGE_FLAG.to_string());
+        }
+        if self.lacs.is_some() {
+            out.push(LACS_FLAG.to_string());
+        }
+        out
+    }
+
+    pub fn sets_at(&self, k: u16) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        if self.bridge == Some(k) {
+            out.push(BRIDGE_FLAG.to_string());
+        }
+        if self.lacs == Some(k) {
+            out.push(LACS_FLAG.to_string());
+        }
+        if self.key && k == self.goal {
+            out.push(crate::dungeon_credit::flag(crate::slice::dungeon_items::GANON, "IsGetBossKey"));
+        }
+        out
+    }
+
+    pub fn done_label(&self) -> &'static str {
+        match (self.ganon, self.key) {
+            (false, _) => DONE,
+            (true, true) => DONE_KEY,
+            (true, false) => DONE_GANON,
+        }
     }
 
     pub fn note(&self) -> String {
-        format!(
-            "Triforce Hunt: {} Triforce Pieces are shuffled into chests and {} of them win the game. Each piece adds one to a saved counter and says how many you have. The piece that reaches the goal saves the game and rolls the credits.",
+        let end: &str = match (self.ganon, self.key) {
+            (false, _) => "The piece that reaches the goal saves the game and rolls the credits.",
+            (true, true) => "The piece that reaches the goal gives Ganon's Boss Key, and you win by defeating Ganon.",
+            (true, false) => "Reaching the goal does not end the game: Zelda gives Ganon's Boss Key in the Light Arrows Cutscene, and you win by defeating Ganon.",
+        };
+        let mut s: String = format!(
+            "Triforce Hunt: {} Triforce Pieces are shuffled into chests and {} of them are needed. Each piece adds one to a saved counter and says how many you have. {end}",
             self.count, self.goal
-        )
+        );
+        if let Some(n) = self.bridge {
+            s.push_str(&format!(" The Rainbow Bridge appears at {n} pieces."));
+        }
+        if let Some(n) = self.lacs {
+            s.push_str(&format!(" The Light Arrows Cutscene plays at {n} pieces."));
+        }
+        s
+    }
+}
+
+pub const KEY_SETTING: &str = "shuffle_ganon_bosskey";
+pub const KEY_VALUE: &str = "triforce";
+pub const GIFT_LOC: &str = "Gift from Sages";
+pub const GANON_KEY: &str = "Boss Key (Ganons Castle)";
+pub const DONE_KEY: &str = "OOTRR_TriforceDoneKey";
+pub const DONE_GANON: &str = "OOTRR_TriforceDoneGanon";
+pub const DONE_KEY_TEXT: &str = "The Triforce is complete!\nYou got Ganon's Boss Key. Now defeat Ganon.";
+pub const DONE_GANON_TEXT: &str = "The Triforce is complete!\nNow defeat Ganon.";
+
+pub fn settle(h: &mut Hunt, ganon_key: &mut crate::slice::support::Keep, bridge: Option<crate::medal_gate::Goal>, lacs: Option<crate::medal_gate::Goal>, bad: &mut Vec<String>) {
+    use crate::slice::support::Keep;
+    for (g, what, slot) in [(bridge, BRIDGE_COUNT, &mut h.bridge), (lacs, LACS_COUNT, &mut h.lacs)] {
+        if let Some(g) = g.filter(|g| g.is_triforce()) {
+            let n: u16 = u16::from(g.n());
+            if n > h.count {
+                bad.push(format!("{what} is {n}, more than the {} Triforce Pieces in the pool", h.count));
+            }
+            *slot = Some(n);
+        }
+    }
+    if !h.ganon {
+        return;
+    }
+    let lacs_pieces: bool = lacs.is_some_and(|g| g.is_triforce());
+    match *ganon_key {
+        Keep::Dungeon => {
+            *ganon_key = Keep::Triforce;
+            h.key = true;
+        }
+        Keep::Lacs if lacs_pieces => {}
+        _ => bad.push(format!(
+            "{GANON_SETTING} is on, so the Triforce must gate Ganon: set Ganon's Boss Key to its default (the last needed piece gives it) or to LACS - Triforce Pieces"
+        )),
+    }
+}
+
+pub fn needs_hunt(bridge: Option<crate::medal_gate::Goal>, lacs: Option<crate::medal_gate::Goal>, bad: &mut Vec<String>) {
+    if bridge.is_some_and(|g| g.is_triforce()) {
+        bad.push(format!("bridge is {BRIDGE_VALUE}, which needs {SETTING} on so that Triforce Pieces exist"));
+    }
+    if lacs.is_some_and(|g| g.is_triforce()) {
+        bad.push(format!("shuffle_ganon_bosskey is {LACS_VALUE}, which needs {SETTING} on so that Triforce Pieces exist"));
     }
 }
 
@@ -115,7 +234,12 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Option<Hunt> {
         bad.push(format!("{GOAL} is {goal}, it must be at least 1 and at most {COUNT} ({count})"));
         return None;
     }
-    Some(Hunt { count: count as u16, goal: goal as u16 })
+    let mut h: Hunt = Hunt::new(count as u16, goal as u16);
+    h.ganon = s.flag(GANON_SETTING).unwrap_or_else(|e| {
+        bad.push(e.to_string());
+        false
+    });
+    Some(h)
 }
 
 pub fn goal_rule(over: &[(&str, &str)]) -> Option<String> {
@@ -123,6 +247,9 @@ pub fn goal_rule(over: &[(&str, &str)]) -> Option<String> {
         return None;
     }
     let g: &str = over.iter().find(|(k, _)| *k == GOAL).map(|(_, v)| *v)?;
+    if over.iter().any(|(k, v)| *k == GANON_SETTING && *v == "true") {
+        return Some(format!("Triforce and ({LOGIC_ITEM}, {g})"));
+    }
     Some(format!("({LOGIC_ITEM}, {g})"))
 }
 
@@ -153,6 +280,11 @@ pub fn fill_pool(d: &Data, w: &World, h: Hunt, free: &[LocId], base: &mut Placem
     r.shuffle(&mut cand);
     for l in cand.iter().take(usize::from(h.count)) {
         base.put(*l, piece);
+    }
+    if h.key {
+        let gift: LocId = w.loc(GIFT_LOC).ok_or_else(|| E::Msg(format!("{GIFT_LOC} is not in the logic world")))?;
+        let key: ItemId = w.item(GANON_KEY).ok_or_else(|| E::Msg(format!("{GANON_KEY} is not in the logic item list")))?;
+        base.put(gift, key);
     }
     Ok(h.note())
 }
@@ -306,24 +438,40 @@ pub fn credit(f: &mut Flow, h: Hunt, end: &Ending) -> Res<()> {
     let (gs, save): (u16, u16) = action_slot(f, GAME, SAVE)?;
     let (_, banc): (u16, u16) = action_slot(f, GAME, BANC)?;
     let (ui, roll): (u16, u16) = action_slot(f, UI, ROLL)?;
+    let (_, set): (u16, u16) = action_slot(f, HOLDER, SET)?;
     let base: usize = f.events.len();
     let n: usize = usize::from(h.count);
-    let q_at = |k: usize| base + 3 + 2 * (k - 1);
-    let after: usize = base + 3 + 2 * n;
+    let mut starts: Vec<usize> = Vec::with_capacity(n + 1);
+    let mut at: usize = base + 3;
+    for k in 1..=n {
+        starts.push(at);
+        at += 2 + h.sets_at(k as u16).len();
+    }
+    let after: usize = at;
     push(f, Ev::Action { next: idx(base + 1)?, actor: g, act: add, params: Some(add_int(COUNTER.to_string())) })?;
     push(f, give(idx(base + 2)?))?;
-    push(f, Ev::Action { next: idx(q_at(1))?, actor: w, act: wt, params: Some(wait()) })?;
+    push(f, Ev::Action { next: idx(starts[0])?, actor: w, act: wt, params: Some(wait()) })?;
     for k in 1..=n {
-        let above: u16 = if k < n { idx(q_at(k + 1))? } else { NONE };
-        let cases: Vec<Case> = vec![Case { val: 0, ev: NONE }, Case { val: 1, ev: idx(q_at(k) + 1)? }, Case { val: 2, ev: above }];
+        let start: usize = starts[k - 1];
+        let above: u16 = if k < n { idx(starts[k])? } else { NONE };
+        let cases: Vec<Case> = vec![Case { val: 0, ev: NONE }, Case { val: 1, ev: idx(start + 1)? }, Case { val: 2, ev: above }];
         push(f, Ev::Switch { actor: q_actor, query: q, cases, params: Some(int_query(k as u16)) })?;
+        let sets: Vec<String> = h.sets_at(k as u16);
+        for (j, flag) in sets.iter().enumerate() {
+            push(f, Ev::Action { next: idx(start + 2 + j)?, actor: g, act: set, params: Some(crate::dungeon_credit::set_bool(flag.clone())) })?;
+        }
         let next: u16 = if k == usize::from(h.goal) { idx(after)? } else { NONE };
         push(f, Ev::Action { next, actor: t, act: say, params: Some(talk(message_id(&label(k as u16)))) })?;
     }
-    push(f, Ev::Action { next: idx(after + 1)?, actor: t, act: say, params: Some(talk(message_id(DONE))) })?;
-    push(f, Ev::Action { next: idx(after + 2)?, actor: gs, act: save, params: None })?;
-    push(f, Ev::Action { next: idx(after + 3)?, actor: ui, act: roll, params: None })?;
-    push(f, Ev::Action { next: NONE, actor: gs, act: banc, params: end.banc.clone() })?;
+    if h.ganon {
+        push(f, Ev::Action { next: idx(after + 1)?, actor: t, act: say, params: Some(talk(message_id(h.done_label()))) })?;
+        push(f, Ev::Action { next: NONE, actor: gs, act: save, params: None })?;
+    } else {
+        push(f, Ev::Action { next: idx(after + 1)?, actor: t, act: say, params: Some(talk(message_id(DONE))) })?;
+        push(f, Ev::Action { next: idx(after + 2)?, actor: gs, act: save, params: None })?;
+        push(f, Ev::Action { next: idx(after + 3)?, actor: ui, act: roll, params: None })?;
+        push(f, Ev::Action { next: NONE, actor: gs, act: banc, params: end.banc.clone() })?;
+    }
     f.entries.push(Entry { name: ENTRY.to_string(), subs: vec![idx(base + 1)?], vars: Vec::new(), main: idx(base)?, pad });
     if let Some(m) = crate::dungeon_credit::sound(f).first() {
         return Err(E::Msg(format!("triforce: the chest flow is broken after the new entry, {m}")));
@@ -350,6 +498,8 @@ pub fn text_file(raw: &[u8], h: Hunt) -> Res<Vec<u8>> {
         m.put_markup(&label(k), &text(k, h.goal))?;
     }
     m.put_markup(DONE, DONE_TEXT)?;
+    m.put_markup(DONE_KEY, DONE_KEY_TEXT)?;
+    m.put_markup(DONE_GANON, DONE_GANON_TEXT)?;
     crate::sarc::set(&mut es, FILE, m.write()?);
     crate::sarc::write(&es)
 }
@@ -363,9 +513,10 @@ pub fn table_file(raw: &[u8], analyzed: bool) -> Res<Vec<u8>> {
     y.write()
 }
 
-pub fn list_file(raw: &[u8]) -> Res<Vec<u8>> {
+pub fn list_file(raw: &[u8], h: Hunt) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
     crate::ap::saved::add_ints(&mut y, &[COUNTER.to_string()])?;
+    crate::ap::saved::add_bools(&mut y, &h.flags())?;
     y.write()
 }
 
@@ -390,7 +541,7 @@ pub fn stage(rf: &mut Romfs, h: Hunt, work: &std::path::Path, more: &mut Vec<Out
     }
     late(rf, work, more, SETTING_TABLE, |raw: &[u8]| table_file(raw, false))?;
     late(rf, work, more, ANALYZED_TABLE, |raw: &[u8]| table_file(raw, true))?;
-    late(rf, work, more, crate::chest_slot::LIST, list_file)?;
+    late(rf, work, more, crate::chest_slot::LIST, |raw: &[u8]| list_file(raw, h))?;
     for l in crate::hints::languages(rf)? {
         late(rf, work, more, &l, |raw: &[u8]| text_file(raw, h))?;
     }
@@ -400,6 +551,15 @@ pub fn stage(rf: &mut Romfs, h: Hunt, work: &std::path::Path, more: &mut Vec<Out
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_triforce_choices_come_last_so_old_settings_strings_keep_their_meaning() {
+        let s: crate::settings::Schema = crate::settings::list::build();
+        for (id, v) in [("bridge", BRIDGE_VALUE), ("shuffle_ganon_bosskey", LACS_VALUE)] {
+            let last: Option<&str> = s.settings.iter().find(|x| x.id == id).and_then(|x| x.choices.last()).map(|c| c.id.as_str());
+            assert_eq!(last, Some(v), "{id}");
+        }
+    }
 
     fn real() -> Option<std::path::PathBuf> {
         let p: std::path::PathBuf = ootrr_game::test_romfs::path();
@@ -435,7 +595,7 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let end: Ending = ending(&mut rf).unwrap();
         assert!(end.banc.as_ref().is_some_and(|c| c.items.iter().any(|(k, v)| k == "NextBanc" && *v == Val::Str("Demo_ShootingLocation_Tapestry_ED".to_string()))));
-        let h: Hunt = Hunt { count: 5, goal: 3 };
+        let h: Hunt = Hunt::new(5, 3);
         for path in [SMALL_FLOW, BIG_FLOW] {
             let out: Vec<u8> = flow_file(&rf.read_zs(path).unwrap(), h, &end).unwrap();
             let b: Bf = Bf::parse(&out).unwrap();
@@ -484,7 +644,7 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let h: Hunt = Hunt { count: 4, goal: 2 };
+        let h: Hunt = Hunt::new(4, 2);
         let lang: String = crate::hints::languages(&rf).unwrap().into_iter().find(|l| l.contains("USen")).unwrap();
         let t: Vec<u8> = text_file(&rf.read_zs(&lang).unwrap(), h).unwrap();
         let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&t).unwrap();
@@ -503,7 +663,7 @@ mod tests {
                 }
             }
         }
-        let list: Byml = Byml::parse(&list_file(&rf.read_zs(crate::chest_slot::LIST).unwrap()).unwrap()).unwrap();
+        let list: Byml = Byml::parse(&list_file(&rf.read_zs(crate::chest_slot::LIST).unwrap(), h).unwrap()).unwrap();
         let h32: u32 = crate::ap::saved::hash(COUNTER);
         let ints: &[Node] = list.root.get("Data").and_then(|d| d.get("Int")).and_then(|v| v.as_arr()).unwrap();
         assert_eq!(ints.iter().filter(|r| r.get("Hash") == Some(&Node::U32(h32))).count(), 1);
@@ -535,16 +695,86 @@ mod tests {
     }
 
     #[test]
+    fn beating_ganon_takes_the_key_from_the_goal_piece_or_from_lacs_pieces_and_refuses_other_keys() {
+        use crate::medal_gate::Goal;
+        use crate::slice::support::Keep;
+        let mut h: Hunt = Hunt::new(30, 20);
+        h.ganon = true;
+        let mut bad: Vec<String> = Vec::new();
+        let mut key: Keep = Keep::Dungeon;
+        settle(&mut h, &mut key, Some(Goal::TriforceBridge(10)), None, &mut bad);
+        assert!(bad.is_empty(), "{bad:?}");
+        assert_eq!(key, Keep::Triforce);
+        assert!(h.key && h.bridge == Some(10));
+        assert_eq!(h.sets_at(10), vec![BRIDGE_FLAG.to_string()]);
+        assert_eq!(h.sets_at(20), vec!["DungeonInfo.InsideGanonCastle.IsGetBossKey".to_string()]);
+        assert!(h.logic().contains(&(KEY_SETTING, KEY_VALUE)) && h.logic().contains(&(GANON_SETTING, "true")));
+        let mut h: Hunt = Hunt::new(30, 20);
+        h.ganon = true;
+        let mut key: Keep = Keep::Lacs;
+        settle(&mut h, &mut key, None, Some(Goal::TriforceLacs(15)), &mut bad);
+        assert!(bad.is_empty(), "{bad:?}");
+        assert_eq!(key, Keep::Lacs);
+        assert!(!h.key && h.lacs == Some(15));
+        assert_eq!(h.sets_at(15), vec![LACS_FLAG.to_string()]);
+        assert!(h.sets_at(20).is_empty());
+        let mut h: Hunt = Hunt::new(30, 20);
+        h.ganon = true;
+        settle(&mut h, &mut Keep::Anywhere, None, None, &mut bad);
+        assert_eq!(bad.len(), 1);
+        let mut bad: Vec<String> = Vec::new();
+        settle(&mut Hunt::new(10, 5), &mut Keep::Dungeon, Some(Goal::TriforceBridge(20)), None, &mut bad);
+        assert_eq!(bad.len(), 1, "a bridge count above the pool is refused");
+        let mut bad: Vec<String> = Vec::new();
+        needs_hunt(Some(Goal::TriforceBridge(5)), Some(Goal::TriforceLacs(5)), &mut bad);
+        assert_eq!(bad.len(), 2);
+    }
+
+    #[test]
+    fn the_goal_rule_adds_ganon_when_asked() {
+        let mut h: Hunt = Hunt::new(30, 20);
+        h.ganon = true;
+        assert_eq!(goal_rule(&h.logic()), Some("Triforce and (Triforce_Piece, 20)".to_string()));
+    }
+
+    #[test]
+    fn the_chain_sets_each_flag_at_its_count_and_beating_ganon_skips_the_credits() {
+        let Some(root) = real() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let end: Ending = ending(&mut rf).unwrap();
+        let mut h: Hunt = Hunt::new(6, 4);
+        h.ganon = true;
+        h.key = true;
+        h.bridge = Some(2);
+        h.lacs = Some(3);
+        let b: Bf = Bf::parse(&flow_file(&rf.read_zs(SMALL_FLOW).unwrap(), h, &end).unwrap()).unwrap();
+        let f: &Flow = &b.flows[0];
+        let text: String = f.events.iter().map(|e| format!("{:?}\n", e.kind)).collect();
+        for flag in [BRIDGE_FLAG.to_string(), LACS_FLAG.to_string(), "DungeonInfo.InsideGanonCastle.IsGetBossKey".to_string(), message_id(DONE_KEY)] {
+            assert!(text.contains(&flag), "{flag}");
+        }
+        let names: Vec<String> = (0..f.events.len() as u16).map(|i| name_of(f, i)).collect();
+        assert!(!names.iter().any(|n| n == ROLL || n == BANC), "beating Ganon must not roll the credits from a piece");
+        let list: Byml = Byml::parse(&list_file(&rf.read_zs(crate::chest_slot::LIST).unwrap(), h).unwrap()).unwrap();
+        let bools: &[Node] = list.root.get("Data").and_then(|d| d.get("Bool")).and_then(|v| v.as_arr()).unwrap();
+        for flag in [BRIDGE_FLAG, LACS_FLAG] {
+            assert!(bools.iter().any(|r| r.get("Hash") == Some(&Node::U32(crate::ap::saved::hash(flag)))), "{flag}");
+        }
+    }
+
+    #[test]
     fn numbers_are_static_and_cover_the_range() {
         assert_eq!(num(0), "0");
         assert_eq!(num(20), "20");
-        assert_eq!(num(MAX), "200");
+        assert_eq!(num(MAX), "100");
         assert!(std::ptr::eq(num(7), num(7)));
     }
 
     #[test]
     fn the_goal_rule_counts_pieces_only_when_the_hunt_is_on() {
-        let h: Hunt = Hunt { count: 30, goal: 20 };
+        let h: Hunt = Hunt::new(30, 20);
         assert_eq!(goal_rule(&h.logic()), Some("(Triforce_Piece, 20)".to_string()));
         assert_eq!(goal_rule(&[(GOAL, "20")]), None);
     }
@@ -558,10 +788,10 @@ mod tests {
         s.set(SETTING, crate::settings::Value::Bool(true)).unwrap();
         s.set(COUNT, crate::settings::Value::Int(30)).unwrap();
         s.set(GOAL, crate::settings::Value::Int(20)).unwrap();
-        assert_eq!(read(&s, &mut bad), Some(Hunt { count: 30, goal: 20 }));
+        assert_eq!(read(&s, &mut bad), Some(Hunt::new(30, 20)));
         assert!(bad.is_empty());
-        s.set(COUNT, crate::settings::Value::Int(500)).unwrap();
-        assert_eq!(read(&s, &mut bad), None);
-        assert_eq!(bad.len(), 1);
+        assert!(s.set(COUNT, crate::settings::Value::Int(101)).is_err());
+        s.set(GANON_SETTING, crate::settings::Value::Bool(true)).unwrap();
+        assert!(read(&s, &mut bad).is_some_and(|h| h.ganon));
     }
 }

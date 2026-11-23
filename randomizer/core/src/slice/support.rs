@@ -23,6 +23,7 @@ pub enum Keep {
     Start,
     /// Ganon's Boss Key only: given by the Light Arrows cutscene (crate::lacs_key).
     Lacs,
+    Triforce,
 }
 
 impl Keep {
@@ -319,7 +320,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let chests: Mode = chest_mode(s, &mut bad);
     let world: pu::Free = pu::mode(s, &mut bad);
     let drops: crate::pot_slice::Drops = crate::pot_slice::plan::read(s, &mut bad);
-    let keys: di::Keys = di::Keys::read(s, &mut bad);
+    let mut keys: di::Keys = di::Keys::read(s, &mut bad);
     di::chest_guard(s, chests, [keys.small, keys.boss, keys.ganon, keys.map], &mut bad);
     let mut rewards: crate::flow_extra::Rewards = crate::flow_extra::Rewards::read(s, &mut bad);
     let hearts: bool = toggle(s, "shuffle_boss_hearts", &mut bad);
@@ -374,7 +375,11 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let souls: crate::boss_souls::Mode = crate::boss_souls::mode(s, qol.navi, &mut bad);
     let lacs: Option<crate::medal_gate::Goal> = crate::medal_gate::read_lacs(s, keys.ganon, &mut bad);
     let rainbow: Option<crate::medal_gate::Goal> = crate::rainbow_bridge::read(s, &mut bad);
-    let triforce: Option<crate::triforce::Hunt> = crate::triforce::read(s, &mut bad);
+    let mut triforce: Option<crate::triforce::Hunt> = crate::triforce::read(s, &mut bad);
+    match triforce.as_mut() {
+        Some(h) => crate::triforce::settle(h, &mut keys.ganon, rainbow, lacs, &mut bad),
+        None => crate::triforce::needs_hunt(rainbow, lacs, &mut bad),
+    }
     let door: crate::door_gate::Opts = crate::door_gate::read(s, gates.door, &mut bad);
     let nocturne: bool = crate::nocturne_gate::read(s, &mut bad);
     let prelude: bool = crate::prelude_gate::read(s, &mut bad);

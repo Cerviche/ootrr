@@ -43,8 +43,9 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Option<Goal> {
         Ok("vanilla") => return None,
         Ok(VALUE) => (REWARDS, 9, Goal::Rewards),
         Ok(MEDALLIONS_VALUE) => (MEDALLIONS, 6, Goal::Medallions),
+        Ok(crate::triforce::BRIDGE_VALUE) => (crate::triforce::BRIDGE_COUNT, crate::triforce::MAX_SETTING, Goal::TriforceBridge),
         Ok(v) => {
-            bad.push(format!("{SETTING} is {v}, which this build cannot apply yet (only vanilla, medallions and dungeons work)"));
+            bad.push(format!("{SETTING} is {v}, which this build cannot apply yet (only vanilla, medallions, dungeons and triforce work)"));
             return None;
         }
         Err(e) => {
@@ -69,6 +70,7 @@ pub fn logic(g: Goal) -> [(&'static str, &'static str); 2] {
     let key: &str = match g {
         Goal::Rewards(_) => REWARDS,
         Goal::Medallions(_) => MEDALLIONS,
+        Goal::TriforceBridge(_) | Goal::TriforceLacs(_) => crate::triforce::BRIDGE_COUNT,
     };
     [(SETTING, g.kind()), (key, g.count())]
 }
