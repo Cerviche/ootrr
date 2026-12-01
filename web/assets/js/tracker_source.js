@@ -124,7 +124,7 @@ function seed_box(s) {
     null,
     h("label", { class: "lbl" }, "Seed file"),
     pick,
-    h("p", { class: "hint" }, sd.loaded ? `Loaded seed ${sd.seed}, ${sd.rewired} gift rows follow it.` : "Optional. Gift rows such as songs and rewards assume the vanilla items until a seed is loaded."),
+    h("p", { class: "hint" }, sd.loaded ? `Loaded seed ${sd.seed}, ${sd.start_age ? `starts as ${sd.start_age}, ` : ""}${sd.rewired} gift rows follow it.` : "Optional. Gift rows such as songs and rewards assume the vanilla items until a seed is loaded."),
     sd.loaded ? clear : null,
     out,
   );

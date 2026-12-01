@@ -275,4 +275,31 @@ mod tests {
         let closed: Settings = with(&[("shuffle_smallkeys", "keysanity")]);
         assert!(generate_data(&d, &closed, "plando key", &o).is_ok());
     }
+
+    fn rauru_takes(age: &str, item: &str) -> bool {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = with(&[
+            ("door_of_time_condition", "open"),
+            ("starting_age", age),
+            ("open_forest", "open"),
+            ("shuffle_dungeon_rewards", "anywhere"),
+            ("shuffle_smallkeys", "keysanity"),
+            ("shuffle_bosskeys", "keysanity"),
+        ]);
+        let p: Plan = crate::slice::support::plan(&s).unwrap();
+        let w: World = crate::slice::logic::world_with(&d, &p.logic()).unwrap();
+        let l: crate::world::LocId = w.loc(crate::story_skip::RAURU_LOC).unwrap();
+        allowed(&d, &w, &p, w.item(item).unwrap(), l)
+    }
+
+    #[test]
+    fn rauru_check_refuses_keys_on_an_adult_start_and_takes_them_on_a_child_start() {
+        let d: Data = Data::load().unwrap();
+        for key in ["Small Key (Forest Temple)", "Boss Key (Fire Temple)"] {
+            assert!(!crate::slice::edit::given_at_start(d.item(key).unwrap()), "{key}");
+            assert!(!rauru_takes("adult", key), "adult start: Rauru takes {key}");
+            assert!(rauru_takes("child", key), "child start: Rauru refuses {key}");
+        }
+        assert!(rauru_takes("adult", "Gold Skulltula Token"));
+    }
 }

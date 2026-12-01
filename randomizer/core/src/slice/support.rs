@@ -106,6 +106,7 @@ pub struct Plan {
     pub area_intros: bool,
     pub full_wallet: bool,
     pub trap_chests: bool,
+    pub age: crate::start_age::Age,
 }
 
 pub use crate::slice::unsupported::not_yet;
@@ -204,6 +205,10 @@ impl Plan {
             Forest::Closed => Vec::new(),
             Forest::Open => vec![("open_forest", "open")],
         };
+        if self.age == crate::start_age::Age::Adult {
+            out.push((crate::start_age::SETTING, "adult"));
+            out.push(("skip_reward_from_rauru", "free"));
+        }
         if self.gates.door {
             out.push(("open_door_of_time", "open"));
         }
@@ -307,6 +312,8 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let intro: bool = toggle(s, "skip_intro", &mut bad);
     let start: crate::start_items::Start = crate::start_items::Start::read(s, &mut bad);
     let mut gates: crate::open_world::Gates = crate::open_world::Gates::read(s, &mut bad);
+    let age: crate::start_age::Age = crate::start_age::read(s, &mut bad);
+    crate::start_age::door(age, gates.door, &mut bad);
     let songs: Songs = crate::songs::mode(s, &mut bad);
     let harp_colors: bool = toggle(s, crate::song_models::SETTING, &mut bad);
     let chosen: Vec<String> = s.items("starting_items").map(|v| v.to_vec()).unwrap_or_default();
@@ -497,8 +504,11 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(crate::lacs_key::NOTE.to_string());
         notes.push(crate::medal_gate::LACS_NOTE.to_string());
     }
+    if age == crate::start_age::Age::Adult {
+        notes.push(crate::start_age::NOTE.to_string());
+    }
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
-    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, lacs, rainbow, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, difficulty, trap_chests })
+    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, lacs, rainbow, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, difficulty, trap_chests, age })
 }
 
 #[cfg(test)]
@@ -949,5 +959,75 @@ mod tests {
             }
         }
         assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
+
+    fn aged(age: &str, door: &str) -> Settings {
+        let mut s: Settings = Settings::default();
+        s.set(crate::start_age::SETTING, Value::s(age)).unwrap();
+        s.set(crate::door_gate::SETTING, Value::s(door)).unwrap();
+        s
+    }
+
+    const AGE_KEYS: [&str; 2] = ["starting_age", "skip_reward_from_rauru"];
+
+    #[test]
+    fn default_settings_plan_a_child_start_with_no_age_logic_or_note() {
+        let p: Plan = plan(&Settings::default()).unwrap();
+        assert_eq!(p.age, crate::start_age::Age::Child);
+        let l: Vec<(&str, &str)> = p.logic();
+        assert!(!l.iter().any(|(k, _)| AGE_KEYS.contains(k)), "{l:?}");
+        assert!(!p.notes.iter().any(|n| n == crate::start_age::NOTE));
+    }
+
+    #[test]
+    fn an_adult_start_with_an_open_door_plans_adult_logic_with_a_closed_or_open_forest() {
+        for forest in ["closed", "open"] {
+            let mut s: Settings = aged("adult", crate::door_gate::OPEN);
+            s.set("open_forest", Value::s(forest)).unwrap();
+            let p: Plan = plan(&s).unwrap_or_else(|e| panic!("{forest}: {e}"));
+            assert_eq!(p.age, crate::start_age::Age::Adult, "{forest}");
+            let l: Vec<(&str, &str)> = p.logic();
+            assert!(l.contains(&("starting_age", "adult")), "{forest}: {l:?}");
+            assert!(l.contains(&("skip_reward_from_rauru", "free")), "{forest}: {l:?}");
+            assert!(l.contains(&("open_door_of_time", "open")), "{forest}: {l:?}");
+            assert!(p.notes.iter().any(|n| n == crate::start_age::NOTE), "{forest}");
+        }
+    }
+
+    #[test]
+    fn an_adult_or_random_start_behind_a_closed_door_is_refused_with_the_door_message() {
+        for age in ["adult", "random"] {
+            for door in [crate::door_gate::VANILLA, crate::door_gate::STONES, crate::door_gate::SONG_ONLY] {
+                let e: String = plan(&aged(age, door)).err().unwrap_or_else(|| panic!("{age} {door} was accepted")).to_string();
+                assert!(e.contains("Door of Time"), "{age} {door}: {e}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_adult_start_with_a_closed_condition_and_the_old_open_door_toggle_is_accepted() {
+        let mut s: Settings = aged("adult", crate::door_gate::VANILLA);
+        s.set("open_door_of_time", Value::Bool(true)).unwrap();
+        let p: Plan = plan(&s).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(p.age, crate::start_age::Age::Adult);
+        assert!(p.logic().contains(&("starting_age", "adult")));
+    }
+
+    #[test]
+    fn a_random_start_with_an_open_door_plans_with_no_age_override() {
+        let p: Plan = plan(&aged("random", crate::door_gate::OPEN)).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(p.age, crate::start_age::Age::Unsettled);
+        let l: Vec<(&str, &str)> = p.logic();
+        assert!(!l.iter().any(|(k, _)| AGE_KEYS.contains(k)), "{l:?}");
+    }
+
+    #[test]
+    fn only_an_adult_plan_gives_rauru_check_at_new_game() {
+        let a: Plan = plan(&aged("adult", crate::door_gate::OPEN)).unwrap_or_else(|e| panic!("{e}"));
+        assert!(crate::slice::edit::skipped_locations(&a).contains(&crate::story_skip::RAURU_LOC));
+        let c: Plan = plan(&Settings::default()).unwrap();
+        assert!(!crate::slice::edit::skipped_locations(&c).contains(&crate::story_skip::RAURU_LOC));
+        let o: Plan = plan(&aged("child", crate::door_gate::OPEN)).unwrap();
+        assert!(!crate::slice::edit::skipped_locations(&o).contains(&crate::story_skip::RAURU_LOC));
     }
 }

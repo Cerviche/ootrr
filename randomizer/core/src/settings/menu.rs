@@ -96,9 +96,9 @@ const NO_LOGIC: View = View {
 const STARTING_AGE: View = View {
     id: "starting_age",
     label: "Starting Age",
-    tip: "Start as child or adult. Adult starts with the Master Sword.\n\nSome settings force child.",
+    tip: "Child - Start as a child in Kokiri Forest.\n\nAdult - Start as an adult in the Temple of Time with the Master Sword. Rauru's reward is yours from the start.\n\nRandom - The seed picks child or adult.\n\nAdult and Random need Door of Time set to Open. Untested in game.",
     kind: Kind::Pick,
-    opts: &[yes("Child", "child"), broken("Adult", "adult"), broken("Random", "random")],
+    opts: &[yes("Child", "child"), needs("Adult", "adult", "door_of_time_condition=open"), needs("Random", "random", "door_of_time_condition=open")],
 };
 
 const BIG_POE: View = View {
@@ -187,12 +187,12 @@ const GV_BRIDGE: View = View {
 const DOOR_OF_TIME: View = View {
     id: "door_of_time_condition",
     label: "Door of Time",
-    tip: "What opens the Door of Time. For the Closed choices, play the Song of Time at the altar once you meet the requirement.\n\nClosed - Vanilla - Clear Dodongo's Cavern and Jabu-Jabu's Belly.\n\nClosed - Classic - Hold all three Spiritual Stones.\n\nClosed - Song Only - Just play the Song of Time.\n\nOpen - The door is already open.",
+    tip: "What opens the Door of Time. For the Closed choices, play the Song of Time at the altar once you meet the requirement.\n\nClosed - Vanilla - Clear Dodongo's Cavern and Jabu-Jabu's Belly.\n\nClosed - Classic - Hold all three Spiritual Stones.\n\nClosed - Song Only - Just play the Song of Time.\n\nOpen - The door is already open.\n\nThe Closed choices need Starting Age set to Child.",
     kind: Kind::Pick,
     opts: &[
-        yes("Closed - Vanilla", "vanilla"),
-        yes("Closed - Classic", "stones"),
-        yes("Closed - Song Only", "song"),
+        needs("Closed - Vanilla", "vanilla", "starting_age=child"),
+        needs("Closed - Classic", "stones", "starting_age=child"),
+        needs("Closed - Song Only", "song", "starting_age=child"),
         yes("Open", "open"),
     ],
 };
@@ -350,6 +350,11 @@ pub const WARNINGS: &[(&str, &str)] = &[("experimental", UNSTABLE), ("difficulty
 pub const UNSTABLE: &str = "These settings have known unexpected behavior that could lead to many seeds being unbeatable and other minor bugs.";
 
 pub const HIDDEN: &[&str] = &[];
+
+pub const NOTES: &[(&str, &str)] = &[
+    ("starting_age", "Adult and Random need Door of Time set to Open."),
+    ("door_of_time_condition", "The Closed choices need Starting Age set to Child."),
+];
 
 const LOGIC: PortSection = port(
                 "Logic",
@@ -889,7 +894,10 @@ fn port_secs<'a>(sections: &'a [PortSection], have: &Set<&str>, placed: &mut Set
 fn view_json(v: &View) -> Json {
     let opts: Vec<Json> =
         v.opts.iter().map(|o| Json::obj().with("label", o.label.into()).with("ours", o.ours.into()).with("live", o.live.into()).with("needs", o.needs.into())).collect();
-    let j: Json = Json::obj().with("label", v.label.into()).with("tip", v.tip.into()).with("opts", Json::Arr(opts));
+    let mut j: Json = Json::obj().with("label", v.label.into()).with("tip", v.tip.into()).with("opts", Json::Arr(opts));
+    if let Some((_, n)) = NOTES.iter().find(|(id, _)| *id == v.id) {
+        j = j.with("note", (*n).into());
+    }
     match v.kind {
         Kind::Pick => j.with("kind", "pick".into()),
         Kind::Check => j.with("kind", "check".into()),
@@ -966,5 +974,117 @@ mod tests {
             .map(|p| p.get("id").and_then(|x| x.as_str()).unwrap())
             .collect();
         assert_eq!(port, PORT.iter().map(|p| p.id).collect::<Vec<_>>());
+    }
+
+    fn views(j: &Json) -> Vec<(String, Json)> {
+        let mut out: Vec<(String, Json)> = Vec::new();
+        for p in j.as_arr().unwrap() {
+            for s in p.get("sections").and_then(|x| x.as_arr()).unwrap() {
+                for i in s.get("items").and_then(|x| x.as_arr()).map(|a| a.to_vec()).unwrap_or_default() {
+                    if let (Some(id), Some(v)) = (i.get("id").and_then(|x| x.as_str()), i.get("view")) {
+                        out.push((id.to_string(), v.clone()));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    fn view(id: &str) -> Json {
+        let all: Vec<(String, Json)> = views(&menu_json(schema()));
+        let hits: Vec<Json> = all.into_iter().filter(|(k, _)| k == id).map(|(_, v)| v).collect();
+        assert_eq!(hits.len(), 1, "{id}");
+        hits.into_iter().next().unwrap()
+    }
+
+    fn opts(v: &Json) -> Vec<(String, bool, String)> {
+        v.get("opts")
+            .and_then(|x| x.as_arr())
+            .unwrap()
+            .iter()
+            .map(|o| {
+                (
+                    o.get("ours").and_then(|x| x.as_str()).unwrap().to_string(),
+                    o.get("live").and_then(|x| x.as_bool()).unwrap(),
+                    o.get("needs").and_then(|x| x.as_str()).unwrap().to_string(),
+                )
+            })
+            .collect()
+    }
+
+    fn row(ours: &str, live: bool, needs: &str) -> (String, bool, String) {
+        (ours.to_string(), live, needs.to_string())
+    }
+
+    #[test]
+    fn starting_age_offers_adult_and_random_only_with_the_door_open() {
+        let got: Vec<(String, bool, String)> = opts(&view("starting_age"));
+        let want: Vec<(String, bool, String)> = vec![
+            row("child", true, ""),
+            row("adult", true, "door_of_time_condition=open"),
+            row("random", true, "door_of_time_condition=open"),
+        ];
+        assert_eq!(got, want);
+    }
+
+    #[test]
+    fn the_closed_door_choices_need_a_child_start() {
+        let got: Vec<(String, bool, String)> = opts(&view("door_of_time_condition"));
+        let want: Vec<(String, bool, String)> = vec![
+            row("vanilla", true, "starting_age=child"),
+            row("stones", true, "starting_age=child"),
+            row("song", true, "starting_age=child"),
+            row("open", true, ""),
+        ];
+        assert_eq!(got, want);
+    }
+
+    #[test]
+    fn only_the_starting_age_and_door_views_carry_a_note() {
+        let all: Vec<(String, Json)> = views(&menu_json(schema()));
+        let notes: Vec<(String, String)> =
+            all.iter().filter_map(|(id, v)| v.get("note").map(|n| (id.clone(), n.as_str().unwrap().to_string()))).collect();
+        let want: Vec<(String, String)> = vec![
+            ("starting_age".to_string(), "Adult and Random need Door of Time set to Open.".to_string()),
+            ("door_of_time_condition".to_string(), "The Closed choices need Starting Age set to Child.".to_string()),
+        ];
+        let mut got: Vec<(String, String)> = notes;
+        let mut exp: Vec<(String, String)> = want;
+        got.sort();
+        exp.sort();
+        assert_eq!(got, exp);
+    }
+
+    #[test]
+    fn notes_name_only_views_that_exist() {
+        let all: Vec<(String, Json)> = views(&menu_json(schema()));
+        let ids: Vec<&str> = NOTES.iter().map(|(id, _)| *id).collect();
+        assert_eq!(ids.len(), 2);
+        for id in ids {
+            assert!(all.iter().any(|(k, _)| k == id), "{id}");
+        }
+    }
+
+    #[test]
+    fn the_starting_age_and_door_tips_explain_the_lock() {
+        let age: String = view("starting_age").get("tip").and_then(|x| x.as_str()).unwrap().to_string();
+        assert_eq!(
+            age,
+            "Child - Start as a child in Kokiri Forest.\n\nAdult - Start as an adult in the Temple of Time with the Master Sword. Rauru's reward is yours from the start.\n\nRandom - The seed picks child or adult.\n\nAdult and Random need Door of Time set to Open. Untested in game."
+        );
+        let door: String = view("door_of_time_condition").get("tip").and_then(|x| x.as_str()).unwrap().to_string();
+        assert!(door.ends_with("The Closed choices need Starting Age set to Child."), "{door}");
+    }
+
+    #[test]
+    fn no_view_tip_or_note_has_a_semicolon_or_an_em_dash() {
+        let all: Vec<(String, Json)> = views(&menu_json(schema()));
+        assert!(all.len() > 2);
+        for (id, v) in &all {
+            for k in ["tip", "note"] {
+                let t: &str = v.get(k).and_then(|x| x.as_str()).unwrap_or("");
+                assert!(!t.contains(';') && !t.contains('\u{2014}'), "{id} {k}: {t}");
+            }
+        }
     }
 }

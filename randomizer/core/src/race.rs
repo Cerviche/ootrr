@@ -336,4 +336,16 @@ mod tests {
         let o: GenOpts = GenOpts { plando: vec![crate::slice::plando::parse("KF Midos Top Left Chest=Boomerang").unwrap()], ..GenOpts::default() };
         assert!(generate(&small(), "p", &o).unwrap_err().to_string().contains("plandomizer"));
     }
+
+    #[test]
+    fn a_random_age_race_seed_carries_the_same_settled_age_in_the_race_file_and_the_full_seed() {
+        let mut s: Settings = small();
+        s.set(crate::start_age::SETTING, Value::s("random")).unwrap();
+        s.set(crate::door_gate::SETTING, Value::s(crate::door_gate::OPEN)).unwrap();
+        let (g, rf) = generate(&s, "age", &GenOpts::default()).unwrap_or_else(|e| panic!("{e}"));
+        let full: String = g.seed_file.settings().unwrap().settings.text(crate::start_age::SETTING).unwrap().to_string();
+        let race: String = Settings::decode(&rf.settings_string).unwrap().settings.text(crate::start_age::SETTING).unwrap().to_string();
+        assert!(full == "child" || full == "adult", "{full}");
+        assert_eq!(race, full);
+    }
 }

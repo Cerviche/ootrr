@@ -202,11 +202,17 @@ pub fn index_json(g: &Inner) -> Json {
 
 fn seed_json(g: &Inner) -> Json {
     match &g.seeded {
-        Some(s) => Json::obj()
-            .with("loaded", true.into())
-            .with("seed", s.seed.as_str().into())
-            .with("checksum", s.checksum.as_str().into())
-            .with("rewired", Json::Int(s.rewired as i64)),
+        Some(s) => {
+            let j: Json = Json::obj()
+                .with("loaded", true.into())
+                .with("seed", s.seed.as_str().into())
+                .with("checksum", s.checksum.as_str().into())
+                .with("rewired", Json::Int(s.rewired as i64));
+            match s.start_age {
+                Some(a) => j.with("start_age", a.into()),
+                None => j,
+            }
+        }
         None => Json::obj().with("loaded", false.into()),
     }
 }
@@ -253,4 +259,57 @@ pub fn events_json(g: &Inner, b: &Batch) -> Json {
         }
     }
     Json::obj().with("seq", Json::Int(b.seq as i64)).with("reset", b.reset.into()).with("events", Json::Arr(out))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tracker::Tracker;
+    use ootrr_core::settings::Settings;
+    use ootrr_core::settings::model::Value;
+    use ootrr_core::settings::seed::SeedFile;
+
+    fn sf(s: &Settings) -> SeedFile {
+        let p: BTreeMap<String, String> = [("Song from Impa".to_string(), "Minuet of Forest".to_string())].into_iter().collect();
+        SeedFile::new("abc", s, "oot-remake:test", p).unwrap()
+    }
+
+    fn age_of(f: &SeedFile) -> Json {
+        let t: Tracker = Tracker::new(None);
+        t.set_seed(Some(f)).unwrap();
+        let g = t.lock();
+        seed_json(&g)
+    }
+
+    #[test]
+    fn a_default_seed_names_a_child_start() {
+        let j: Json = age_of(&sf(&Settings::default()));
+        assert_eq!(j.get("loaded").and_then(|x| x.as_bool()), Some(true));
+        assert_eq!(j.get("start_age").and_then(|x| x.as_str()), Some("child"));
+    }
+
+    #[test]
+    fn an_adult_seed_names_an_adult_start() {
+        let mut s: Settings = Settings::default();
+        s.set("starting_age", Value::s("adult")).unwrap();
+        s.set("door_of_time_condition", Value::s("open")).unwrap();
+        let j: Json = age_of(&sf(&s));
+        assert_eq!(j.get("start_age").and_then(|x| x.as_str()), Some("adult"));
+    }
+
+    #[test]
+    fn no_seed_is_only_loaded_false() {
+        let t: Tracker = Tracker::new(None);
+        let g = t.lock();
+        assert_eq!(seed_json(&g), Json::obj().with("loaded", false.into()));
+    }
+
+    #[test]
+    fn a_seed_with_an_unreadable_settings_string_has_no_start_age() {
+        let mut f: SeedFile = sf(&Settings::default());
+        f.settings_string = "not a settings string".to_string();
+        let j: Json = age_of(&f);
+        assert_eq!(j.get("loaded").and_then(|x| x.as_bool()), Some(true));
+        assert!(j.get("start_age").is_none());
+    }
 }

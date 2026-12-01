@@ -331,6 +331,8 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     let watch: Watch = Watch::new(o.limit, o.live.clone());
     let gt: Option<crate::giver_test::Mode> = o.giver.as_ref().map(|a| crate::giver_test::Mode::new(d, s, a)).transpose()?;
     let s: &Settings = gt.as_ref().map(|m| &m.settings).unwrap_or(s);
+    let settled: Settings = crate::start_age::settle(s, seed)?;
+    let s: &Settings = &settled;
     let forced: Vec<Entry> = o.plando.iter().cloned().chain(gt.iter().flat_map(|m| m.entries())).collect();
     let Prep { p, mut lay, owned, w, vanilla, pk, gates, mut base } = prepare(d, s, seed, &forced)?;
     let d: &Data = owned.as_ref().unwrap_or(d);
@@ -1523,5 +1525,68 @@ mod tests {
         for old in [": Bow", ": Bomb Bag", ": Slingshot", ": Magic Meter", "(vanilla Bow)", "(vanilla Magic Meter)"] {
             assert!(!t.lines().any(|x| x.ends_with(old) || x.contains(&format!("{old} ("))), "{old}");
         }
+    }
+
+    fn aged(age: &str, pairs: &[(&str, &str)]) -> Settings {
+        let mut s: Settings = Settings::default();
+        s.set(crate::start_age::SETTING, Value::s(age)).unwrap();
+        s.set(crate::door_gate::SETTING, Value::s(crate::door_gate::OPEN)).unwrap();
+        for (k, v) in pairs {
+            s.set(k, Value::s(v)).unwrap();
+        }
+        s
+    }
+
+    fn age_of(g: &Generated) -> String {
+        g.seed_file.settings().unwrap().settings.text(crate::start_age::SETTING).unwrap().to_string()
+    }
+
+    #[test]
+    fn an_adult_start_generates_seeds_that_keep_the_adult_age_and_are_beatable_as_an_adult() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = aged("adult", &[]);
+        let p: Plan = plan(&s).unwrap_or_else(|e| panic!("{e}"));
+        assert!(p.logic().contains(&("starting_age", "adult")));
+        for seed in ["a", "b", "c"] {
+            let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap_or_else(|e| panic!("{seed}: {e}"));
+            assert_eq!(age_of(&g), "adult", "{seed}");
+            assert!(rebuilt(&d, &p, &g.seed_file.placements), "{seed} is not beatable as an adult");
+        }
+    }
+
+    #[test]
+    fn rauru_check_on_an_adult_start_only_holds_items_a_new_game_can_give() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = aged("adult", &[("open_forest", "open"), ("shuffle_chests", "all"), ("shuffle_dungeon_rewards", "anywhere"), ("shuffle_smallkeys", "keysanity"), ("shuffle_bosskeys", "keysanity")]);
+        for seed in ["a", "b", "c"] {
+            let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap_or_else(|e| panic!("{seed}: {e}"));
+            let rauru: &str = crate::story_skip::RAURU_LOC;
+            let item: String = g.seed_file.placements.get(rauru).cloned().or_else(|| d.vanilla_of(rauru).map(|v| v.to_string())).unwrap();
+            let i: &crate::slice::data::Item = d.item(&item).unwrap_or_else(|| panic!("{seed}: {item} is not an item"));
+            assert!(crate::slice::edit::given_at_start(i), "{seed}: {rauru} holds {item}");
+        }
+    }
+
+    #[test]
+    fn a_random_start_settles_to_child_or_adult_in_the_seed_file_and_generates_the_same_again() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = aged("random", &[]);
+        let a: Generated = generate_data(&d, &s, "x", &GenOpts::default()).unwrap_or_else(|e| panic!("{e}"));
+        let age: String = age_of(&a);
+        assert!(age == "child" || age == "adult", "{age}");
+        let b: Generated = generate_data(&d, &s, "x", &GenOpts::default()).unwrap();
+        assert_eq!(a.seed_file.to_text(), b.seed_file.to_text());
+    }
+
+    #[test]
+    fn a_random_start_places_items_like_the_settled_age_set_by_hand() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = aged("random", &[]);
+        let r: Generated = generate_data(&d, &s, "x", &GenOpts::default()).unwrap_or_else(|e| panic!("{e}"));
+        let age: String = age_of(&r);
+        let by_hand: Settings = aged(&age, &[]);
+        let h: Generated = generate_data(&d, &by_hand, "x", &GenOpts::default()).unwrap_or_else(|e| panic!("{age}: {e}"));
+        assert_eq!(age_of(&h), age);
+        assert_eq!(r.seed_file.placements, h.seed_file.placements, "{age}");
     }
 }

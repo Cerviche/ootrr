@@ -291,9 +291,9 @@ pub fn build() -> Schema {
         Setting::choice(2, "starting_age", "world", "Starting age", "child")
             .tag(Tag::Core)
             .tip("Which Link you control at the start.")
-            .opt("child", "Child", "Start as Child Link.")
-            .opt("adult", "Adult", "Start as Adult Link with the Master Sword.")
-            .opt("random", "Random", "The seed picks one at random."),
+            .opt("child", "Child", "Start as a child in Kokiri Forest.")
+            .opt("adult", "Adult", "Start as an adult in the Temple of Time with the Master Sword. Needs Door of Time set to Open. Untested in game.")
+            .opt("random", "Random", "The seed picks child or adult. Needs Door of Time set to Open. Untested in game."),
     );
     s.push(
         Setting::choice(3, "open_forest", "world", "Kokiri Forest", "closed")
@@ -801,5 +801,35 @@ pub fn build() -> Schema {
             group("difficulty", "Difficulty", "How hard enemies hit and how much help the game hands out."),
         ],
         settings: s,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::schema;
+    use super::*;
+
+    #[test]
+    fn starting_age_option_tips_name_the_door_and_say_untested() {
+        let s: &Setting = schema().get("starting_age").unwrap();
+        let tips: Vec<(&str, &str)> = s.choices.iter().map(|c| (c.id.as_str(), c.tip.as_str())).collect();
+        let want: Vec<(&str, &str)> = vec![
+            ("child", "Start as a child in Kokiri Forest."),
+            ("adult", "Start as an adult in the Temple of Time with the Master Sword. Needs Door of Time set to Open. Untested in game."),
+            ("random", "The seed picks child or adult. Needs Door of Time set to Open. Untested in game."),
+        ];
+        assert_eq!(tips, want);
+    }
+
+    #[test]
+    fn starting_age_and_door_tips_have_no_semicolon_or_em_dash() {
+        for id in ["starting_age", "door_of_time_condition"] {
+            let s: &Setting = schema().get(id).unwrap();
+            let all: Vec<&str> = std::iter::once(s.tip.as_str()).chain(s.choices.iter().map(|c| c.tip.as_str())).collect();
+            assert!(all.len() > 3, "{id}");
+            for t in all {
+                assert!(!t.contains(';') && !t.contains('\u{2014}'), "{id}: {t}");
+            }
+        }
     }
 }
