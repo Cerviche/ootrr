@@ -292,8 +292,8 @@ pub fn build() -> Schema {
             .tag(Tag::Core)
             .tip("Which Link you control at the start.")
             .opt("child", "Child", "Start as a child in Kokiri Forest.")
-            .opt("adult", "Adult", "Start as an adult in the Temple of Time with the Master Sword. Needs Door of Time set to Open. Untested in game.")
-            .opt("random", "Random", "The seed picks child or adult. Needs Door of Time set to Open. Untested in game."),
+            .opt("adult", "Adult", "Start as an adult in the Temple of Time with the Master Sword. A closed Door of Time needs only the Song of Time. Cannot be used with Door of Time Closed - Vanilla. Untested in game.")
+            .opt("random", "Random", "The seed picks child or adult. On an adult start, a closed Door of Time needs only the Song of Time. Untested in game."),
     );
     s.push(
         Setting::choice(3, "open_forest", "world", "Kokiri Forest", "closed")
@@ -810,13 +810,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn starting_age_option_tips_name_the_door_and_say_untested() {
+    fn starting_age_option_tips_explain_the_song_of_time_door_and_say_untested() {
         let s: &Setting = schema().get("starting_age").unwrap();
         let tips: Vec<(&str, &str)> = s.choices.iter().map(|c| (c.id.as_str(), c.tip.as_str())).collect();
         let want: Vec<(&str, &str)> = vec![
             ("child", "Start as a child in Kokiri Forest."),
-            ("adult", "Start as an adult in the Temple of Time with the Master Sword. Needs Door of Time set to Open. Untested in game."),
-            ("random", "The seed picks child or adult. Needs Door of Time set to Open. Untested in game."),
+            ("adult", "Start as an adult in the Temple of Time with the Master Sword. A closed Door of Time needs only the Song of Time. Cannot be used with Door of Time Closed - Vanilla. Untested in game."),
+            ("random", "The seed picks child or adult. On an adult start, a closed Door of Time needs only the Song of Time. Untested in game."),
+        ];
+        assert_eq!(tips, want);
+    }
+
+    #[test]
+    fn door_of_time_option_tips_stay_as_they_were() {
+        let s: &Setting = schema().get("door_of_time_condition").unwrap();
+        let tips: Vec<(&str, &str)> = s.choices.iter().map(|c| (c.id.as_str(), c.tip.as_str())).collect();
+        let want: Vec<(&str, &str)> = vec![
+            ("vanilla", "Clear Dodongo's Cavern and Jabu-Jabu's Belly."),
+            ("stones", "Hold all three Spiritual Stones, as in the original game. Zelda's escape waits for the Stones too."),
+            ("song", "Only the Song of Time is needed. Zelda's escape stays on Dodongo's Cavern and Jabu-Jabu's Belly."),
+            ("open", "The Door of Time is open from the start."),
         ];
         assert_eq!(tips, want);
     }

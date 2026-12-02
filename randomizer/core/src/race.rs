@@ -348,4 +348,18 @@ mod tests {
         assert!(full == "child" || full == "adult", "{full}");
         assert_eq!(race, full);
     }
+
+    #[test]
+    fn a_random_age_race_seed_behind_a_closed_vanilla_door_that_rolls_adult_generates_with_the_same_settings_in_both_files() {
+        let mut s: Settings = small();
+        s.set(crate::start_age::SETTING, Value::s("random")).unwrap();
+        s.set(crate::door_gate::SETTING, Value::s(crate::door_gate::VANILLA)).unwrap();
+        let text: String = (0..64).map(|i| format!("adult {i}")).find(|t| crate::start_age::settle(&s, &rolled(t)).unwrap().text(crate::start_age::SETTING).unwrap() == "adult").unwrap();
+        let (g, rf): (Generated, RaceFile) = generate(&s, &text, &GenOpts::default()).unwrap_or_else(|e| panic!("{text}: {e}"));
+        let full: Settings = g.seed_file.settings().unwrap().settings;
+        assert_eq!(full.text(crate::start_age::SETTING).unwrap(), "adult", "{text}");
+        assert_eq!(full.text(crate::door_gate::SETTING).unwrap(), crate::door_gate::VANILLA, "{text}");
+        assert_eq!(rf.settings_string, g.seed_file.settings_string);
+        assert_eq!(Settings::decode(&rf.settings_string).unwrap().settings, full);
+    }
 }
