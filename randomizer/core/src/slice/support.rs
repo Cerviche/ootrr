@@ -297,6 +297,8 @@ pub(crate) fn toggle(s: &Settings, key: &str, bad: &mut Vec<String>) -> bool {
 }
 
 pub fn plan(s: &Settings) -> Res<Plan> {
+    let forced: Option<Settings> = crate::start_age::open_forest(s)?;
+    let s: &Settings = forced.as_ref().unwrap_or(s);
     let mut bad: Vec<String> = Vec::new();
     let mut noted: Vec<String> = Vec::new();
     crate::slice::unsupported::check(s, &mut bad, &mut noted);
@@ -510,6 +512,9 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     }
     if adult_door {
         notes.push(crate::start_age::DOOR_NOTE.to_string());
+    }
+    if forced.is_some() {
+        notes.push(crate::start_age::FOREST_NOTE.to_string());
     }
     notes.extend(given.iter().map(|n| n.to_string()));
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
@@ -1230,6 +1235,61 @@ mod tests {
             assert!(!p.notes.iter().any(|x| x == crate::start_age::SONG_NOTE || x == crate::start_age::OCARINA_NOTE), "{tag}");
             assert_eq!(crate::start_items::pool::active(&p), active, "{tag}");
         }
+    }
+
+    fn forested(age: &str, forest: &str) -> Settings {
+        let mut s: Settings = Settings::default();
+        s.set(crate::start_age::SETTING, Value::s(age)).unwrap();
+        s.set("open_forest", Value::s(forest)).unwrap();
+        s.set(crate::difficulty::GATES, Value::Bool(true)).unwrap();
+        s
+    }
+
+    fn forest_notes(p: &Plan) -> usize {
+        p.notes.iter().filter(|n| *n == crate::start_age::FOREST_NOTE).count()
+    }
+
+    #[test]
+    fn an_adult_start_with_a_closed_forest_plans_like_an_open_forest_plus_the_forest_note() {
+        let c: Plan = plan(&forested("adult", "closed")).unwrap();
+        let o: Plan = plan(&forested("adult", "open")).unwrap();
+        assert!(!o.difficulty.gate_list().is_empty());
+        assert_eq!(c.gates.forest, o.gates.forest);
+        assert_eq!(c.logic(), o.logic());
+        assert_eq!(c.start_flags(), o.start_flags());
+        assert_eq!(c.defaults(), o.defaults());
+        assert_eq!(c.opening_step(), o.opening_step());
+        assert_eq!(c.difficulty.gate_list(), o.difficulty.gate_list());
+        assert_eq!(forest_notes(&c), 1, "{:?}", c.notes);
+        let rest: Vec<&String> = c.notes.iter().filter(|n| *n != crate::start_age::FOREST_NOTE).collect();
+        let want: Vec<&String> = o.notes.iter().collect();
+        assert_eq!(rest, want);
+    }
+
+    #[test]
+    fn an_adult_start_with_an_open_forest_has_no_forest_note() {
+        let p: Plan = plan(&forested("adult", "open")).unwrap();
+        assert_eq!(forest_notes(&p), 0, "{:?}", p.notes);
+    }
+
+    #[test]
+    fn a_child_start_with_a_closed_forest_keeps_it_closed_and_refuses_the_zelda_skip() {
+        let s: Settings = forested("child", "closed");
+        let p: Plan = plan(&s).unwrap();
+        assert_eq!(p.gates.forest, Forest::Closed);
+        assert_eq!(forest_notes(&p), 0, "{:?}", p.notes);
+        let mut z: Settings = s.clone();
+        z.set(crate::open_world::zelda::SKIP, Value::Bool(true)).unwrap();
+        let e: String = plan(&z).err().unwrap().to_string();
+        assert!(e.contains("skip_child_zelda is on while open_forest is closed"), "{e}");
+    }
+
+    #[test]
+    fn an_adult_start_with_a_closed_forest_accepts_the_zelda_skip() {
+        let mut s: Settings = forested("adult", "closed");
+        s.set(crate::open_world::zelda::SKIP, Value::Bool(true)).unwrap();
+        let p: Plan = plan(&s).unwrap_or_else(|e| panic!("{e}"));
+        assert!(p.gates.zelda);
     }
 
     #[test]

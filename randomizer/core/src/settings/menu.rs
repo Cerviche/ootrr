@@ -96,7 +96,7 @@ const NO_LOGIC: View = View {
 const STARTING_AGE: View = View {
     id: "starting_age",
     label: "Starting Age",
-    tip: "Child - Start as a child in Kokiri Forest.\n\nAdult - Start as an adult in the Temple of Time with the Master Sword. Rauru's reward is yours from the start.\n\nRandom - The seed picks child or adult.\n\nOn an adult start, a closed Door of Time needs only the Song of Time, whatever closed choice you picked. Play it at the altar, then use the Master Sword pedestal to become a child. You start with the Song of Time and an Ocarina when they are not shuffled. Adult cannot be used with Closed - Vanilla. Random can. Untested in game.",
+    tip: "Child - Start as a child in Kokiri Forest.\n\nAdult - Start as an adult in the Temple of Time with the Master Sword. Rauru's reward is yours from the start.\n\nRandom - The seed picks child or adult.\n\nOn an adult start, a closed Door of Time needs only the Song of Time, whatever closed choice you picked. Play it at the altar, then use the Master Sword pedestal to become a child. You start with the Song of Time and an Ocarina when they are not shuffled. Adult cannot be used with Closed - Vanilla. Random can. On an adult start, Kokiri Forest is open. Untested in game.",
     kind: Kind::Pick,
     opts: &[yes("Child", "child"), needs("Adult", "adult", "door_of_time_condition!=vanilla"), yes("Random", "random")],
 };
@@ -170,7 +170,7 @@ const GANON_BK: View = View {
 const FOREST: View = View {
     id: "open_forest",
     label: "Kokiri Forest",
-    tip: "Open - The forest exit and the Deku Tree are open.\n\nClosed - They open with the story.\n\nSkip Zelda Meeting needs Open.",
+    tip: "Open - The forest exit and the Deku Tree are open.\n\nClosed - They open with the story.\n\nSkip Zelda Meeting needs Open.\n\nOn an adult start, Kokiri Forest is open. Untested in game.",
     kind: Kind::Pick,
     // Skip Zelda Meeting needs the forest open (settings/list.rs), so the closed choice locks out.
     opts: &[yes("Open", "open"), needs("Closed", "closed", "!skip_child_zelda")],
@@ -1070,13 +1070,19 @@ mod tests {
         let age: String = view("starting_age").get("tip").and_then(|x| x.as_str()).unwrap().to_string();
         assert_eq!(
             age,
-            "Child - Start as a child in Kokiri Forest.\n\nAdult - Start as an adult in the Temple of Time with the Master Sword. Rauru's reward is yours from the start.\n\nRandom - The seed picks child or adult.\n\nOn an adult start, a closed Door of Time needs only the Song of Time, whatever closed choice you picked. Play it at the altar, then use the Master Sword pedestal to become a child. You start with the Song of Time and an Ocarina when they are not shuffled. Adult cannot be used with Closed - Vanilla. Random can. Untested in game."
+            "Child - Start as a child in Kokiri Forest.\n\nAdult - Start as an adult in the Temple of Time with the Master Sword. Rauru's reward is yours from the start.\n\nRandom - The seed picks child or adult.\n\nOn an adult start, a closed Door of Time needs only the Song of Time, whatever closed choice you picked. Play it at the altar, then use the Master Sword pedestal to become a child. You start with the Song of Time and an Ocarina when they are not shuffled. Adult cannot be used with Closed - Vanilla. Random can. On an adult start, Kokiri Forest is open. Untested in game."
         );
         let door: String = view("door_of_time_condition").get("tip").and_then(|x| x.as_str()).unwrap().to_string();
         assert_eq!(
             door,
             "What opens the Door of Time. For the Closed choices, play the Song of Time at the altar once you meet the requirement.\n\nClosed - Vanilla - Clear Dodongo's Cavern and Jabu-Jabu's Belly.\n\nClosed - Classic - Hold all three Spiritual Stones.\n\nClosed - Song Only - Just play the Song of Time.\n\nOpen - The door is already open.\n\nOn an adult start, a closed door needs only the Song of Time. Closed - Vanilla cannot be used with Starting Age Adult. Untested in game."
         );
+    }
+
+    #[test]
+    fn the_kokiri_forest_tip_says_an_adult_start_opens_the_forest() {
+        let tip: String = view("open_forest").get("tip").and_then(|x| x.as_str()).unwrap().to_string();
+        assert!(tip.ends_with("On an adult start, Kokiri Forest is open. Untested in game."), "{tip}");
     }
 
     #[test]

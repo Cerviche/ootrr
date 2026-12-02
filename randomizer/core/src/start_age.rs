@@ -138,6 +138,17 @@ pub fn settle(s: &Settings, seed: &str) -> Res<Settings> {
     Ok(out)
 }
 
+pub const FOREST_NOTE: &str = "You start as an adult, so Kokiri Forest is open.";
+
+pub fn open_forest(s: &Settings) -> Res<Option<Settings>> {
+    if s.text(SETTING)? != "adult" || s.text(crate::open_world::FOREST)? == "open" {
+        return Ok(None);
+    }
+    let mut out: Settings = s.clone();
+    out.set(crate::open_world::FOREST, Value::s("open"))?;
+    Ok(Some(out))
+}
+
 pub fn ops(rauru: &[String]) -> Ops {
     let mut flags: Vec<(String, bool)> = crate::story_skip::DRAW_FLAGS.iter().chain(INTRO.iter()).map(|n| (n.to_string(), true)).collect();
     flags.push(("Sequence_IsChildhood".to_string(), false));
@@ -535,6 +546,34 @@ mod tests {
         }
         assert!(child >= 16, "child {child} adult {adult}");
         assert!(adult >= 16, "child {child} adult {adult}");
+    }
+
+    fn wooded(age: &str, forest: &str) -> Settings {
+        let mut s: Settings = with(age);
+        s.set("open_forest", Value::s(forest)).unwrap();
+        s
+    }
+
+    #[test]
+    fn open_forest_opens_a_closed_forest_for_an_adult_and_changes_nothing_else() {
+        let s: Settings = wooded("adult", "closed");
+        let got: Option<Settings> = open_forest(&s).unwrap();
+        let want: Settings = wooded("adult", "open");
+        assert_eq!(got, Some(want));
+    }
+
+    #[test]
+    fn open_forest_leaves_an_open_forest_and_every_child_or_random_start_alone() {
+        let mut cases: Vec<(&str, &str)> = vec![("adult", "open")];
+        for age in ["child", "random"] {
+            for forest in ["closed", "open"] {
+                cases.push((age, forest));
+            }
+        }
+        for (age, forest) in cases {
+            let got: Option<Settings> = open_forest(&wooded(age, forest)).unwrap();
+            assert_eq!(got, None, "{age} {forest}");
+        }
     }
 
     #[test]

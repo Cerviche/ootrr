@@ -1991,11 +1991,11 @@ pub(crate) mod tests {
             ("child vanilla, songs own, chests off, keys vanilla", "a", 0xad7c_06ab_5852_14c9),
             ("child vanilla, songs own, chests off, keys vanilla", "b", 0x4199_a8d3_5d59_03a6),
             ("child vanilla, songs own, chests off, keys vanilla", "c", 0x15a0_f009_8c56_0695),
-            ("adult open", "a", 0x82dc_1a86_1b43_341b),
+            ("adult open", "a", 0x79bd_c3ab_68c6_c716),
             ("adult open", "b", 0xd088_0dfb_281e_a056),
-            ("adult open", "c", 0xf183_2d71_737a_6de9),
-            ("adult open, songs anywhere, chests off, keys vanilla", "a", 0x5230_38b3_f5fb_08fa),
-            ("adult open, songs anywhere, chests off, keys vanilla", "b", 0x2b1d_95c7_ec23_cc5d),
+            ("adult open", "c", 0xf6ee_830e_c974_ab9e),
+            ("adult open, songs anywhere, chests off, keys vanilla", "a", 0xf615_f398_e59a_d1df),
+            ("adult open, songs anywhere, chests off, keys vanilla", "b", 0x98d1_aba6_0ce5_97f0),
             ("adult open, songs anywhere, chests off, keys vanilla", "c", 0x533a_5b32_4645_59b9),
         ];
         let mut got: Vec<(&str, &str, u64)> = Vec::new();

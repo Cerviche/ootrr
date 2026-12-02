@@ -292,8 +292,8 @@ pub fn build() -> Schema {
             .tag(Tag::Core)
             .tip("Which Link you control at the start.")
             .opt("child", "Child", "Start as a child in Kokiri Forest.")
-            .opt("adult", "Adult", "Start as an adult in the Temple of Time with the Master Sword. A closed Door of Time needs only the Song of Time. Cannot be used with Door of Time Closed - Vanilla. Untested in game.")
-            .opt("random", "Random", "The seed picks child or adult. On an adult start, a closed Door of Time needs only the Song of Time. Untested in game."),
+            .opt("adult", "Adult", "Start as an adult in the Temple of Time with the Master Sword. A closed Door of Time needs only the Song of Time. Cannot be used with Door of Time Closed - Vanilla. On an adult start, Kokiri Forest is open. Untested in game.")
+            .opt("random", "Random", "The seed picks child or adult. On an adult start, a closed Door of Time needs only the Song of Time. On an adult start, Kokiri Forest is open. Untested in game."),
     );
     s.push(
         Setting::choice(3, "open_forest", "world", "Kokiri Forest", "closed")
@@ -815,8 +815,8 @@ mod tests {
         let tips: Vec<(&str, &str)> = s.choices.iter().map(|c| (c.id.as_str(), c.tip.as_str())).collect();
         let want: Vec<(&str, &str)> = vec![
             ("child", "Start as a child in Kokiri Forest."),
-            ("adult", "Start as an adult in the Temple of Time with the Master Sword. A closed Door of Time needs only the Song of Time. Cannot be used with Door of Time Closed - Vanilla. Untested in game."),
-            ("random", "The seed picks child or adult. On an adult start, a closed Door of Time needs only the Song of Time. Untested in game."),
+            ("adult", "Start as an adult in the Temple of Time with the Master Sword. A closed Door of Time needs only the Song of Time. Cannot be used with Door of Time Closed - Vanilla. On an adult start, Kokiri Forest is open. Untested in game."),
+            ("random", "The seed picks child or adult. On an adult start, a closed Door of Time needs only the Song of Time. On an adult start, Kokiri Forest is open. Untested in game."),
         ];
         assert_eq!(tips, want);
     }
