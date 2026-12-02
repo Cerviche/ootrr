@@ -1740,6 +1740,46 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn an_adult_with_an_open_door_and_a_closed_forest_reaches_sarias_gift_and_the_forest_bridge_as_a_child() {
+        let d: Data = Data::load().unwrap();
+        let mut bad: Vec<String> = Vec::new();
+        let mut n: usize = 0;
+        for songs in ["off", "anywhere"] {
+            for chests in [None, Some("off")] {
+                let mut pairs: Vec<(&str, &str)> = vec![("shuffle_songs", songs)];
+                if let Some(c) = chests {
+                    pairs.push(("shuffle_chests", c));
+                }
+                let mut s: Settings = aged("adult", &pairs);
+                s.set(crate::slice::pick::OCARINAS, Value::Bool(false)).unwrap();
+                for seed in ["gift a", "gift b"] {
+                    n += 1;
+                    let tag: String = format!("songs {songs} chests {chests:?} seed {seed}");
+                    let g: Generated = match generate_data(&d, &s, seed, &GenOpts::default()) {
+                        Ok(g) => g,
+                        Err(e) => {
+                            bad.push(format!("{tag}: generate: {e}"));
+                            continue;
+                        }
+                    };
+                    let (w, pl): (World, Placement) = crate::slice::starts::rebuild(&d, &g.seed_file).unwrap_or_else(|e| panic!("{tag}: {e}"));
+                    let gift: LocId = w.loc("LW Gift from Saria").unwrap();
+                    let bridge: crate::world::RegionId = w.region("LW Bridge From Forest").unwrap();
+                    let sr: crate::search::Search = crate::search::explore(&w, &pl, &[]);
+                    if !sr.loc_access(gift) {
+                        bad.push(format!("{tag}: LW Gift from Saria is not reached"));
+                    }
+                    if !sr.region_reached(bridge, Some(crate::rules::Age::Child)) {
+                        bad.push(format!("{tag}: LW Bridge From Forest is not reached as a child"));
+                    }
+                }
+            }
+        }
+        assert_eq!(n, 8);
+        assert!(bad.is_empty(), "{} failed:\n{}", bad.len(), bad.join("\n"));
+    }
+
+    #[test]
     fn an_adult_with_songs_and_chests_shuffled_finds_the_song_of_time_before_the_pedestal() {
         let d: Data = Data::load().unwrap();
         let s: Settings = aged("adult", &[(crate::door_gate::SETTING, crate::door_gate::SONG_ONLY), ("shuffle_songs", "anywhere"), ("shuffle_chests", "all"), ("open_forest", "open")]);
@@ -1953,8 +1993,8 @@ pub(crate) mod tests {
             ("child vanilla, songs own, chests off, keys vanilla", "c", 0x15a0_f009_8c56_0695),
             ("adult open", "a", 0x82dc_1a86_1b43_341b),
             ("adult open", "b", 0xd088_0dfb_281e_a056),
-            ("adult open", "c", 0xf6ee_830e_c974_ab9e),
-            ("adult open, songs anywhere, chests off, keys vanilla", "a", 0xf3a6_0b51_5ac5_02b9),
+            ("adult open", "c", 0xf183_2d71_737a_6de9),
+            ("adult open, songs anywhere, chests off, keys vanilla", "a", 0x5230_38b3_f5fb_08fa),
             ("adult open, songs anywhere, chests off, keys vanilla", "b", 0x2b1d_95c7_ec23_cc5d),
             ("adult open, songs anywhere, chests off, keys vanilla", "c", 0x533a_5b32_4645_59b9),
         ];

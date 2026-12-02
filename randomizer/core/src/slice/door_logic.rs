@@ -206,4 +206,51 @@ mod tests {
         assert!(reached(&w, &p, &PLAIN, PEDESTAL));
         assert!(at(&w, &p, &PLAIN, "Temple of Time", Age::Adult));
     }
+
+    const SARIA: &str = "LW Gift from Saria";
+    const LW_BRIDGE: &str = "LW Bridge From Forest";
+    const OPEN_ADULT: [(&str, &str); 3] = [("starting_age", "adult"), ("skip_reward_from_rauru", "free"), ("open_door_of_time", "open")];
+
+    #[test]
+    fn an_adult_start_with_the_song_door_reaches_the_lost_woods_bridge_but_not_the_gift_from_saria() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world_with(&d, &ADULT).unwrap();
+        let p: Placement = stripped(&w, &d, &PLAIN);
+        assert!(at(&w, &p, &[], LW_BRIDGE, Age::Adult));
+        assert!(!reached(&w, &p, &[], SARIA));
+    }
+
+    #[test]
+    fn an_adult_start_with_the_open_door_lets_the_child_earn_the_gift_from_saria() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world_with(&d, &OPEN_ADULT).unwrap();
+        let p: Placement = crate::slice::fill::vanilla_place(&w, &d).unwrap();
+        assert!(reached(&w, &p, &[], SARIA));
+        assert!(at(&w, &p, &[], LW_BRIDGE, Age::Child));
+    }
+
+    #[test]
+    fn an_adult_start_with_the_open_door_and_a_closed_forest_needs_the_kokiri_sword_for_the_gift_from_saria() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world_with(&d, &OPEN_ADULT).unwrap();
+        let p: Placement = stripped(&w, &d, &["Kokiri Sword"]);
+        assert!(!reached(&w, &p, &[], SARIA));
+    }
+
+    #[test]
+    fn a_child_start_with_an_open_forest_earns_the_gift_from_saria_without_the_kokiri_sword() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world_with(&d, &[("open_forest", "open")]).unwrap();
+        let p: Placement = stripped(&w, &d, &["Kokiri Sword"]);
+        assert!(reached(&w, &p, &[], SARIA));
+    }
+
+    #[test]
+    fn a_child_start_with_a_closed_forest_needs_the_kokiri_sword_for_the_gift_from_saria() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world(&d).unwrap();
+        let p: Placement = stripped(&w, &d, &["Kokiri Sword"]);
+        assert!(!reached(&w, &p, &[], SARIA));
+        assert!(reached(&w, &p, &["Kokiri Sword"], SARIA));
+    }
 }

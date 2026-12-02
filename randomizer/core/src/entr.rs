@@ -198,7 +198,7 @@ mod tests {
             ("child", "c", 0xb787_0b38_d4eb_1e89),
             ("adult", "a", 0xdf17_84d3_e74e_78b1),
             ("adult", "b", 0x6b3a_e496_79a7_de84),
-            ("adult", "c", 0x1cba_0550_54fb_5b29),
+            ("adult", "c", 0x2145_1fa3_889e_4a77),
         ];
         let mut got: Vec<(&str, &str, u64)> = Vec::new();
         for (age, seed, _) in want {
