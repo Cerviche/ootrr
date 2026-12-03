@@ -29,7 +29,23 @@
         "scene": "Graveyard Shield Grave",
         "locations": {
             "Graveyard Shield Grave Chest": "True",
-            "Free Fairies": "can_blast_or_smash and has_bottle"
+        },
+        "exits": {
+            "Graveyard": "True"
+        }
+    },
+    {
+        "region_name": "Graveyard Fairy Grave",
+        "scene": "Graveyard Fairy Grave",
+        "locations": {
+                "Graveyard Fairy Grave Fairy 1": "can_blast_or_smash",
+                "Graveyard Fairy Grave Fairy 2": "can_blast_or_smash",
+                "Graveyard Fairy Grave Fairy 3": "can_blast_or_smash",
+                "Graveyard Fairy Grave Fairy 4": "can_blast_or_smash",
+                "Graveyard Fairy Grave Fairy 5": "can_blast_or_smash",
+                "Graveyard Fairy Grave Fairy 6": "can_blast_or_smash",
+                "Graveyard Fairy Grave Fairy 7": "can_blast_or_smash",
+                "Graveyard Fairy Grave Fairy 8": "can_blast_or_smash"
         },
         "exits": {
             "Graveyard": "True"
@@ -75,29 +91,7 @@
             "Graveyard Dampe Race Rupee 5": "True",
             "Graveyard Dampe Race Rupee 6": "True",
             "Graveyard Dampe Race Rupee 7": "True",
-            "Graveyard Dampe Race Rupee 8": "True",
-            "Graveyard Dampe Pot 1": "True",
-            "Graveyard Dampe Pot 2": "True",
-            "Graveyard Dampe Pot 3": "True",
-            "Graveyard Dampe Pot 4": "True",
-            "Graveyard Dampe Pot 5": "True",
-            "Graveyard Dampe Pot 6": "True",
-            "Nut Pot": "True",
-            "Graveyard Dampe Race Wonderitem 1": "True",
-            "Graveyard Dampe Race Wonderitem 2": "True",
-            "Graveyard Dampe Race Wonderitem 3": "True",
-            "Graveyard Dampe Race Wonderitem 4": "True",
-            "Graveyard Dampe Race Wonderitem 5": "True",
-            "Graveyard Dampe Race Wonderitem 6": "True",
-            "Graveyard Dampe Race Wonderitem 7": "True",
-            "Graveyard Dampe Race Wonderitem 8": "True",
-            "Graveyard Dampe Race Wonderitem 9": "True",
-            "Graveyard Dampe Race Wonderitem 10": "True",
-            "Graveyard Dampe Race Wonderitem 11": "True",
-            "Graveyard Dampe Race Wonderitem 12": "True",
-            "Graveyard Dampe Race Wonderitem 13": "True",
-            "Graveyard Dampe Race Wonderitem 14": "True",
-            "Graveyard Dampe Race Wonderitem 15": "True"
+            "Graveyard Dampe Race Rupee 8": "True"
         },
         "exits": {
             "Graveyard": "True",
