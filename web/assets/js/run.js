@@ -276,7 +276,7 @@ function summary(res) {
   );
 }
 
-export function render_seed(redraw) {
+export function render_seed(redraw, track) {
   const res = state.result;
   const out = h("div", { "aria-live": "polite" });
   const pick = h("input", { type: "file", accept: ".ootrr,.json,application/json", class: "hide" });
@@ -336,6 +336,7 @@ export function render_seed(redraw) {
       ),
       out,
     ),
+    track,
     res.race
       ? h("div", { class: "msec" }, h("h4", null, "Race seed"),
         notice("info", "No spoiler log exists for this seed, for anyone. Share the race file: anyone can open it here and build the same seed. Everyone should see these icons under the logo on the title screen:"),
