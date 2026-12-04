@@ -1,10 +1,17 @@
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
 use ootrr_core::error::{Error as E, Res};
 
-use crate::win::{open_hint, pids, Proc, Region, COMMIT, FREE};
+use crate::procmaps::names_start;
+use crate::win::{open_hint, processes, Proc, Region, COMMIT, FREE};
 
-/// The game's process: Longshot builds it as longshot-game.exe since its nightly 1089, and as
-/// longshot.exe before.
-pub const EXES: [&str; 2] = ["longshot-game.exe", "longshot.exe"];
+/// Longshot has run the game as longshot.exe and, since its nightly 1089, as longshot-game.exe.
+/// Every process whose name starts with this is looked at first.
+pub const NAME_START: &str = "longshot";
+/// A game under any other name is found by its memory, which takes longer: at most this often.
+const SEARCH_EVERY: Duration = Duration::from_secs(15);
+static SEARCHED: Mutex<Option<Instant>> = Mutex::new(None);
 const MOD0: [u8; 16] = [0x4d, 0x4f, 0x44, 0x30, 0x54, 0x67, 0x03, 0x01, 0x24, 0xfb, 0x0f, 0x01, 0x6c, 0x34, 0x25, 0x01];
 const MOD0_AT: u64 = 0x03c4_705c;
 const IMAGE: u64 = 0x8000_0000;
@@ -98,28 +105,78 @@ fn main_base(p: &Proc, arena: u64) -> Option<u64> {
     None
 }
 
-impl Game {
-    pub fn attach() -> Res<Game> {
-        let ids: Vec<u32> = EXES.iter().flat_map(|n| pids(n)).collect();
-        if ids.is_empty() {
-            return Err(E::Msg("game not running".to_string()));
-        }
-        let mut opened: bool = false;
-        for pid in ids.iter().copied() {
-            let Some(p): Option<Proc> = Proc::open(pid) else {
-                continue;
+enum Look {
+    Game(Game),
+    /// It holds a game-sized memory, but the game's code is not in it yet.
+    Starting,
+    /// It could not be opened.
+    Closed,
+    Other,
+}
+
+/// What one process is, opened only to read until it turns out to be the game.
+fn look(pid: u32) -> Look {
+    let Some(p): Option<Proc> = Proc::open_read(pid) else {
+        return Look::Closed;
+    };
+    let found: Vec<u64> = arenas(&p);
+    if found.is_empty() {
+        return Look::Other;
+    }
+    for a in found {
+        if let Some(m) = main_base(&p, a) {
+            return match Proc::open(pid) {
+                Some(p) => Look::Game(Game { p, arena: a, main: m }),
+                None => Look::Closed,
             };
-            opened = true;
-            for a in arenas(&p) {
-                if let Some(m) = main_base(&p, a) {
-                    return Ok(Game { p, arena: a, main: m });
+        }
+    }
+    Look::Starting
+}
+
+/// True when the search through every process may run again.
+fn due() -> bool {
+    let mut g = SEARCHED.lock().unwrap_or_else(|e| e.into_inner());
+    let now: Instant = Instant::now();
+    if g.is_some_and(|t| now.saturating_duration_since(t) < SEARCH_EVERY) {
+        return false;
+    }
+    *g = Some(now);
+    true
+}
+
+impl Game {
+    /// Finds the game: first in the processes named like Longshot's, then, when none of them is
+    /// the game, in any process that holds the game's memory, whatever its name.
+    pub fn attach() -> Res<Game> {
+        let me: u32 = std::process::id();
+        let (named, other): (Vec<(u32, Vec<String>)>, Vec<(u32, Vec<String>)>) = processes().into_iter().filter(|(pid, _)| *pid != me).partition(|(_, n)| {
+            let refs: Vec<&str> = n.iter().map(String::as_str).collect();
+            names_start(NAME_START, &refs)
+        });
+        let (mut starting, mut closed): (bool, Option<u32>) = (false, None);
+        for (pid, _) in &named {
+            match look(*pid) {
+                Look::Game(g) => return Ok(g),
+                Look::Starting => starting = true,
+                Look::Closed => closed = closed.or(Some(*pid)),
+                Look::Other => {}
+            }
+        }
+        if due() {
+            for (pid, _) in &other {
+                if let Look::Game(g) = look(*pid) {
+                    return Ok(g);
                 }
             }
         }
-        if !opened {
-            return Err(E::Msg(open_hint(ids[0])));
+        if starting {
+            return Err(E::Msg("the game is starting, its memory is not ready yet".to_string()));
         }
-        Err(E::Msg("the game is starting, its memory is not ready yet".to_string()))
+        if let Some(pid) = closed {
+            return Err(E::Msg(open_hint(pid)));
+        }
+        Err(E::Msg("game not running".to_string()))
     }
 
     pub fn alive(&self) -> bool {

@@ -78,7 +78,7 @@ The OOTRR app has an **Archipelago** page (in the menu, under Configuration) tha
 
 ## Limits for now
 
-- Only Longshot can be linked, with game version 1.1.1. The web version of OOTRR can build the mod but cannot link to the game.
+- Only Longshot can be linked, with game version 1.1.1. The client finds the game whatever Longshot names its program (`longshot.exe`, `longshot-game.exe`, or a later name): it looks in the programs named like Longshot first, then for the game's memory in any program, every 15 seconds while no game is found. The web version of OOTRR can build the mod but cannot link to the game.
 - DeathLink is not supported.
 - Use the same OOTRR version to make the room and build the mods. Since `0.9.0-nightly.20261129.30`, an `.apootrr` file is a zip. An older app or an old browser tab cannot open it and says `unexpected character at byte 0`. Update the app or reload the page.
 - A settings string without `ootrr_world` needs the OOTRR app on the computer that generates the room. A player file saved by the app has it.
