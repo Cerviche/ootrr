@@ -380,9 +380,6 @@ fn file_stem(name: &str) -> String {
     if t.is_empty() { "player".to_string() } else { t }
 }
 
-/// `POST /api/ap/player {name, settings}`: the player file for these settings. A built-in preset
-/// is named; anything else goes in as a settings string with the world it makes, so the computer
-/// that generates the room needs only the apworld.
 pub fn player(b: &Json) -> Hr<Json> {
     let name: String = slot(b, "name", true)?;
     let s: Settings = api_settings::from_body(b)?.settings;

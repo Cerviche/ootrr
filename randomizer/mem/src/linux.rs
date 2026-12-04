@@ -27,7 +27,6 @@ fn names(pid: &str) -> [String; 3] {
     [comm, exe, arg0]
 }
 
-/// Every process, with its `comm`, `exe` and first argument.
 pub fn processes() -> Vec<(u32, Vec<String>)> {
     let Ok(dir) = fs::read_dir("/proc") else {
         return Vec::new();
@@ -68,7 +67,6 @@ impl Proc {
         Some(Proc { pid, mem, maps })
     }
 
-    /// Opens a process only to look at it, without asking to write.
     pub fn open_read(pid: u32) -> Option<Proc> {
         let mem: File = File::open(format!("/proc/{pid}/mem")).ok()?;
         let maps: Vec<Map> = procmaps::parse(&fs::read_to_string(format!("/proc/{pid}/maps")).ok()?);

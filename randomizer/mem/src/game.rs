@@ -6,10 +6,7 @@ use ootrr_core::error::{Error as E, Res};
 use crate::procmaps::names_start;
 use crate::win::{open_hint, processes, Proc, Region, COMMIT, FREE};
 
-/// Longshot has run the game as longshot.exe and, since its nightly 1089, as longshot-game.exe.
-/// Every process whose name starts with this is looked at first.
 pub const NAME_START: &str = "longshot";
-/// A game under any other name is found by its memory, which takes longer: at most this often.
 const SEARCH_EVERY: Duration = Duration::from_secs(15);
 static SEARCHED: Mutex<Option<Instant>> = Mutex::new(None);
 const MOD0: [u8; 16] = [0x4d, 0x4f, 0x44, 0x30, 0x54, 0x67, 0x03, 0x01, 0x24, 0xfb, 0x0f, 0x01, 0x6c, 0x34, 0x25, 0x01];
@@ -107,14 +104,11 @@ fn main_base(p: &Proc, arena: u64) -> Option<u64> {
 
 enum Look {
     Game(Game),
-    /// It holds a game-sized memory, but the game's code is not in it yet.
     Starting,
-    /// It could not be opened.
     Closed,
     Other,
 }
 
-/// What one process is, opened only to read until it turns out to be the game.
 fn look(pid: u32) -> Look {
     let Some(p): Option<Proc> = Proc::open_read(pid) else {
         return Look::Closed;
@@ -134,7 +128,6 @@ fn look(pid: u32) -> Look {
     Look::Starting
 }
 
-/// True when the search through every process may run again.
 fn due() -> bool {
     let mut g = SEARCHED.lock().unwrap_or_else(|e| e.into_inner());
     let now: Instant = Instant::now();
@@ -146,8 +139,6 @@ fn due() -> bool {
 }
 
 impl Game {
-    /// Finds the game: first in the processes named like Longshot's, then, when none of them is
-    /// the game, in any process that holds the game's memory, whatever its name.
     pub fn attach() -> Res<Game> {
         let me: u32 = std::process::id();
         let (named, other): (Vec<(u32, Vec<String>)>, Vec<(u32, Vec<String>)>) = processes().into_iter().filter(|(pid, _)| *pid != me).partition(|(_, n)| {

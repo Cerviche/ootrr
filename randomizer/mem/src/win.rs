@@ -66,7 +66,6 @@ pub struct Region {
 pub const COMMIT: u32 = 0x1000;
 pub const FREE: u32 = 0x10000;
 
-/// Every process, with its file name.
 pub fn processes() -> Vec<(u32, Vec<String>)> {
     let mut out: Vec<(u32, Vec<String>)> = Vec::new();
     let s: isize = unsafe { CreateToolhelp32Snapshot(SNAP_PROCESS, 0) };
@@ -95,7 +94,6 @@ impl Proc {
         if h == 0 || h == BAD_HANDLE { None } else { Some(Proc { h, pid }) }
     }
 
-    /// Opens a process only to look at it. The same as `open` here: writes open their own handle.
     pub fn open_read(pid: u32) -> Option<Proc> {
         Proc::open(pid)
     }

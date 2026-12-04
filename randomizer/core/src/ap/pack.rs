@@ -1,11 +1,5 @@
-//! The world a player file carries for Archipelago: the logic bundle of the player's own settings,
-//! as zlib in base64. Python's zlib reads it on the computer that generates the room, so that
-//! computer needs only the apworld, not this app. The encoder uses the fixed Huffman codes, which
-//! is enough for JSON and keeps it short.
-
 use crate::json::Json;
 
-/// Starts every packed world, so the apworld can tell one from other text.
 pub const TAG: &str = "ootrr-world-1:";
 
 const WINDOW: usize = 1 << 15;
@@ -37,7 +31,6 @@ impl Bits {
         }
     }
 
-    /// A Huffman code, which goes most significant bit first.
     fn code(&mut self, c: u32, n: u32) {
         let mut r: u32 = 0;
         for i in 0..n {
@@ -97,7 +90,6 @@ fn adler(d: &[u8]) -> u32 {
     b << 16 | a
 }
 
-/// `d` as a zlib stream.
 pub fn zlib(d: &[u8]) -> Vec<u8> {
     let mut b: Bits = Bits { out: vec![0x78, 0x01], acc: 0, n: 0 };
     b.put(1, 1);
@@ -158,7 +150,6 @@ pub fn base64(d: &[u8]) -> String {
     out
 }
 
-/// The text of a player file's `ootrr_world` option for this bundle.
 pub fn world_text(bundle: &Json) -> String {
     format!("{TAG}{}", base64(&zlib(bundle.to_string().as_bytes())))
 }

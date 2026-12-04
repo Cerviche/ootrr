@@ -72,9 +72,6 @@ pub fn query(maps: &[Map], at: u64, top: u64) -> Option<(u64, u64, u64, u32, u32
     }
 }
 
-/// True when one of a process's names (its `comm`, `exe` or first argument on Linux, its file on
-/// Windows) starts with `start`, in any case and without its folder: `longshot`, `longshot.exe`
-/// and `longshot-game.exe` for `longshot`, natively or under Wine or Proton.
 pub fn names_start(start: &str, names: &[&str]) -> bool {
     let s: String = start.to_ascii_lowercase();
     names.iter().any(|n| {

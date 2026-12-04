@@ -79,7 +79,6 @@ fn export_one(a: &[String]) -> Res<()> {
     if let Some(p) = probes {
         write_new(p, &c.to_string())?;
     }
-    // --world writes the player file's ootrr_world line instead, so the host needs no app.
     if a.iter().any(|x| x == "--world") {
         write_new(out, &format!("  ootrr_world: \"{}\"
 ", ap::pack::world_text(&b)))?;
