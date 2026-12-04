@@ -22,7 +22,7 @@ fn seed_entry(e: &Json, mods: &P) -> bool {
     let id: &str = e.get("id").and_then(|v| v.as_str()).unwrap_or("");
     let ootrr: bool = path.to_ascii_lowercase().contains("ootrr") || id.to_ascii_lowercase().contains("ootrr");
     let folder: &str = path.rsplit(['/', '\\']).next().unwrap_or("");
-    let seed: bool = mods.join(folder).join(crate::api_build::SEED_FILE).is_file() || mods.join(folder).join(crate::api_build::SPOILER_FILE).is_file();
+    let seed: bool = ootrr_core::mod_out::is_seed_dir(&mods.join(folder));
     ootrr && (folder.is_empty() || !mods.join(folder).is_dir() || seed)
 }
 
@@ -30,8 +30,7 @@ pub fn register(root: &P) -> Res<Option<String>> {
     let Some(mods) = root.parent() else { return Ok(None) };
     let Some(profile) = mods.parent().map(|p| p.join(PROFILE)).filter(|p| p.is_file()) else { return Ok(None) };
     let folder: String = root.file_name().map(|n| n.to_string_lossy().to_string()).ok_or(Error::Format("developer mode: the mod folder has no name"))?;
-    let meta: Json = json::parse(&fs::read_to_string(root.join("mod.json"))?)?;
-    let id: String = meta.get("id").and_then(|v| v.as_str()).ok_or(Error::Format("developer mode: the mod's mod.json has no id"))?.to_string();
+    let id: String = ootrr_core::mod_out::read_mod_id(root).unwrap_or_else(|| ootrr_core::mod_out::mod_id(&folder));
     let mut prof: Json = json::parse(&fs::read_to_string(&profile)?)?;
     let old: Vec<Json> = prof.get("mods").and_then(|m| m.as_arr()).map(|a| a.to_vec()).unwrap_or_default();
     let mut list: Vec<Json> = old.into_iter().filter(|e| !seed_entry(e, mods)).collect();
