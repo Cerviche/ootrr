@@ -1,7 +1,7 @@
 import { $, h, fill, notice, copy, debounce } from "./dom.js";
 import { post } from "./api.js";
 import { state, touch, on_change } from "./store.js";
-import { defaults, effective, enabled, from_preset, match_preset, changed, with_value, bulk_set, clone, same, dep_text } from "./rules.js";
+import { defaults, effective, enabled, from_preset, match_preset, changed, with_value, bulk_set, clone, same, dep_text, needs_met } from "./rules.js";
 import { make_row, is_wide } from "./controls.js";
 import { FIELDS, field_el, gen_line, gen_missing, page_fields } from "./config.js";
 import { build_index, search, grouped } from "./search.js";
@@ -101,17 +101,6 @@ function bulk_bar(p) {
     { class: "cbar" },
     h("span", null, h("button", { type: "button", class: "btn small", onclick: () => run(true) }, "Select all"), h("button", { type: "button", class: "btn small", onclick: () => run(false) }, "Clear"), msg),
   );
-}
-
-// An option's needs: "id" (a toggle that must be on), "!id" (a toggle that must be off),
-// "id=value" or "id!=value".
-function needs_met(n, eff) {
-  if (n.startsWith("!")) return eff[n.slice(1)] !== true;
-  const ne = n.indexOf("!=");
-  if (ne >= 0) return eff[n.slice(0, ne)] !== n.slice(ne + 2);
-  const eq = n.indexOf("=");
-  if (eq >= 0) return eff[n.slice(0, eq)] === n.slice(eq + 1);
-  return eff[n] === true;
 }
 
 function view_row(s, v) {

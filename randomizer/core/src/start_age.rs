@@ -36,8 +36,12 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Age {
 
 pub const DOOR_NOTE: &str = "You start as an adult, so the Door of Time needs only the Song of Time.";
 
-pub fn adjust(age: Age, door: &mut crate::door_gate::Opts) -> bool {
+pub fn adjust(age: Age, door: &mut crate::door_gate::Opts, stones_shuffled: bool) -> bool {
     if age != Age::Adult || door.open || door.only {
+        return false;
+    }
+    if door.need == crate::door_gate::Need::Stones && stones_shuffled {
+        door.song = true;
         return false;
     }
     door.only = true;
@@ -75,6 +79,25 @@ pub fn gifts(age: Age, door: &crate::door_gate::Opts, song_shuffled: bool, ocari
 pub const PEDESTAL: &str = "Master Sword Pedestal";
 pub const STUCK: &str = "an adult start cannot open the Door of Time with these settings. Set Door of Time to Open. Please report the settings string.";
 pub const STRANDED: &str = "these fixed placements leave an adult start unable to open the Door of Time. Move the Song of Time or the Ocarina to a spot an adult can reach.";
+pub const STUCK_STONES: &str = "an adult start cannot open the Door of Time with these settings, even holding the Spiritual Stones and the Song of Time. Set Door of Time to Open. Please report the settings string.";
+pub const STRANDED_STONES: &str = "these fixed placements leave an adult start unable to open the Door of Time. Move the Spiritual Stones, the Song of Time and the Ocarina to spots an adult can reach.";
+pub const UNFILLED_STONES: &str = "no fill of this seed let an adult start reach the three Spiritual Stones, the Song of Time and the Ocarina. Try another seed text.";
+
+fn stones(door: &crate::door_gate::Opts) -> bool {
+    door.need == crate::door_gate::Need::Stones && !door.only
+}
+
+pub fn stuck(door: &crate::door_gate::Opts) -> &'static str {
+    if stones(door) { STUCK_STONES } else { STUCK }
+}
+
+pub fn stranded(door: &crate::door_gate::Opts, fixed: bool) -> &'static str {
+    match (stones(door), fixed) {
+        (true, true) => STRANDED_STONES,
+        (true, false) => UNFILLED_STONES,
+        (false, _) => STRANDED,
+    }
+}
 
 fn pedestal(w: &World) -> Res<LocId> {
     w.loc(PEDESTAL).ok_or_else(|| Error::Msg(format!("the logic world has no {PEDESTAL}")))
@@ -226,7 +249,7 @@ mod tests {
     fn an_adult_start_turns_a_closed_door_into_song_only_and_keeps_its_requirement() {
         for o in closed() {
             let mut d: crate::door_gate::Opts = o;
-            let changed: bool = adjust(Age::Adult, &mut d);
+            let changed: bool = adjust(Age::Adult, &mut d, false);
             assert!(changed, "{o:?}");
             assert_eq!(d, crate::door_gate::Opts { need: o.need, song: true, only: true, open: false, moat: o.moat }, "{o:?}");
         }
@@ -240,7 +263,7 @@ mod tests {
         for age in [Age::Child, Age::Unsettled] {
             for o in &all {
                 let mut d: crate::door_gate::Opts = *o;
-                assert!(!adjust(age, &mut d), "{age:?} {o:?}");
+                assert!(!adjust(age, &mut d, false), "{age:?} {o:?}");
                 assert_eq!(d, *o, "{age:?}");
             }
         }
@@ -257,7 +280,7 @@ mod tests {
         }
         for o in all {
             let mut d: crate::door_gate::Opts = o;
-            assert!(!adjust(Age::Adult, &mut d), "{o:?}");
+            assert!(!adjust(Age::Adult, &mut d, false), "{o:?}");
             assert_eq!(d, o);
         }
     }
@@ -483,6 +506,117 @@ mod tests {
         assert_eq!(PEDESTAL, "Master Sword Pedestal");
         assert_eq!(STUCK, "an adult start cannot open the Door of Time with these settings. Set Door of Time to Open. Please report the settings string.");
         assert_eq!(STRANDED, "these fixed placements leave an adult start unable to open the Door of Time. Move the Song of Time or the Ocarina to a spot an adult can reach.");
+    }
+
+    #[test]
+    fn an_adult_start_keeps_a_classic_door_when_the_stones_are_shuffled() {
+        for song in [true, false] {
+            for moat in [false, true] {
+                let o: crate::door_gate::Opts = crate::door_gate::Opts { need: crate::door_gate::Need::Stones, song, only: false, open: false, moat };
+                let mut d: crate::door_gate::Opts = o;
+                assert!(!adjust(Age::Adult, &mut d, true), "{o:?}");
+                assert_eq!(d, crate::door_gate::Opts { need: crate::door_gate::Need::Stones, song: true, only: false, open: false, moat }, "{o:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_adult_start_turns_a_classic_door_into_song_only_when_the_stones_are_not_shuffled() {
+        for song in [true, false] {
+            let o: crate::door_gate::Opts = crate::door_gate::Opts { need: crate::door_gate::Need::Stones, song, only: false, open: false, moat: false };
+            let mut d: crate::door_gate::Opts = o;
+            assert!(adjust(Age::Adult, &mut d, false), "{o:?}");
+            assert_eq!(d, crate::door_gate::Opts { need: crate::door_gate::Need::Stones, song: true, only: true, open: false, moat: false }, "{o:?}");
+        }
+    }
+
+    #[test]
+    fn an_adult_start_turns_a_vanilla_door_into_song_only_even_when_the_stones_are_shuffled() {
+        for song in [true, false] {
+            for moat in [false, true] {
+                let o: crate::door_gate::Opts = crate::door_gate::Opts { need: crate::door_gate::Need::Vanilla, song, only: false, open: false, moat };
+                let mut d: crate::door_gate::Opts = o;
+                assert!(adjust(Age::Adult, &mut d, true), "{o:?}");
+                assert_eq!(d, crate::door_gate::Opts { need: crate::door_gate::Need::Vanilla, song: true, only: true, open: false, moat }, "{o:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_child_or_unsettled_start_leaves_every_door_alone_when_the_stones_are_shuffled() {
+        let mut all: Vec<crate::door_gate::Opts> = closed();
+        all.push(crate::door_gate::Opts { need: crate::door_gate::Need::Stones, song: true, only: true, open: false, moat: false });
+        all.push(crate::door_gate::Opts { need: crate::door_gate::Need::Stones, song: true, only: false, open: true, moat: true });
+        for age in [Age::Child, Age::Unsettled] {
+            for o in &all {
+                let mut d: crate::door_gate::Opts = *o;
+                assert!(!adjust(age, &mut d, true), "{age:?} {o:?}");
+                assert_eq!(d, *o, "{age:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_two_stones_errors_name_the_spiritual_stones() {
+        assert!(STUCK_STONES.contains("Spiritual Stones"), "{STUCK_STONES}");
+        assert!(STRANDED_STONES.contains("the Spiritual Stones"), "{STRANDED_STONES}");
+        assert_ne!(STUCK_STONES, STUCK);
+        assert_ne!(STRANDED_STONES, STRANDED);
+    }
+
+    fn shapes() -> Vec<(crate::door_gate::Opts, bool)> {
+        let mut out: Vec<(crate::door_gate::Opts, bool)> = Vec::new();
+        for need in [crate::door_gate::Need::Stones, crate::door_gate::Need::Vanilla] {
+            for only in [false, true] {
+                for song in [true, false] {
+                    for moat in [false, true] {
+                        let o: crate::door_gate::Opts = crate::door_gate::Opts { need, song, only, open: false, moat };
+                        out.push((o, need == crate::door_gate::Need::Stones && !only));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn stuck_names_the_stones_only_for_a_classic_stones_door() {
+        let all: Vec<(crate::door_gate::Opts, bool)> = shapes();
+        assert_eq!(all.iter().filter(|(_, s)| *s).count(), 4);
+        for (o, s) in all {
+            let want: &str = if s { STUCK_STONES } else { STUCK };
+            assert_eq!(stuck(&o), want, "{o:?}");
+        }
+    }
+
+    #[test]
+    fn stranded_splits_fixed_and_unfilled_only_for_a_classic_stones_door() {
+        for (o, s) in shapes() {
+            let want: (&str, &str) = if s { (STRANDED_STONES, UNFILLED_STONES) } else { (STRANDED, STRANDED) };
+            assert_eq!((stranded(&o, true), stranded(&o, false)), want, "{o:?}");
+        }
+    }
+
+    #[test]
+    fn the_stones_stuck_error_does_not_say_the_stones_are_out_of_reach() {
+        let t: String = STUCK_STONES.to_lowercase();
+        assert!(t.contains("adult start cannot open the door of time"), "{STUCK_STONES}");
+        assert!(t.contains("set door of time to open"), "{STUCK_STONES}");
+        for bad in ["reach", "unreachable", "out of reach", "cannot get", "cannot find"] {
+            assert!(!t.contains(bad), "{bad}: {STUCK_STONES}");
+        }
+    }
+
+    #[test]
+    fn the_unfilled_stones_error_names_the_stones_and_suggests_another_seed() {
+        assert!(UNFILLED_STONES.contains("Spiritual Stones"), "{UNFILLED_STONES}");
+        assert!(UNFILLED_STONES.to_lowercase().contains("another seed"), "{UNFILLED_STONES}");
+        let all: [&str; 5] = [STUCK, STRANDED, STUCK_STONES, STRANDED_STONES, UNFILLED_STONES];
+        for (i, a) in all.iter().enumerate() {
+            for b in all.iter().skip(i + 1) {
+                assert_ne!(a, b);
+            }
+        }
     }
 
     #[test]

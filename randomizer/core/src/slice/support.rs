@@ -379,7 +379,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let lacs: Option<crate::medal_gate::Goal> = crate::medal_gate::read_lacs(s, keys.ganon, &mut bad);
     let rainbow: Option<crate::medal_gate::Goal> = crate::rainbow_bridge::read(s, &mut bad);
     let mut door: crate::door_gate::Opts = crate::door_gate::read(s, gates.door, &mut bad);
-    let adult_door: bool = crate::start_age::adjust(age, &mut door);
+    let adult_door: bool = crate::start_age::adjust(age, &mut door, rewards.dungeon_rewards);
     let nocturne: bool = crate::nocturne_gate::read(s, &mut bad);
     let prelude: bool = crate::prelude_gate::read(s, &mut bad);
     let short: bool = true;
@@ -1351,5 +1351,133 @@ mod tests {
         assert!(!crate::slice::edit::skipped_locations(&c).contains(&crate::story_skip::RAURU_LOC));
         let o: Plan = plan(&aged("child", crate::door_gate::OPEN)).unwrap();
         assert!(!crate::slice::edit::skipped_locations(&o).contains(&crate::story_skip::RAURU_LOC));
+    }
+
+    fn rewarded(age: &str, door: &str, rewards: &str) -> Settings {
+        let mut s: Settings = aged(age, door);
+        s.set(DUNGEON_REWARDS, Value::s(rewards)).unwrap();
+        s
+    }
+
+    const DOOR_NOTES: [&str; 10] = [
+        crate::door_gate::ALTAR_NOTE,
+        crate::door_gate::VANILLA_NOTE,
+        crate::door_gate::NOTE,
+        crate::door_gate::ESCAPE_NOTE,
+        crate::door_gate::ESCAPE_DUNGEONS_NOTE,
+        crate::door_gate::SONG_ONLY_NOTE,
+        crate::door_gate::MOAT_NOTE,
+        crate::door_gate::SONGLESS_NOTE,
+        crate::start_age::DOOR_NOTE,
+        crate::start_age::NOTE,
+    ];
+
+    fn door_notes(p: &Plan) -> Vec<String> {
+        p.notes.iter().filter(|n| DOOR_NOTES.contains(&n.as_str())).cloned().collect()
+    }
+
+    fn keeps_classic(p: &Plan, tag: &str) {
+        use crate::door_gate::{Need, Opts};
+        assert_eq!(p.age, crate::start_age::Age::Adult, "{tag}");
+        assert_eq!(p.door, Opts { need: Need::Stones, song: true, only: false, open: false, moat: false }, "{tag}");
+        let l: Vec<(&str, &str)> = p.logic();
+        assert!(l.contains(&("door_of_time_condition", "stones")), "{tag}: {l:?}");
+        assert!(!l.contains(&("open_door_of_time", "sot")), "{tag}: {l:?}");
+        assert!(l.contains(&("starting_age", "adult")), "{tag}: {l:?}");
+        assert!(p.notes.iter().any(|n| n == crate::door_gate::NOTE), "{tag}: {:?}", p.notes);
+        assert!(!p.notes.iter().any(|n| n == crate::start_age::DOOR_NOTE), "{tag}: {:?}", p.notes);
+        assert!(!p.notes.iter().any(|n| n == crate::door_gate::SONG_ONLY_NOTE), "{tag}: {:?}", p.notes);
+        assert_eq!(named(p, "Song of Time"), vec![("Song of Time", 1)], "{tag}: {:?}", p.kit.logic());
+        assert_eq!(named(p, "Ocarina"), vec![("Ocarina", 1)], "{tag}: {:?}", p.kit.logic());
+        assert!(p.notes.iter().any(|n| n == crate::start_age::SONG_NOTE), "{tag}");
+        assert!(p.notes.iter().any(|n| n == crate::start_age::OCARINA_NOTE), "{tag}");
+    }
+
+    #[test]
+    fn an_adult_start_behind_a_classic_door_with_the_stones_anywhere_keeps_the_classic_door() {
+        let p: Plan = plan(&rewarded("adult", crate::door_gate::STONES, "anywhere")).unwrap_or_else(|e| panic!("{e}"));
+        assert!(p.rewards.dungeon_rewards);
+        keeps_classic(&p, "anywhere");
+    }
+
+    #[test]
+    fn an_adult_start_behind_a_classic_door_with_the_stones_at_the_end_of_dungeons_keeps_the_classic_door() {
+        let p: Plan = plan(&rewarded("adult", crate::door_gate::STONES, "dungeons")).unwrap_or_else(|e| panic!("{e}"));
+        assert!(p.rewards.dungeon_rewards);
+        keeps_classic(&p, "dungeons");
+    }
+
+    #[test]
+    fn an_adult_classic_door_with_shuffled_stones_still_needs_the_song_when_the_song_is_not_required() {
+        for rewards in ["anywhere", "dungeons"] {
+            let mut s: Settings = rewarded("adult", crate::door_gate::STONES, rewards);
+            s.set(crate::door_gate::SONG, Value::Bool(false)).unwrap();
+            let p: Plan = plan(&s).unwrap_or_else(|e| panic!("{rewards}: {e}"));
+            keeps_classic(&p, rewards);
+            assert!(!p.notes.iter().any(|n| n == crate::door_gate::SONGLESS_NOTE), "{rewards}: {:?}", p.notes);
+        }
+    }
+
+    #[test]
+    fn an_adult_classic_door_with_the_stones_at_their_bosses_or_rewards_off_stays_song_only() {
+        let mut off: Settings = rewarded("adult", crate::door_gate::STONES, "anywhere");
+        off.set("shuffle_rewards", Value::s("off")).unwrap();
+        for (tag, s) in [("rewards vanilla", rewarded("adult", crate::door_gate::STONES, "vanilla")), ("rewards off", off)] {
+            let p: Plan = plan(&s).unwrap_or_else(|e| panic!("{tag}: {e}"));
+            assert!(p.door.only, "{tag}: {:?}", p.door);
+            assert!(p.door.song, "{tag}: {:?}", p.door);
+            assert!(p.logic().contains(&("open_door_of_time", "sot")), "{tag}: {:?}", p.logic());
+            assert!(p.notes.iter().any(|n| n == crate::start_age::DOOR_NOTE), "{tag}: {:?}", p.notes);
+        }
+    }
+
+    #[test]
+    fn an_adult_vanilla_song_only_or_open_door_plans_the_same_door_whatever_the_dungeon_rewards() {
+        for door in [crate::door_gate::VANILLA, crate::door_gate::SONG_ONLY, crate::door_gate::OPEN] {
+            for song in [true, false] {
+                let mut base: Settings = rewarded("adult", door, "vanilla");
+                base.set(crate::door_gate::SONG, Value::Bool(song)).unwrap();
+                let want: Plan = plan(&base).unwrap_or_else(|e| panic!("{door} {song}: {e}"));
+                for rewards in ["anywhere", "dungeons"] {
+                    let mut s: Settings = rewarded("adult", door, rewards);
+                    s.set(crate::door_gate::SONG, Value::Bool(song)).unwrap();
+                    let p: Plan = plan(&s).unwrap_or_else(|e| panic!("{door} {song} {rewards}: {e}"));
+                    assert_eq!(p.door, want.door, "{door} {song} {rewards}");
+                    assert_eq!(door_notes(&p), door_notes(&want), "{door} {song} {rewards}");
+                    assert_eq!(p.door.logic(), want.door.logic(), "{door} {song} {rewards}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_child_start_plans_the_same_door_for_every_door_and_dungeon_rewards_choice() {
+        for door in [crate::door_gate::VANILLA, crate::door_gate::STONES, crate::door_gate::SONG_ONLY, crate::door_gate::OPEN] {
+            for song in [true, false] {
+                let mut base: Settings = rewarded("child", door, "vanilla");
+                base.set(crate::door_gate::SONG, Value::Bool(song)).unwrap();
+                let want: Plan = plan(&base).unwrap_or_else(|e| panic!("{door} {song}: {e}"));
+                let mut bad: Vec<String> = Vec::new();
+                let read: crate::door_gate::Opts = crate::door_gate::read(&base, want.gates.door, &mut bad);
+                assert_eq!(want.door, read, "{door} {song}");
+                assert!(!want.notes.iter().any(|n| n == crate::start_age::DOOR_NOTE), "{door} {song}");
+                for rewards in ["anywhere", "dungeons"] {
+                    let mut s: Settings = rewarded("child", door, rewards);
+                    s.set(crate::door_gate::SONG, Value::Bool(song)).unwrap();
+                    let p: Plan = plan(&s).unwrap_or_else(|e| panic!("{door} {song} {rewards}: {e}"));
+                    assert_eq!(p.door, want.door, "{door} {song} {rewards}");
+                    assert_eq!(door_notes(&p), door_notes(&want), "{door} {song} {rewards}");
+                    assert_eq!(p.kit, want.kit, "{door} {song} {rewards}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_random_start_that_rolls_adult_behind_a_classic_door_with_the_stones_anywhere_keeps_the_classic_door() {
+        let s: Settings = adult_roll(&rewarded("random", crate::door_gate::STONES, "anywhere"));
+        assert_eq!(s.text(crate::start_age::SETTING).unwrap(), "adult");
+        let p: Plan = plan(&s).unwrap_or_else(|e| panic!("{e}"));
+        keeps_classic(&p, "random adult");
     }
 }

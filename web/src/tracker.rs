@@ -762,6 +762,20 @@ mod tests {
     }
 
     #[test]
+    fn an_adult_seed_behind_a_classic_door_with_the_stones_anywhere_names_the_stones_and_the_song() {
+        use ootrr_core::settings::model::Value;
+        let rows: [(&str, &str); 2] = [("ZD King Zora Thawed", "Minuet of Forest"), ("Sheik in Forest", "Zeldas Lullaby")];
+        for rewards in ["anywhere", "dungeons"] {
+            let mut s: ootrr_core::settings::Settings = closed("adult", "stones");
+            s.set("shuffle_dungeon_rewards", Value::s(rewards)).unwrap();
+            let t: Tracker = Tracker::new(None);
+            let got: Seeded = t.set_seed(Some(&seed_of(&s, &rows))).unwrap().unwrap();
+            assert_eq!(got.start_age, Some("adult"), "{rewards}");
+            assert_eq!(got.door, Some(STONES_SONG), "{rewards}");
+        }
+    }
+
+    #[test]
     fn a_child_seed_names_the_door_requirement_of_its_condition() {
         let t: Tracker = Tracker::new(None);
         let c: Seeded = t.set_seed(Some(&seed_of(&closed("child", "stones"), &[]))).unwrap().unwrap();

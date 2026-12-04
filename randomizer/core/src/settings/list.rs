@@ -299,8 +299,8 @@ pub fn build() -> Schema {
             .tag(Tag::Core)
             .tip("Which Link you control at the start.")
             .opt("child", "Child", "Start as a child in Kokiri Forest.")
-            .opt("adult", "Adult", "Start as an adult in the Temple of Time with the Master Sword. A closed Door of Time needs only the Song of Time. Cannot be used with Door of Time Closed - Vanilla. On an adult start, Kokiri Forest is open. Untested in game.")
-            .opt("random", "Random", "The seed picks child or adult. On an adult start, a closed Door of Time needs only the Song of Time. On an adult start, Kokiri Forest is open. Untested in game."),
+            .opt("adult", "Adult", "Start as an adult in the Temple of Time with the Master Sword. Closed - Classic needs the Stones and the Song of Time when Dungeon Rewards are shuffled. Otherwise the closed choices need only the Song of Time. Cannot be used with Door of Time Closed - Vanilla. On an adult start, Kokiri Forest is open. Untested in game.")
+            .opt("random", "Random", "The seed picks child or adult. On an adult start, Closed - Classic needs the Stones and the Song of Time when Dungeon Rewards are shuffled. Otherwise the closed choices need only the Song of Time. On an adult start, Kokiri Forest is open. Untested in game."),
     );
     s.push(
         Setting::choice(3, "open_forest", "world", "Kokiri Forest", "closed")
@@ -851,15 +851,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn starting_age_option_tips_explain_the_song_of_time_door_and_say_untested() {
+    fn starting_age_option_tips_explain_closed_classic_on_an_adult_start_and_say_untested() {
         let s: &Setting = schema().get("starting_age").unwrap();
-        let tips: Vec<(&str, &str)> = s.choices.iter().map(|c| (c.id.as_str(), c.tip.as_str())).collect();
-        let want: Vec<(&str, &str)> = vec![
-            ("child", "Start as a child in Kokiri Forest."),
-            ("adult", "Start as an adult in the Temple of Time with the Master Sword. A closed Door of Time needs only the Song of Time. Cannot be used with Door of Time Closed - Vanilla. On an adult start, Kokiri Forest is open. Untested in game."),
-            ("random", "The seed picks child or adult. On an adult start, a closed Door of Time needs only the Song of Time. On an adult start, Kokiri Forest is open. Untested in game."),
-        ];
-        assert_eq!(tips, want);
+        let ids: Vec<&str> = s.choices.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, vec!["child", "adult", "random"]);
+        assert_eq!(s.choices[0].tip, "Start as a child in Kokiri Forest.");
+        let adult: &str = s.choices[1].tip.as_str();
+        let random: &str = s.choices[2].tip.as_str();
+        assert!(adult.starts_with("Start as an adult in the Temple of Time with the Master Sword."), "{adult}");
+        assert!(adult.contains("Cannot be used with Door of Time Closed - Vanilla."), "{adult}");
+        assert!(random.starts_with("The seed picks child or adult."), "{random}");
+        for t in [adult, random] {
+            assert!(t.contains("Closed - Classic"), "{t}");
+            assert!(t.contains("Dungeon Rewards"), "{t}");
+            assert!(t.contains("shuffled"), "{t}");
+            assert!(t.contains("only the Song of Time"), "{t}");
+            assert!(!t.contains("a closed Door of Time needs only the Song of Time"), "{t}");
+            assert!(t.contains("On an adult start, Kokiri Forest is open."), "{t}");
+            assert!(t.ends_with("Untested in game."), "{t}");
+            assert!(!t.contains(';') && !t.contains('\u{2014}'), "{t}");
+        }
     }
 
     #[test]

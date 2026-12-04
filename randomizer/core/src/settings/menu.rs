@@ -96,7 +96,7 @@ const NO_LOGIC: View = View {
 const STARTING_AGE: View = View {
     id: "starting_age",
     label: "Starting Age",
-    tip: "Child - Start as a child in Kokiri Forest.\n\nAdult - Start as an adult in the Temple of Time with the Master Sword. Rauru's reward is yours from the start.\n\nRandom - The seed picks child or adult.\n\nOn an adult start, a closed Door of Time needs only the Song of Time, whatever closed choice you picked. Play it at the altar, then use the Master Sword pedestal to become a child. You start with the Song of Time and an Ocarina when they are not shuffled. Adult cannot be used with Closed - Vanilla. Random can. On an adult start, Kokiri Forest is open. Untested in game.",
+    tip: "Child - Start as a child in Kokiri Forest.\n\nAdult - Start as an adult in the Temple of Time with the Master Sword. Rauru's reward is yours from the start.\n\nRandom - The seed picks child or adult.\n\nOn an adult start, Closed - Classic needs the three Spiritual Stones and the Song of Time when Dungeon Rewards are shuffled. Otherwise the closed choices need only the Song of Time. Play it at the altar, then use the Master Sword pedestal to become a child. You start with the Song of Time and an Ocarina when they are not shuffled. Adult cannot be used with Closed - Vanilla. Random can. On an adult start, Kokiri Forest is open. Untested in game.",
     kind: Kind::Pick,
     opts: &[yes("Child", "child"), needs("Adult", "adult", "door_of_time_condition!=vanilla"), yes("Random", "random")],
 };
@@ -187,11 +187,11 @@ const GV_BRIDGE: View = View {
 const DOOR_OF_TIME: View = View {
     id: "door_of_time_condition",
     label: "Door of Time",
-    tip: "What opens the Door of Time. For the Closed choices, play the Song of Time at the altar once you meet the requirement.\n\nClosed - Vanilla - Clear Dodongo's Cavern and Jabu-Jabu's Belly.\n\nClosed - Classic - Hold all three Spiritual Stones.\n\nClosed - Song Only - Just play the Song of Time.\n\nOpen - The door is already open.\n\nOn an adult start, a closed door needs only the Song of Time. Closed - Vanilla cannot be used with Starting Age Adult. Untested in game.",
+    tip: "What opens the Door of Time. For the Closed choices, play the Song of Time at the altar once you meet the requirement.\n\nClosed - Vanilla - Clear Dodongo's Cavern and Jabu-Jabu's Belly.\n\nClosed - Classic - Hold all three Spiritual Stones.\n\nClosed - Song Only - Just play the Song of Time.\n\nOpen - The door is already open.\n\nOn an adult start, Closed - Classic needs the three Spiritual Stones when Dungeon Rewards are shuffled. Otherwise the closed choices need only the Song of Time. Closed - Vanilla cannot be used with Starting Age Adult. Untested in game.",
     kind: Kind::Pick,
     opts: &[
         needs("Closed - Vanilla", "vanilla", "starting_age!=adult"),
-        yes("Closed - Classic", "stones"),
+        needs("Closed - Classic", "stones", "starting_age!=adult|shuffle_dungeon_rewards!=vanilla"),
         yes("Closed - Song Only", "song"),
         yes("Open", "open"),
     ],
@@ -304,9 +304,11 @@ const BOSS_KEYS: View = View {
 const DUNGEON_REWARDS: View = View {
     id: "shuffle_dungeon_rewards",
     label: "Dungeon Rewards",
-    tip: "Where the Spiritual Stones and Medallions are.\n\nVanilla - Each boss and Rauru give their usual one.\n\nEnd of dungeons - Shuffled among the bosses and Rauru.\n\nAnywhere - Anywhere, and the bosses and Rauru can give any item.",
+    tip: "Where the Spiritual Stones and Medallions are.\n\nVanilla - Each boss and Rauru give their usual one.\n\nEnd of dungeons - Shuffled among the bosses and Rauru.\n\nAnywhere - Anywhere, and the bosses and Rauru can give any item.
+
+On an adult start, Door of Time Closed - Classic needs Dungeon Rewards shuffled, so you can find the Stones as an adult. Otherwise the closed choices need only the Song of Time. Untested in game.",
     kind: Kind::Pick,
-    opts: &[yes("Vanilla", "vanilla"), yes("End of dungeons", "dungeons"), yes("Anywhere", "anywhere")],
+    opts: &[needs("Vanilla", "vanilla", "starting_age!=adult|door_of_time_condition!=stones"), yes("End of dungeons", "dungeons"), yes("Anywhere", "anywhere")],
 };
 
 const GERUDO_KEYS: View = View {
@@ -353,7 +355,8 @@ pub const HIDDEN: &[&str] = &[];
 
 pub const NOTES: &[(&str, &str)] = &[
     ("starting_age", "Adult cannot be used with Door of Time Closed - Vanilla."),
-    ("door_of_time_condition", "Closed - Vanilla cannot be used with Starting Age Adult."),
+    ("door_of_time_condition", "Closed - Vanilla cannot be used with Starting Age Adult. Closed - Classic on an adult start needs Dungeon Rewards shuffled."),
+    ("shuffle_dungeon_rewards", "Vanilla cannot be used with Starting Age Adult and Door of Time Closed - Classic."),
 ];
 
 const LOGIC: PortSection = port(
@@ -1041,11 +1044,11 @@ mod tests {
     }
 
     #[test]
-    fn only_closed_vanilla_greys_against_an_adult_start() {
+    fn closed_vanilla_greys_against_an_adult_start_and_closed_classic_against_adult_with_vanilla_rewards() {
         let got: Vec<(String, bool, String)> = opts(&view("door_of_time_condition"));
         let want: Vec<(String, bool, String)> = vec![
             row("vanilla", true, "starting_age!=adult"),
-            row("stones", true, ""),
+            row("stones", true, "starting_age!=adult|shuffle_dungeon_rewards!=vanilla"),
             row("song", true, ""),
             row("open", true, ""),
         ];
@@ -1053,13 +1056,31 @@ mod tests {
     }
 
     #[test]
-    fn the_starting_age_and_door_notes_name_only_adult_and_closed_vanilla() {
+    fn dungeon_rewards_vanilla_greys_against_an_adult_start_with_closed_classic() {
+        let got: Vec<(String, bool, String)> = opts(&view("shuffle_dungeon_rewards"));
+        let want: Vec<(String, bool, String)> = vec![
+            row("vanilla", true, "starting_age!=adult|door_of_time_condition!=stones"),
+            row("dungeons", true, ""),
+            row("anywhere", true, ""),
+        ];
+        assert_eq!(got, want);
+    }
+
+    #[test]
+    fn the_starting_age_door_and_dungeon_rewards_notes_name_their_locks() {
         let all: Vec<(String, Json)> = views(&menu_json(schema()));
         let notes: Vec<(String, String)> =
             all.iter().filter_map(|(id, v)| v.get("note").map(|n| (id.clone(), n.as_str().unwrap().to_string()))).collect();
         let want: Vec<(String, String)> = vec![
             ("starting_age".to_string(), "Adult cannot be used with Door of Time Closed - Vanilla.".to_string()),
-            ("door_of_time_condition".to_string(), "Closed - Vanilla cannot be used with Starting Age Adult.".to_string()),
+            (
+                "door_of_time_condition".to_string(),
+                "Closed - Vanilla cannot be used with Starting Age Adult. Closed - Classic on an adult start needs Dungeon Rewards shuffled.".to_string(),
+            ),
+            (
+                "shuffle_dungeon_rewards".to_string(),
+                "Vanilla cannot be used with Starting Age Adult and Door of Time Closed - Classic.".to_string(),
+            ),
         ];
         let mut got: Vec<(String, String)> = notes;
         let mut exp: Vec<(String, String)> = want;
@@ -1072,23 +1093,51 @@ mod tests {
     fn notes_name_only_views_that_exist() {
         let all: Vec<(String, Json)> = views(&menu_json(schema()));
         let ids: Vec<&str> = NOTES.iter().map(|(id, _)| *id).collect();
-        assert_eq!(ids.len(), 2);
+        assert_eq!(ids.len(), 3);
         for id in ids {
             assert!(all.iter().any(|(k, _)| k == id), "{id}");
         }
     }
 
+    fn tip(id: &str) -> String {
+        view(id).get("tip").and_then(|x| x.as_str()).unwrap().to_string()
+    }
+
+    fn says_the_adult_start_door_rule(id: &str, t: &str) {
+        assert!(t.contains("Closed - Classic"), "{id}: {t}");
+        assert!(t.contains("Dungeon Rewards"), "{id}: {t}");
+        assert!(t.contains("shuffled"), "{id}: {t}");
+        assert!(t.contains("only the Song of Time"), "{id}: {t}");
+        assert!(!t.contains("whatever closed choice"), "{id}: {t}");
+        assert!(!t.contains("a closed door needs only the Song of Time"), "{id}: {t}");
+        assert!(!t.contains("a closed Door of Time needs only the Song of Time"), "{id}: {t}");
+        assert!(!t.contains(';') && !t.contains('\u{2014}'), "{id}: {t}");
+    }
+
     #[test]
-    fn the_starting_age_and_door_tips_explain_the_song_of_time_door() {
-        let age: String = view("starting_age").get("tip").and_then(|x| x.as_str()).unwrap().to_string();
-        assert_eq!(
-            age,
-            "Child - Start as a child in Kokiri Forest.\n\nAdult - Start as an adult in the Temple of Time with the Master Sword. Rauru's reward is yours from the start.\n\nRandom - The seed picks child or adult.\n\nOn an adult start, a closed Door of Time needs only the Song of Time, whatever closed choice you picked. Play it at the altar, then use the Master Sword pedestal to become a child. You start with the Song of Time and an Ocarina when they are not shuffled. Adult cannot be used with Closed - Vanilla. Random can. On an adult start, Kokiri Forest is open. Untested in game."
+    fn the_starting_age_door_and_dungeon_rewards_tips_explain_closed_classic_on_an_adult_start() {
+        let age: String = tip("starting_age");
+        says_the_adult_start_door_rule("starting_age", &age);
+        assert!(
+            age.starts_with("Child - Start as a child in Kokiri Forest.\n\nAdult - Start as an adult in the Temple of Time with the Master Sword. Rauru's reward is yours from the start.\n\nRandom - The seed picks child or adult.\n\n"),
+            "{age}"
         );
-        let door: String = view("door_of_time_condition").get("tip").and_then(|x| x.as_str()).unwrap().to_string();
-        assert_eq!(
-            door,
-            "What opens the Door of Time. For the Closed choices, play the Song of Time at the altar once you meet the requirement.\n\nClosed - Vanilla - Clear Dodongo's Cavern and Jabu-Jabu's Belly.\n\nClosed - Classic - Hold all three Spiritual Stones.\n\nClosed - Song Only - Just play the Song of Time.\n\nOpen - The door is already open.\n\nOn an adult start, a closed door needs only the Song of Time. Closed - Vanilla cannot be used with Starting Age Adult. Untested in game."
+        assert!(age.contains("Adult cannot be used with Closed - Vanilla."), "{age}");
+        assert!(age.contains("On an adult start, Kokiri Forest is open."), "{age}");
+        assert!(age.ends_with("Untested in game."), "{age}");
+        let door: String = tip("door_of_time_condition");
+        says_the_adult_start_door_rule("door_of_time_condition", &door);
+        assert!(
+            door.starts_with("What opens the Door of Time. For the Closed choices, play the Song of Time at the altar once you meet the requirement.\n\nClosed - Vanilla - Clear Dodongo's Cavern and Jabu-Jabu's Belly.\n\nClosed - Classic - Hold all three Spiritual Stones.\n\nClosed - Song Only - Just play the Song of Time.\n\nOpen - The door is already open.\n\n"),
+            "{door}"
+        );
+        assert!(door.contains("Closed - Vanilla cannot be used with Starting Age Adult."), "{door}");
+        assert!(door.ends_with("Untested in game."), "{door}");
+        let rew: String = tip("shuffle_dungeon_rewards");
+        says_the_adult_start_door_rule("shuffle_dungeon_rewards", &rew);
+        assert!(
+            rew.starts_with("Where the Spiritual Stones and Medallions are.\n\nVanilla - Each boss and Rauru give their usual one.\n\nEnd of dungeons - Shuffled among the bosses and Rauru.\n\nAnywhere - Anywhere, and the bosses and Rauru can give any item."),
+            "{rew}"
         );
     }
 
