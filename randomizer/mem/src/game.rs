@@ -2,7 +2,9 @@ use ootrr_core::error::{Error as E, Res};
 
 use crate::win::{open_hint, pids, Proc, Region, COMMIT, FREE};
 
-pub const EXE: &str = "longshot.exe";
+/// The game's process: Longshot builds it as longshot-game.exe since its nightly 1089, and as
+/// longshot.exe before.
+pub const EXES: [&str; 2] = ["longshot-game.exe", "longshot.exe"];
 const MOD0: [u8; 16] = [0x4d, 0x4f, 0x44, 0x30, 0x54, 0x67, 0x03, 0x01, 0x24, 0xfb, 0x0f, 0x01, 0x6c, 0x34, 0x25, 0x01];
 const MOD0_AT: u64 = 0x03c4_705c;
 const IMAGE: u64 = 0x8000_0000;
@@ -98,7 +100,7 @@ fn main_base(p: &Proc, arena: u64) -> Option<u64> {
 
 impl Game {
     pub fn attach() -> Res<Game> {
-        let ids: Vec<u32> = pids(EXE);
+        let ids: Vec<u32> = EXES.iter().flat_map(|n| pids(n)).collect();
         if ids.is_empty() {
             return Err(E::Msg("game not running".to_string()));
         }
