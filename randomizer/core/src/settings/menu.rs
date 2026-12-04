@@ -79,9 +79,6 @@ const fn gray_pick(label: &'static str, opts: &'static [&'static str], at: usize
     Entry::Stub(label, Widget::Pick(opts, at), tip)
 }
 
-const fn gray_slider(label: &'static str, min: i64, max: i64, at: i64, tip: &'static str) -> Entry {
-    Entry::Stub(label, Widget::Slider(min, max, at), tip)
-}
 
 
 
@@ -138,7 +135,7 @@ const RAINBOW_BRIDGE: View = View {
         yes("Dungeon rewards", "dungeons"),
         missing("Dungeons"),
         broken("Tokens", "tokens"),
-        missing("Triforce Pieces"),
+        yes("Triforce Pieces", "triforce"),
         missing("Greg"),
     ],
 };
@@ -157,6 +154,7 @@ const GANON_BK: View = View {
         yes("Anywhere", "keysanity"),
         yes("LACS - Dungeon Rewards", "lacs_dungeons"),
         yes("LACS - Medallions", "lacs_medallions"),
+        yes("LACS - Triforce Pieces", "lacs_triforce"),
         broken("Trigger-Stones", "stones"),
         broken("Trigger-Medallions", "medallions"),
         broken("Trigger-Rewards", "dungeons"),
@@ -377,16 +375,6 @@ const LOGIC: PortSection = port(
 const WIN_CONDITION: PortSection = port(
                 "Goal",
                 &[
-                    gray_slider(
-                        "Triforce Hunt Total Pieces",
-                        0,
-                        100,
-                        0,
-                        "How many Triforce Pieces are placed. 0 turns Triforce Hunt off.",
-                    ),
-                    Entry::Hidden("triforce_hunt"),
-                    Entry::Hidden("triforce_count_per_world"),
-                    Entry::Hidden("triforce_goal_per_world"),
                     gray_pick(
                         "Triforce Hunt Pieces Location",
                         &["Any Dungeon", "Overworld", "Anywhere"],
@@ -772,6 +760,12 @@ pub const MENU: &[Page] = &[
     Page { id: "prizes", label: "Minigame prizes", heading: IN_DEV, sections: &[sec("Prize text", &["prize_text", "prize_reveal"])] },
     Page { id: "sleeping_waterfall", label: "Sleeping Waterfall", heading: IN_DEV, sections: &[sec("Area Access", &["sleeping_waterfall"])] },
     Page { id: "boss_souls", label: "Boss Souls", heading: IN_DEV, sections: &[sec("Boss Souls", &[crate::boss_souls::SETTING, crate::boss_souls::GANON_SETTING])] },
+    Page {
+        id: "triforce_hunt",
+        label: "Triforce Hunt",
+        heading: IN_DEV,
+        sections: &[sec("Triforce Hunt", &["triforce_hunt", "triforce_count_per_world", "triforce_goal_per_world", crate::triforce::GANON_SETTING, crate::triforce::BRIDGE_COUNT, crate::triforce::LACS_COUNT])],
+    },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names", crate::difficulty::ONE_HIT]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];
 

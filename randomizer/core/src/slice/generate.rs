@@ -111,6 +111,9 @@ pub fn allowed(d: &Data, w: &World, p: &Plan, it: ItemId, l: LocId) -> bool {
     let Some(i) = d.item(&w.items.names[it]) else {
         return false;
     };
+    if i.name == crate::triforce::ITEM {
+        return p.triforce.is_some() && crate::triforce::spot_ok(d, name);
+    }
     if !buildable(d, w, p, it, l) {
         return false;
     }
@@ -329,6 +332,9 @@ pub fn pooled(d: &Data, w: &World, p: &mut Plan, vanilla: &Placement, free: &[Lo
     if p.rewards.trade {
         let n: Vec<String> = crate::open_world::trade_shuffle::pool(d, w, free, &mut base)?;
         p.notes.extend(n);
+    }
+    if let Some(h) = p.triforce {
+        crate::triforce::fill_pool(d, w, h, free, &mut base, seed)?;
     }
     let ex: Vec<String> = check_excluded(d, w, p, free, &base)?;
     p.notes.extend(ex);

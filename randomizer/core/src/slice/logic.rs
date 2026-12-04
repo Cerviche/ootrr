@@ -76,6 +76,9 @@ pub fn spec(d: &Data, over: &[(&str, &str)]) -> Res<Spec> {
         s.add_item(&it.name, it.adv && (hearts || !heart), 0);
     }
     s.add_helpers(HELPERS)?;
+    if let Some(g) = crate::triforce::goal_rule(over) {
+        s.goal = g;
+    }
     let mut files: Vec<Json> = Vec::new();
     for t in crate::slice::world_files::all() {
         files.push(parse(t)?);

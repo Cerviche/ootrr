@@ -66,11 +66,19 @@ pub const STAGES: [(&str, Stage); 42] = [
     ("starting items", start_items),
     ("dpad items", dpad),
     ("pot rows", pot_rows),
+    ("triforce hunt", triforce),
     ("start defaults", start_defaults),
     ("scrub rows", scrub_rows),
     ("debug location names", debug_names),
     ("threads of time keys", key_log),
 ];
+
+fn triforce(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
+    match c.p.triforce {
+        Some(h) => crate::triforce::stage(rf, h, c.work, more),
+        None => Ok(()),
+    }
+}
 
 fn key_log(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     let mut kp: crate::key_log::Plan = crate::key_log::plan(c.d, c.seed, c.p.souls)?;

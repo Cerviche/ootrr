@@ -23,6 +23,7 @@ pub enum Keep {
     Start,
     /// Ganon's Boss Key only: given by the Light Arrows cutscene (crate::lacs_key).
     Lacs,
+    Triforce,
 }
 
 impl Keep {
@@ -95,6 +96,7 @@ pub struct Plan {
     pub lacs: Option<crate::medal_gate::Goal>,
     /// crate::rainbow_bridge: Some(n) when the bridge waits for n dungeon rewards.
     pub rainbow: Option<crate::medal_gate::Goal>,
+    pub triforce: Option<crate::triforce::Hunt>,
     pub trials: crate::ganon_trials::Trials,
     pub door: crate::door_gate::Opts,
     pub nocturne: bool,
@@ -284,6 +286,9 @@ impl Plan {
         if let Some(n) = self.rainbow {
             out.extend(crate::rainbow_bridge::logic(n));
         }
+        if let Some(h) = self.triforce {
+            out.extend(h.logic());
+        }
         out.extend(self.door.logic());
         if self.rewards.potion {
             out.push((crate::flow_extra::potion::KEY, crate::flow_extra::potion::ON));
@@ -325,7 +330,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let chests: Mode = chest_mode(s, &mut bad);
     let world: pu::Free = pu::mode(s, &mut bad);
     let drops: crate::pot_slice::Drops = crate::pot_slice::plan::read(s, &mut bad);
-    let keys: di::Keys = di::Keys::read(s, &mut bad);
+    let mut keys: di::Keys = di::Keys::read(s, &mut bad);
     di::chest_guard(s, chests, [keys.small, keys.boss, keys.ganon, keys.map], &mut bad);
     let mut rewards: crate::flow_extra::Rewards = crate::flow_extra::Rewards::read(s, &mut bad);
     let hearts: bool = toggle(s, "shuffle_boss_hearts", &mut bad);
@@ -380,6 +385,11 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let souls: crate::boss_souls::Mode = crate::boss_souls::mode(s, qol.navi, &mut bad);
     let lacs: Option<crate::medal_gate::Goal> = crate::medal_gate::read_lacs(s, keys.ganon, &mut bad);
     let rainbow: Option<crate::medal_gate::Goal> = crate::rainbow_bridge::read(s, &mut bad);
+    let mut triforce: Option<crate::triforce::Hunt> = crate::triforce::read(s, &mut bad);
+    match triforce.as_mut() {
+        Some(h) => crate::triforce::settle(h, &mut keys.ganon, rainbow, lacs, &mut bad),
+        None => crate::triforce::needs_hunt(rainbow, lacs, &mut bad),
+    }
     let door: crate::door_gate::Opts = crate::door_gate::read(s, gates.door, &mut bad);
     let nocturne: bool = crate::nocturne_gate::read(s, &mut bad);
     let prelude: bool = crate::prelude_gate::read(s, &mut bad);
@@ -516,6 +526,9 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     if souls.ganon() {
         notes.push(crate::boss_souls::GANON_NOTE.to_string());
     }
+    if let Some(h) = triforce {
+        notes.push(h.note());
+    }
     if rainbow.is_some() {
         notes.push(crate::rainbow_bridge::NOTE.to_string());
     }
@@ -559,7 +572,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(crate::medal_gate::LACS_NOTE.to_string());
     }
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
-    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, temple_walls })
+    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, temple_walls })
 }
 
 #[cfg(test)]

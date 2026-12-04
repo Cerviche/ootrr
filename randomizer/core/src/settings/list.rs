@@ -70,9 +70,13 @@ fn bridge() -> Vec<Setting> {
             .opt("open", "Always open", "The bridge is there from the start.")
             .opt("vanilla", "Vanilla", "The Shadow and Spirit Medallions and the Light Arrows are needed."),
     )
-    .opt("random", "Random", "A random requirement other than tokens is chosen.");
+    .opt("random", "Random", "A random requirement other than tokens is chosen.")
+    .opt(crate::triforce::BRIDGE_VALUE, "Triforce Pieces", "Collect a set number of Triforce Pieces. Needs Triforce Hunt. Experimental, untested in the game.");
     vec![
         b,
+        Setting::number(crate::triforce::BRIDGE_NUM, crate::triforce::BRIDGE_COUNT, "goal", "Triforce Pieces for the bridge", 20, 1, crate::triforce::MAX_SETTING)
+            .tip("How many Triforce Pieces open the bridge. It cannot exceed the number in the pool.")
+            .when("bridge", crate::triforce::BRIDGE_VALUE),
         Setting::number(25, "bridge_stones", "goal", "Stones for the bridge", 3, 0, 3)
             .tip("How many Spiritual Stones open the bridge.")
             .when("bridge", "stones"),
@@ -98,9 +102,13 @@ fn ganon_key() -> Vec<Setting> {
             .tip("Where Ganon's Castle Boss Key is, or what earns it.")
             .opt(crate::lacs_key::VALUE, "LACS - Dungeon Rewards", "Zelda gives the key in the Light Arrows Cutscene, which plays once you hold a set number of Stones and Medallions together. The Light Arrows are shuffled into the item pool. Experimental, untested in the game.")
             .opt(crate::medal_gate::LACS_MEDALLIONS_VALUE, "LACS - Medallions", "Zelda gives the key in the Light Arrows Cutscene, which plays once you hold a set number of Medallions. The Light Arrows are shuffled into the item pool. Experimental, untested in the game."),
-    ));
+    ))
+    .opt(crate::triforce::LACS_VALUE, "LACS - Triforce Pieces", "Zelda gives the key in the Light Arrows Cutscene, which plays once you hold a set number of Triforce Pieces. Needs Triforce Hunt. The Light Arrows are shuffled into the item pool. Experimental, untested in the game.");
     vec![
         k,
+        Setting::number(crate::triforce::LACS_NUM, crate::triforce::LACS_COUNT, "keys", "Triforce Pieces for the Light Arrows Cutscene", 20, 1, crate::triforce::MAX_SETTING)
+            .tip("How many Triforce Pieces make the Light Arrows Cutscene play, which then gives Ganon's Boss Key. It cannot exceed the number in the pool.")
+            .when("shuffle_ganon_bosskey", crate::triforce::LACS_VALUE),
         Setting::number(19, "ganon_bosskey_stones", "keys", "Stones for the key", 3, 0, 3)
             .tip("How many Spiritual Stones award the key.")
             .when("shuffle_ganon_bosskey", "stones"),
@@ -523,15 +531,20 @@ pub fn build() -> Schema {
             .tip("Finish by collecting Triforce pieces instead of defeating Ganon."),
     );
     s.push(
-        Setting::number(33, "triforce_count_per_world", "goal", "Triforce pieces in the pool", 30, 1, 999)
+        Setting::number(33, "triforce_count_per_world", "goal", "Triforce pieces in the pool", 30, 1, crate::triforce::MAX_SETTING)
             .tip("How many Triforce pieces are placed in the world.")
             .when_on("triforce_hunt"),
     );
     s.push(
-        Setting::number(34, "triforce_goal_per_world", "goal", "Triforce pieces needed", 20, 1, 999)
+        Setting::number(34, "triforce_goal_per_world", "goal", "Triforce pieces needed", 20, 1, crate::triforce::MAX_SETTING)
             .tip("How many Triforce pieces you must collect. It cannot exceed the number in the pool.")
             .when_on("triforce_hunt")
             .max_by("triforce_count_per_world"),
+    );
+    s.push(
+        Setting::toggle(crate::triforce::GANON_NUM, crate::triforce::GANON_SETTING, "goal", "Also requires beating Ganon", false)
+            .tip("Collecting the needed pieces does not end the game: the last needed piece gives Ganon's Boss Key instead (or, with Ganon's Boss Key on LACS - Triforce Pieces, Zelda gives it), and you win by defeating Ganon. Experimental, untested in the game.")
+            .when_on("triforce_hunt"),
     );
     s.push(
         Setting::number(35, "starting_hearts", "starting", "Starting hearts", 3, 1, 20)

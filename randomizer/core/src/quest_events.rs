@@ -12,10 +12,10 @@ pub struct Ev {
 
 pub fn plan(p: &crate::slice::support::Plan) -> Vec<Ev> {
     let mut v: Vec<Ev> = Vec::new();
-    if let Some(g) = p.lacs.filter(|g| g.n() > 0) {
+    if let Some(g) = p.lacs.filter(|g| g.n() > 0 && !g.is_triforce()) {
         v.push(Ev { key: "Lacs", title: "Ganon's Key", after: "Visit Sheik in the Temple of Time.", goal: g });
     }
-    if let Some(g) = p.rainbow.filter(|g| g.n() > 0) {
+    if let Some(g) = p.rainbow.filter(|g| g.n() > 0 && !g.is_triforce()) {
         v.push(Ev { key: "Bridge", title: "Rainbow Bridge", after: "The rainbow bridge is now open.", goal: g });
     }
     v
@@ -37,6 +37,8 @@ impl Ev {
             (Goal::Rewards(_), _) => "Stones and Medallions",
             (Goal::Medallions(_), 1) => "Medallion",
             (Goal::Medallions(_), _) => "Medallions",
+            (Goal::TriforceBridge(_) | Goal::TriforceLacs(_), 1) => "Triforce Piece",
+            (Goal::TriforceBridge(_) | Goal::TriforceLacs(_), _) => "Triforce Pieces",
         };
         format!("You hold {n} {things}.\n\n{}", self.after)
     }
