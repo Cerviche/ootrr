@@ -6,7 +6,7 @@ use crate::slice::data::{Data, Item};
 pub const SETTING: &str = "shuffle_scrubs_b";
 pub const CAT: &str = "scrub_menu";
 
-pub const NOTE: &str = "LW Deku Scrub Grotto Rear, Jabu Jabus Belly Deku Scrub, Dodongos Cavern Business Scrub, Bottom of the Well Business Scrub, Shadow Temple Business Scrub, HF Grotto South of LLR Wall Business Scrub Seeds, HF Grotto South of LLR Wall Business Scrub Nuts, HF Grotto South of LLR Wall Business Scrub Bombs, LW Theater Business Scrub Potion and LW Theater Business Scrub Bug become one time sales of the placed item. Each gets a new event row, its menu is gone once it holds another item, and the sale text still names the heart piece.";
+pub const NOTE: &str = "LW Deku Scrub Grotto Rear, Jabu Jabus Belly Deku Scrub, Dodongos Cavern Business Scrub, Bottom of the Well Business Scrub, Shadow Temple Business Scrub, HF Grotto South of LLR Wall Business Scrub Seeds, HF Grotto South of LLR Wall Business Scrub Nuts, HF Grotto South of LLR Wall Business Scrub Bombs, LW Theater Business Scrub Potion and LW Theater Business Scrub Bug become one time sales of the placed item. Each gets a new event row, its menu is gone once it holds another item, and the sale text says Mystery Item, or the item it sells with Scrub Hint Text.";
 
 pub fn is_b(l: &Loc) -> bool {
     l.gated && l.cat == CAT
@@ -125,6 +125,14 @@ mod tests {
         for n in NEW {
             assert!(NOTE.contains(n), "{n}");
         }
+    }
+
+    #[test]
+    fn the_note_says_the_sale_text_is_mystery_item_or_the_item_with_scrub_hint_text() {
+        let low: String = NOTE.to_lowercase();
+        assert!(!low.contains("heart piece"), "{NOTE}");
+        assert!(NOTE.contains("Mystery Item"), "{NOTE}");
+        assert!(NOTE.contains("Scrub Hint Text"), "{NOTE}");
     }
 
     fn all_ten(k: usize) {

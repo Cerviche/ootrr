@@ -12,6 +12,7 @@ mod tests {
     use crate::placement::hash_of;
     use crate::progressive::{ANALYZED_TABLE, SETTING_TABLE};
     use crate::romfs::Romfs;
+    use crate::scrub_prices::msg_id;
     use crate::scrubs_b::{book, edit, jobs, point, stage_banc, stage_flow, stage_rows, Book, Job, Sale, Scrub, FILE, SHOWN};
     use crate::settings::seed::SeedFile;
     use crate::settings::{Settings, Value};
@@ -46,14 +47,13 @@ mod tests {
     }
 
     fn sale(s: &Scrub, item: &str) -> Sale {
-        Sale { entry: s.entry(), flag: flag_of(s), actor: item.to_string(), price: s.price, family: None, forms: Vec::new() }
+        Sale { entry: s.entry(), flag: flag_of(s), actor: item.to_string(), price: s.price, family: None, forms: Vec::new(), msg: msg_id(&s.location) }
     }
 
     fn with_sales(r: &P, base: Flow, sales: &[Sale]) -> Flow {
-        let b: &Book = book().unwrap();
         let mut bf: Bf = Bf::parse(&Romfs::open(r).unwrap().read_zs(&path_of(FILE)).unwrap()).unwrap();
         bf.flows[0] = base;
-        edit(&mut bf.flows[0], sales, &b.label).unwrap();
+        edit(&mut bf.flows[0], sales).unwrap();
         let back: Bf = Bf::parse(&bf.write().unwrap()).unwrap();
         assert_eq!(back, bf);
         back.flows.into_iter().next().unwrap()
@@ -331,7 +331,7 @@ mod tests {
         let b: &Book = book().unwrap();
         let v: Flow = vanilla(&r);
         let items: [&str; 10] = ["Item_Longshot", "Item_HoverBoot", "Item_GlassTruth", "Item_Hookshot", "Item_Boomerang", "Item_Hammer", "Item_Bottle", "Item_DinFire", "Item_MirrorShield", "Item_IronBoot"];
-        let sales: Vec<Sale> = b.scrubs.iter().zip(items).enumerate().map(|(i, (s, it))| Sale { entry: s.entry(), flag: if i % 2 == 0 { SPARE.to_string() } else { "HavePlayedEvent.Enemy_Scrub_Business_DekuStick_01".to_string() }, actor: it.to_string(), price: s.price, family: None, forms: Vec::new() }).collect();
+        let sales: Vec<Sale> = b.scrubs.iter().zip(items).enumerate().map(|(i, (s, it))| Sale { entry: s.entry(), flag: if i % 2 == 0 { SPARE.to_string() } else { "HavePlayedEvent.Enemy_Scrub_Business_DekuStick_01".to_string() }, actor: it.to_string(), price: s.price, family: None, forms: Vec::new(), msg: msg_id(&s.location) }).collect();
         let e: Flow = with_sales(&r, v.clone(), &sales);
         assert_eq!(e.events.len(), v.events.len() + 40);
         assert_eq!(e.entries.len(), v.entries.len() + 10);
@@ -510,5 +510,104 @@ mod tests {
         assert!(n >= 10, "{n}");
         assert!(crate::flow_extra::analyzed::worked(&mut rf, &out).unwrap().is_none(), "flow-loads failed on the all ten scrubs build");
         let _ = std::fs::remove_dir_all(&load);
+    }
+
+    const MENU: [(&str, &str); 10] = [
+        ("LW Deku Scrub Grotto Rear", "Rupees (20)"),
+        ("Jabu Jabus Belly Deku Scrub", "Rupees (5)"),
+        ("Dodongos Cavern Business Scrub", "Rupees (50)"),
+        ("Bottom of the Well Business Scrub", "Rupees (20)"),
+        ("Shadow Temple Business Scrub", "Rupees (5)"),
+        ("HF Grotto South of LLR Wall Business Scrub Seeds", "Rupees (50)"),
+        ("HF Grotto South of LLR Wall Business Scrub Nuts", "Rupees (20)"),
+        ("HF Grotto South of LLR Wall Business Scrub Bombs", "Rupees (5)"),
+        ("LW Theater Business Scrub Potion", "Hover Boots"),
+        ("LW Theater Business Scrub Bug", "Piece of Heart"),
+    ];
+
+    #[test]
+    fn each_menu_job_says_the_text_id_of_its_own_location_and_no_single_sale_id() {
+        let d: Data = Data::load().unwrap();
+        let j: Vec<Job> = jobs(&d, &seed(&MENU)).unwrap();
+        assert_eq!(j.len(), 10);
+        for x in &j {
+            assert_eq!(x.sale.msg, msg_id(&x.scrub.location), "{}", x.scrub.location);
+        }
+        let ids: std::collections::BTreeSet<String> = j.iter().map(|x| x.sale.msg.clone()).collect();
+        assert_eq!(ids.len(), 10);
+        let single: Vec<String> = d.flow.locs.iter().filter(|l| l.cat == "scrub_sale").map(|l| msg_id(&l.name)).collect();
+        assert!(!single.is_empty());
+        for m in &single {
+            assert!(!ids.contains(m), "{m}");
+        }
+    }
+
+    #[test]
+    fn a_built_mod_with_shuffle_scrubs_all_and_hint_text_has_a_line_per_menu_sale_and_passes_flow_loads() {
+        let Some(r) = root() else { return };
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = Settings::default();
+        s.set("shuffle_rewards", Value::s("supported")).unwrap();
+        s.set(crate::scrubs_a::SETTING, Value::Bool(true)).unwrap();
+        s.set(crate::scrubs_b::SETTING, Value::Bool(true)).unwrap();
+        s.set(crate::scrub_prices::HINT, Value::Bool(true)).unwrap();
+        let picks: Vec<(&str, &str)> = MENU.iter().map(|(l, i)| (*l, if *l == "LW Theater Business Scrub Bug" { "Boomerang" } else { *i })).collect();
+        let o: crate::slice::GenOpts = crate::slice::GenOpts {
+            plando: picks.iter().map(|(l, i)| crate::slice::plando::Entry { location: l.to_string(), item: i.to_string() }).collect(),
+            ..Default::default()
+        };
+        let sf: SeedFile = crate::slice::generate::generate_data(&d, &s, "sb text", &o).unwrap().seed_file;
+        let load: PB = std::env::temp_dir().join(format!("sbt_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&load);
+        let out: PB = crate::slice::edit::build(&sf, &r, &load, "sb").unwrap().root.join("romfs");
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let fp: PB = path_of(FILE).split('/').fold(out.clone(), |a, x| a.join(x));
+        let f: Flow = Bf::parse(&rf.zs.decompress(&std::fs::read(&fp).unwrap()).unwrap()).unwrap().flows.remove(0);
+        let langs: Vec<String> = crate::hints::languages(&rf).unwrap();
+        let en: &String = langs.iter().find(|l| crate::dungeon_text::is_english(l)).unwrap();
+        let lp: PB = en.split('/').fold(out.clone(), |a, x| a.join(x));
+        let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.zs.decompress(&std::fs::read(&lp).unwrap()).unwrap()).unwrap();
+        let m: crate::msbt::Msbt = crate::msbt::parse(&crate::sarc::get(&es, "EventFlowMsg/Enemy_Event.msbt").unwrap().data).unwrap();
+        let names: crate::msbt::Msbt = crate::msbt::parse(&crate::sarc::get(&es, crate::dungeon_text::NAMES).unwrap().data).unwrap();
+        let hover: String = crate::msbt::to_markup(&names.text("Armor_Adult_HoverBoot_Name").unwrap());
+        assert!(!hover.is_empty());
+        let boom: String = crate::msbt::to_markup(&names.text("Item_Boomerang_Name").unwrap());
+        let mut n: usize = 0;
+        for (l, _) in picks.iter().copied() {
+            let sc: &Scrub = b_of(l);
+            let en_row: &crate::bfevfl::Entry = f.entries.iter().find(|e| e.name == sc.entry()).unwrap_or_else(|| panic!("{l} has no row"));
+            let c: &crate::bfevfl::Cont = f.events[usize::from(en_row.subs[0])].kind.params().unwrap();
+            let Some(Val::Str(msg)) = c.get("SaleMsg") else { panic!("{l} passes no SaleMsg") };
+            let lab: &str = msg.strip_prefix("EventFlowMsg/Enemy_Event:").unwrap_or_else(|| panic!("{msg}"));
+            let t: String = crate::msbt::to_markup(&m.text(lab).unwrap_or_else(|_| panic!("{l}: {lab} is not in the built English text")));
+            assert!(t.contains(crate::scrub_prices::PRICE_TAG), "{l} {t}");
+            if l == "LW Theater Business Scrub Bug" {
+                assert!(t.contains(&boom) && !t.contains("Mystery Item"), "{l} {t}");
+            }
+            if l == "LW Theater Business Scrub Potion" {
+                assert!(t.contains(&hover) && !t.contains("Mystery Item"), "{l} {t}");
+            }
+            n += 1;
+        }
+        assert_eq!(n, MENU.len());
+        assert_eq!(sf.placements["LW Theater Business Scrub Bug"], "Boomerang");
+        assert_eq!(sf.placements["LW Theater Business Scrub Potion"], "Hover Boots");
+        assert!(crate::flow_extra::analyzed::worked(&mut rf, &out).unwrap().is_none(), "flow-loads failed on the shuffle scrubs all build");
+        let _ = std::fs::remove_dir_all(&load);
+    }
+
+    fn b_of(l: &str) -> &'static Scrub {
+        book().unwrap().by_location(l).unwrap()
+    }
+
+    #[test]
+    fn a_seed_with_no_menu_scrub_job_stages_no_scrub_flow() {
+        let d: Data = Data::load().unwrap();
+        let j: Vec<Job> = jobs(&d, &seed(&[("LW Deku Scrub Grotto Rear", "Deku Seeds (30)"), ("Jabu Jabus Belly Deku Scrub", "Deku Nuts (5)")])).unwrap();
+        assert!(j.is_empty());
+        let mut rf: Romfs = Romfs::bare(P::new("."));
+        let mut files: Vec<StagedFile> = Vec::new();
+        stage_flow(&mut rf, &j, &mut files).unwrap();
+        assert!(files.is_empty());
     }
 }
