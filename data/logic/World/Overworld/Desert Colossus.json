@@ -17,8 +17,15 @@
                 (here(can_plant_bean) or Longshot or (logic_colossus_gs and Hookshot))",
             "Colossus Gossip Stone": "True",
             "Gossip Stone Fairy": "can_summon_gossip_fairy and has_bottle",
-            "Fairy Pond": "can_play(Song_of_Storms) and has_bottle",
-            "Bug Rock": "has_bottle"
+            "Fairy Pond": "can_play(Song_of_Storms)",
+            "Bug Rock": "has_bottle",
+            "Colossus Oasis SoS Fairy 1": "can_play(Song_of_Storms)",
+            "Colossus Oasis SoS Fairy 2": "can_play(Song_of_Storms)",
+            "Colossus Oasis SoS Fairy 3": "can_play(Song_of_Storms)",
+            "Colossus Oasis SoS Fairy 4": "can_play(Song_of_Storms)",
+            "Colossus Oasis SoS Fairy 5": "can_play(Song_of_Storms)",
+            "Colossus Oasis SoS Fairy 6": "can_play(Song_of_Storms)",
+            "Colossus Oasis SoS Fairy 7": "can_play(Song_of_Storms)"
         },
         "exits": {
             "Colossus Great Fairy Fountain": "Bombs",

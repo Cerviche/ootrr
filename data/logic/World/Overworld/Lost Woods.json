@@ -115,11 +115,6 @@
             "SFM Time Block Grotto Chest": "can_open_bomb_grotto and can_play(Song_of_Time)",
             "Song from Saria": "is_child and at('HC Garden Skippable Locations', is_child)",
             "Sheik in Forest": "is_adult",
-            "SFM Maze Wonderitem 1": "True",
-            "SFM Maze Wonderitem 2": "True",
-            "SFM Maze Wonderitem 3": "True",
-            "SFM Maze Wonderitem 4": "True",
-            "SFM Maze Wonderitem 5": "True",
             "SFM GS": "can_use(Hookshot)",
             "SFM Maze Gossip Stone (Lower)": "True",
             "SFM Maze Gossip Stone (Upper)": "True",
@@ -137,6 +132,25 @@
         "region_name": "SFM Forest Temple Entrance Ledge",
         "scene": "Sacred Forest Meadow",
         "hint": "SACRED_FOREST_MEADOW",
+        "exits": {
+            "Sacred Forest Meadow": "True",
+            "Forest Temple Lobby": "True"
+        }
+    },
+    {
+        "region_name": "SFM Fairy Grotto",
+        "scene": "Sacred Forest Meadow",
+        "hint": "SACRED_FOREST_MEADOW",
+        "locations": {
+                "SFM Fairy Grotto Fairy 1": "True",
+                "SFM Fairy Grotto Fairy 2": "True",
+                "SFM Fairy Grotto Fairy 3": "True",
+                "SFM Fairy Grotto Fairy 4": "True",
+                "SFM Fairy Grotto Fairy 5": "True",
+                "SFM Fairy Grotto Fairy 6": "True",
+                "SFM Fairy Grotto Fairy 7": "True",
+                "SFM Fairy Grotto Fairy 8": "True"
+        },
         "exits": {
             "Sacred Forest Meadow": "True",
             "Forest Temple Lobby": "True"
