@@ -293,6 +293,9 @@ impl Plan {
         if self.rewards.potion {
             out.push((crate::flow_extra::potion::KEY, crate::flow_extra::potion::ON));
         }
+        if self.rewards.scrubs_b {
+            out.push((crate::scrubs_b::logic::KEY, crate::scrubs_b::logic::ON));
+        }
         if self.day_skulls {
             out.push((crate::slice::skull_day::KEY, crate::slice::skull_day::ON));
         }

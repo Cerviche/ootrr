@@ -21,7 +21,7 @@ mod tests {
 
     const FLOW: &str = "Enemy_Scrub_Business_Common";
     const NEW: &str = "Item_Longshot";
-    const SPARE: &str = "HavePlayedEvent.Enemy_Scrub_Business_Shield_Deku_01";
+    const SPARE: &str = "HavePlayedEvent.Npc_StepStart_NotStarter_Sub_Base";
     const FLAGS: &str = include_str!("../../../../data/flags.json");
 
     fn root() -> Option<PB> {
@@ -98,12 +98,14 @@ mod tests {
 
     #[test]
     fn the_spare_flags_are_persistent_bools_that_no_row_and_no_vanilla_flow_names() {
-        let Some(r) = root() else { return };
         let b: &Book = book().unwrap();
+        assert!(b.scrubs.iter().all(|s| s.flag != SPARE), "SPARE is a book flag");
+        let Some(r) = root() else { return };
         let mut rf: Romfs = Romfs::open(&r).unwrap();
         let t: Byml = Byml::parse(&rf.read_zs(SETTING_TABLE).unwrap()).unwrap();
         let ids: Vec<String> = t.root.as_arr().unwrap().iter().filter_map(|n| n.get("__RowId").and_then(|v| v.as_str()).map(|s| s.to_string())).collect();
         let mut flags: Vec<String> = b.scrubs.iter().filter(|s| !s.flag.is_empty()).map(|s| s.flag.clone()).collect();
+        assert_eq!(flags.len(), 10);
         flags.push(SPARE.to_string());
         let flows: Vec<String> = rf.list("Event/EventFlow").unwrap().into_iter().filter(|p| p.ends_with(".bfevfl.zs")).collect();
         assert!(flows.len() > 900, "{}", flows.len());
@@ -124,6 +126,34 @@ mod tests {
             assert!(!ids.iter().any(|i| *i == s.entry()), "{}", s.entry());
             assert!(ids.contains(&b.template));
         }
+    }
+
+    #[test]
+    fn no_logic_or_ai_file_of_the_game_names_a_book_flag() {
+        let Some(r) = root() else { return };
+        let b: &Book = book().unwrap();
+        let flags: Vec<String> = b.scrubs.iter().filter(|s| !s.flag.is_empty()).map(|s| s.flag.clone()).collect();
+        assert_eq!(flags.len(), 10);
+        let mut needles: Vec<String> = Vec::new();
+        for f in &flags {
+            needles.push(f.clone());
+            needles.push(f.strip_prefix("HavePlayedEvent.").unwrap().to_string());
+        }
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let mut files: Vec<String> = rf.list("Logic").unwrap();
+        files.extend(rf.list("AI").unwrap());
+        assert!(files.len() > 100, "{}", files.len());
+        let mut hits: Vec<String> = Vec::new();
+        for p in &files {
+            let d: Vec<u8> = if p.ends_with(".zs") { rf.read_zs(p).unwrap() } else { rf.read(p).unwrap() };
+            for n in &needles {
+                let x: &[u8] = n.as_bytes();
+                if d.windows(x.len()).any(|w| w == x) {
+                    hits.push(format!("{p}: {n}"));
+                }
+            }
+        }
+        assert!(hits.is_empty(), "{hits:?}");
     }
 
     fn base_of(r: &P) -> (Flow, Flow) {
@@ -423,5 +453,62 @@ mod tests {
         let ids: Vec<&str> = y.root.as_arr().unwrap().iter().filter_map(|n| n.get("__RowId").and_then(|v| v.as_str())).collect();
         assert!(ids.contains(&"OOTRR_Prog_Hookshot_Small") && ids.contains(&"OOTRR_Scrub_Jabu") && ids.contains(&"OOTRR_Scrub_LwGrottoRear"));
         assert!(up.iter().any(|o| o.path == ANALYZED_TABLE));
+    }
+
+    #[test]
+    fn a_built_mod_with_all_ten_menu_scrubs_sells_at_each_and_passes_flow_loads() {
+        let Some(r) = root() else { return };
+        let d: Data = Data::load().unwrap();
+        let b: &Book = book().unwrap();
+        let picks: [(&str, &str); 10] = [
+            ("LW Deku Scrub Grotto Rear", "Rupees (20)"),
+            ("Jabu Jabus Belly Deku Scrub", "Rupees (5)"),
+            ("Dodongos Cavern Business Scrub", "Rupees (50)"),
+            ("Bottom of the Well Business Scrub", "Rupees (20)"),
+            ("Shadow Temple Business Scrub", "Rupees (5)"),
+            ("HF Grotto South of LLR Wall Business Scrub Seeds", "Rupees (50)"),
+            ("HF Grotto South of LLR Wall Business Scrub Nuts", "Rupees (20)"),
+            ("HF Grotto South of LLR Wall Business Scrub Bombs", "Rupees (5)"),
+            ("LW Theater Business Scrub Potion", "Hover Boots"),
+            ("LW Theater Business Scrub Bug", "Piece of Heart"),
+        ];
+        let mut s: Settings = Settings::default();
+        s.set("shuffle_rewards", Value::s("supported")).unwrap();
+        s.set(crate::scrubs_b::SETTING, Value::Bool(true)).unwrap();
+        s.set(crate::scrubs_a::SETTING, Value::Bool(true)).unwrap();
+        let o: crate::slice::GenOpts = crate::slice::GenOpts {
+            plando: picks.iter().map(|(l, i)| crate::slice::plando::Entry { location: l.to_string(), item: i.to_string() }).collect(),
+            ..Default::default()
+        };
+        let sf: SeedFile = crate::slice::generate::generate_data(&d, &s, "sb all ten", &o).unwrap().seed_file;
+        for (l, i) in picks {
+            assert_eq!(sf.placements[l], i, "{l}");
+            assert_ne!(d.vanilla_of(l), Some(i), "{l}");
+        }
+        let load: PB = std::env::temp_dir().join(format!("sb3_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&load);
+        let out: PB = crate::slice::edit::build(&sf, &r, &load, "sb").unwrap().root.join("romfs");
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let fp: PB = path_of(FILE).split('/').fold(out.clone(), |a, x| a.join(x));
+        let f: Flow = Bf::parse(&rf.zs.decompress(&std::fs::read(&fp).unwrap()).unwrap()).unwrap().flows.remove(0);
+        let mut n: usize = 0;
+        for (l, _) in picks {
+            let sc: &Scrub = b.by_location(l).unwrap();
+            let en: String = sc.entry();
+            assert!(f.entries.iter().any(|e| e.name == en), "{l}: {en} is not in the built flow");
+            assert!(!sc.spots.is_empty(), "{l}");
+            for sp in &sc.spots {
+                let bp: PB = sp.file.split('/').fold(out.clone(), |a, x| a.join(x));
+                let y: Byml = Byml::parse(&rf.zs.decompress(&std::fs::read(&bp).unwrap()).unwrap()).unwrap();
+                let hit: Vec<&Node> = y.root.get("Actors").unwrap().as_arr().unwrap().iter().filter(|a| hash_of(a) == Some(sp.hash)).collect();
+                assert_eq!(hit.len(), 1, "{l} {}", sp.hash);
+                let dy: &Node = hit[0].get("Dynamic").unwrap();
+                assert_eq!(dy.get("TalkEventName").and_then(|v| v.as_str()), Some(en.as_str()), "{l} {}", sp.hash);
+                n += 1;
+            }
+        }
+        assert!(n >= 10, "{n}");
+        assert!(crate::flow_extra::analyzed::worked(&mut rf, &out).unwrap().is_none(), "flow-loads failed on the all ten scrubs build");
+        let _ = std::fs::remove_dir_all(&load);
     }
 }

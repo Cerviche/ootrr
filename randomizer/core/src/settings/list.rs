@@ -686,7 +686,7 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::toggle(56, "shuffle_scrubs_b", "shuffle", "Menu scrubs as one time sales", false)
-            .tip("Also shuffle the Business Scrubs in the Lost Woods scrub grotto and in Jabu Jabu's Belly. A scrub that holds another item sells it once for 20 or 30 rupees instead of its menu, and its sale text still names a heart piece.")
+            .tip("Every Business Scrub with a shop menu sells one random item once. Untested in game.")
             .when("shuffle_rewards", "supported"),
     );
     s.push(
@@ -858,5 +858,19 @@ pub fn build() -> Schema {
             group("difficulty", "Difficulty", "How hard enemies hit and how much help the game hands out."),
         ],
         settings: s,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::schema;
+    use super::Setting;
+
+    #[test]
+    fn the_menu_scrub_tip_covers_every_menu_scrub_without_names_or_prices() {
+        let s: &Setting = schema().get("shuffle_scrubs_b").unwrap();
+        assert!(!s.tip.contains("Lost Woods") && !s.tip.contains("Jabu"), "{}", s.tip);
+        assert!(!s.tip.contains("rupees") && !s.tip.contains("20") && !s.tip.contains("30"), "{}", s.tip);
+        assert!(s.tip.ends_with("Untested in game."), "{}", s.tip);
     }
 }

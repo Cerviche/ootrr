@@ -91,6 +91,9 @@ pub fn spec(d: &Data, over: &[(&str, &str)]) -> Res<Spec> {
     if crate::flow_extra::potion::wanted(over) {
         crate::flow_extra::potion::apply(&mut files)?;
     }
+    if crate::scrubs_b::logic::wanted(over) {
+        crate::scrubs_b::logic::apply(&mut files)?;
+    }
     if crate::pot_slice::strict::wanted(over) {
         let mut base: Spec = s.clone();
         base.regions.extend(unique(files.clone()));
