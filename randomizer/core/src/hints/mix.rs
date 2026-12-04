@@ -159,6 +159,9 @@ pub fn junk(d: &Data, seed: &SeedFile) -> Vec<Hint> {
     let mut seen: BS<(String, String)> = BS::new();
     let mut out: Vec<Hint> = Vec::new();
     for (loc, item) in &seed.placements {
+        if seed.cold.contains_key(loc) {
+            continue;
+        }
         let Some(i) = d.item(item) else {
             continue;
         };

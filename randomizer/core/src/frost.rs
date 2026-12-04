@@ -576,6 +576,52 @@ fn tables(c: &mut Ctx, fakes: &[(String, String)], ids: &BM<String, String>, gro
     Ok(out)
 }
 
+fn plain_name(m: &Msbt, actor: &str, fake: &str, seed: &str, english: bool) -> Res<Vec<crate::msbt::Tok>> {
+    Ok(match typo::old_name(fake).filter(|_| english) {
+        Some(n) => msbt::from_markup(n)?,
+        None => typo::name(&m.text(&format!("{actor}_Name"))?, &mut Rng::from_text(&format!("{seed}/{fake}/typo"))),
+    })
+}
+
+pub fn plain(seed: &SeedFile) -> SeedFile {
+    let mut s: SeedFile = seed.clone();
+    for loc in seed.cold.keys() {
+        s.placements.insert(loc.clone(), fake::RUPEE_ITEM.to_string());
+        if let Some(e) = s.shops.get_mut(loc).filter(|e| e.deal) {
+            e.item = fake::RUPEE_ITEM.to_string();
+        }
+    }
+    s
+}
+
+pub fn shown_names(rf: &mut Romfs, d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
+    let mut out: BM<String, String> = BM::new();
+    if seed.cold.is_empty() {
+        return Ok(out);
+    }
+    let Some(file) = crate::hints::languages(rf)?.into_iter().find(|f| crate::dungeon_text::is_english(f)) else {
+        return Ok(out);
+    };
+    let es: Vec<Entry> = sarc::parse(&rf.read_zs(&file)?)?;
+    let Some(m) = sarc::get(&es, POUCH_MSG).map(|e| msbt::parse(&e.data)).transpose()? else {
+        return Ok(out);
+    };
+    let places: Option<Msbt> = sarc::get(&es, crate::dungeon_text::PLACES).map(|e| msbt::parse(&e.data)).transpose()?;
+    for (loc, look) in &seed.cold {
+        let Some(actor) = keys::actor(d, look).or_else(|| d.item(look).filter(|i| i.tiers.is_empty()).and_then(|i| i.actor.clone())) else {
+            continue;
+        };
+        let fake: String = fake_name(&actor);
+        let t: Vec<crate::msbt::Tok> = match (keys::pack_of(&actor), places.as_ref()) {
+            (Some(p), Some(pl)) => keys::name(&m, pl, p, true, &mut Rng::from_text(&format!("{}/{fake}/typo", seed.seed)))?,
+            _ if m.raw(&format!("{actor}_Name")).is_some() => plain_name(&m, &actor, &fake, &seed.seed, true)?,
+            _ => continue,
+        };
+        out.insert(loc.clone(), msbt::to_markup(&t));
+    }
+    Ok(out)
+}
+
 fn text(raw: &[u8], fakes: &[(String, String)], seed: &str, english: bool) -> Res<Vec<u8>> {
     let mut es: Vec<Entry> = sarc::parse(raw)?;
     let b: Vec<u8> = sarc::get(&es, POUCH_MSG).ok_or(E::Format("a message archive has no PouchContent.msbt"))?.data.clone();
@@ -596,10 +642,7 @@ fn text(raw: &[u8], fakes: &[(String, String)], seed: &str, english: bool) -> Re
             if let Some(v) = m.raw(&format!("{look}{sfx}")).map(|x| x.to_vec()) {
                 m.add_raw(&own, v)?;
                 if sfx == "_Name" {
-                    let t: Vec<crate::msbt::Tok> = match typo::old_name(name).filter(|_| english) {
-                        Some(n) => msbt::from_markup(n)?,
-                        None => typo::name(&m.text(&own)?, &mut Rng::from_text(&format!("{seed}/{name}/typo"))),
-                    };
+                    let t: Vec<crate::msbt::Tok> = plain_name(&m, look, name, seed, english)?;
                     m.set_tokens(&own, &t)?;
                 }
             }
