@@ -110,6 +110,12 @@ pub struct Plan {
     pub full_wallet: bool,
     pub trap_chests: bool,
     pub arrows: crate::arrow_gimmicks::Opts,
+    /// logic_rules = no_logic: the fill ignores the logic (crate::slice::no_logic).
+    pub no_logic: bool,
+    /// crate::slice::no_logic::GUARD: with No Logic, reroll fills that lock an item behind itself.
+    pub lockout_guard: bool,
+    /// crate::child_temple_walls: No Logic with entrances shuffled.
+    pub temple_walls: bool,
 }
 
 pub use crate::slice::unsupported::not_yet;
@@ -229,6 +235,9 @@ impl Plan {
         }
         if self.gates.zelda {
             out.push((crate::open_world::zelda::SKIP, "true"));
+        }
+        if self.no_logic {
+            out.push((crate::slice::no_logic::LOGIC_KEY, "true"));
         }
         out.extend(self.qol.logic());
         out.extend(self.open.logic());
@@ -394,6 +403,10 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let master_sword: bool = toggle(s, crate::master_sword::SETTING, &mut bad);
     let trap_chests: bool = toggle(s, crate::frost::SETTING, &mut bad);
     let arrows: crate::arrow_gimmicks::Opts = crate::arrow_gimmicks::Opts { blue: toggle(s, crate::arrow_gimmicks::BLUE, &mut bad), sun: toggle(s, crate::arrow_gimmicks::SUN, &mut bad) };
+    let no_logic: bool = crate::slice::no_logic::read(s, &mut bad);
+    let lockout_guard: bool = no_logic && toggle(s, crate::slice::no_logic::GUARD, &mut bad);
+    // An unbuildable entrance mode is refused where the entrances are chosen (crate::entr::choose).
+    let temple_walls: bool = no_logic && crate::entr::mode::read(s).is_ok_and(|m| m != crate::entr::mode::Mode::Off);
     let excluded: Vec<String> = s.items("disabled_locations").map(|v| v.to_vec()).unwrap_or_default();
     if !bad.is_empty() {
         let lines: Vec<String> = bad.iter().map(|b| format!("  {b}")).collect();
@@ -510,6 +523,19 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     notes.push(crate::water_gate::NOTE.to_string());
     notes.push(crate::lake_tree_wall::NOTE.to_string());
     notes.push(crate::zr_front_wall::NOTE.to_string());
+    if no_logic {
+        notes.push(crate::slice::no_logic::NOTE.to_string());
+        notes.push(crate::flow_extra::potion_replay::NOTE.to_string());
+        notes.push(crate::adult_deku_tree::NOTE.to_string());
+        notes.push(crate::adult_well::NOTE.to_string());
+        notes.push(crate::water_temple_exit::NOTE.to_string());
+    }
+    if lockout_guard {
+        notes.push(crate::slice::no_logic::GUARD_NOTE.to_string());
+    }
+    if temple_walls {
+        notes.push(crate::child_temple_walls::NOTE.to_string());
+    }
     if short {
         notes.push(crate::short_get::NOTE.to_string());
     }
@@ -530,7 +556,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(crate::medal_gate::LACS_NOTE.to_string());
     }
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
-    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, difficulty, trap_chests, arrows })
+    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, difficulty, trap_chests, arrows, no_logic, lockout_guard, temple_walls })
 }
 
 #[cfg(test)]

@@ -457,19 +457,39 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     // which changes nothing, and the assumed fill cannot place them since the logic counts
     // hearts. They keep their own spots.
     let hearts_only: bool = pk.free.iter().all(|l| base.get(*l).is_some_and(|i| HEARTS.contains(&w.items.names[i].as_str())));
-    let got: Placement = if pk.free.is_empty() || hearts_only {
-        base.clone()
-    } else {
-        let anywhere: bool = p.songs == Songs::Anywhere;
-        match run(false, false) {
-            Ok(g) => g,
-            Err(e) if watch.check().is_err() => return Err(e),
-            Err(_) => match anywhere.then(|| run(true, false)) {
-                Some(Ok(g)) => g,
-                Some(Err(x)) if watch.check().is_err() => return Err(x),
-                _ => run(lay.is_some() || anywhere, true)?,
-            },
+    // No Logic with the lockout guard: the real (glitchless) world judges each fill.
+    let real: Option<World> = if p.lockout_guard { Some(crate::slice::no_logic::real_world(d, &p, lay.as_ref(), seed, gates.as_ref())?) } else { None };
+    let mut guarded: u32 = 0;
+    let got: Placement = loop {
+        let g: Placement = if pk.free.is_empty() || hearts_only {
+            base.clone()
+        } else {
+            let anywhere: bool = p.songs == Songs::Anywhere;
+            match run(false, false) {
+                Ok(g) => g,
+                Err(e) if watch.check().is_err() => return Err(e),
+                Err(_) => match anywhere.then(|| run(true, false)) {
+                    Some(Ok(g)) => g,
+                    Some(Err(x)) if watch.check().is_err() => return Err(x),
+                    _ => run(lay.is_some() || anywhere, true)?,
+                },
+            }
+        };
+        let Some(rw) = &real else {
+            break g;
+        };
+        let mut g: Placement = g;
+        let judge: crate::slice::no_logic::Judge = crate::slice::no_logic::Judge::new(&w, rw, &g);
+        let mut gr: Rng = Rng::from_text(&format!("{seed} lockout guard {guarded}"));
+        let bad: Vec<LocId> = judge.repair(&mut g, &pk.free, &ok, &mut gr);
+        if bad.is_empty() && (gt.is_some() || crate::slice::tier_order::fits(d, &w, &g, &pk.free)?) {
+            break g;
         }
+        guarded += 1;
+        if guarded >= crate::slice::no_logic::GUARD_TRIES {
+            return Err(crate::slice::no_logic::guard_failed(guarded, &judge.names(&g, &bad)));
+        }
+        watch.check()?;
     };
     let mut got: Placement = got;
     let mut jr: Rng = Rng::from_text(&format!("{seed} excluded junk"));
