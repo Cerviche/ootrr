@@ -293,6 +293,10 @@ pub fn build() -> Schema {
             .tip("How strictly the generator guarantees that the seed can be finished.")
             .opt("glitchless", "Glitchless", "Every item is reachable without glitches.")
             .opt("no_logic", "No logic", "Items are placed freely and the seed may be impossible."),
+        Setting::toggle(crate::slice::no_logic::GUARD_NUM, crate::slice::no_logic::GUARD, "world", "Ensure no locked-out items", false)
+            .tip("With No Logic, a fill that puts an item behind itself is rolled again: the Song of Storms in a Song of Storms grotto, the last Strength upgrade behind a silver boulder, Epona's Song at a cow that needs it, and every other item whose own spot needs it under the normal logic.")
+            .when("logic_rules", "no_logic")
+            .disabled_as(Value::Bool(false)),
     ];
     s.push(
         Setting::choice(2, "starting_age", "world", "Starting age", "child")

@@ -52,6 +52,10 @@ mod tests {
         }
         assert_eq!(g.report.contains(NOTE), p.souls.dungeons());
         assert_eq!(g.report.contains(crate::boss_souls::GANON_NOTE), p.souls.ganon());
+        // No Logic opens every rule, so neither the win nor a soul gating its boss can be traced.
+        if p.no_logic {
+            return false;
+        }
         let won: bool = explore(&w, &pl, &[]).won();
         assert!(won || !full, "the seed cannot be won");
         if !won {

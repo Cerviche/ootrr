@@ -107,7 +107,7 @@ mod tests {
         let n: usize = back.get("settings").and_then(|x| x.as_arr()).map(|a| a.len()).unwrap();
         assert_eq!(n, schema().settings.len());
         let p: usize = back.get("presets").and_then(|x| x.as_arr()).map(|a| a.len()).unwrap();
-        assert_eq!(p, 6);
+        assert_eq!(p, 7);
         assert_eq!(back.get("string_prefix").and_then(|x| x.as_str()), Some("OOTRR1-"));
     }
 
@@ -152,7 +152,7 @@ mod tests {
             .filter(|s| s.get("unsupported").and_then(|x| x.as_bool()) == Some(true))
             .filter_map(|s| s.get("id").and_then(|x| x.as_str()))
             .collect();
-        for id in ["bridge_stones", "ganon_bosskey_medallions", "triforce_hunt", "logic_rules"] {
+        for id in ["bridge_stones", "ganon_bosskey_medallions", "triforce_hunt"] {
             assert!(marked.contains(&id), "{id}");
         }
         // The bridge applies Vanilla and Dungeon rewards (crate::rainbow_bridge).
@@ -165,10 +165,11 @@ mod tests {
             "bridge_rewards",
             "bridge_medallions",
             "gerudo_fortress",
+            "logic_rules",
         ] {
             assert!(!marked.contains(&id), "{id}");
         }
-        assert_eq!(marked.len(), 13);
+        assert_eq!(marked.len(), 12);
         for s in all {
             if let Some(u) = s.get("unsupported") {
                 assert_eq!(u.as_bool(), Some(true));

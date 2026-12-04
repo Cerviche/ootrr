@@ -90,7 +90,7 @@ const NO_LOGIC: View = View {
     label: "No Logic",
     tip: "Items are placed with no logic check. The seed may be impossible to beat.",
     kind: Kind::Check,
-    opts: &[yes("Off", "glitchless"), broken("On", "no_logic")],
+    opts: &[yes("Off", "glitchless"), yes("On", "no_logic")],
 };
 
 const STARTING_AGE: View = View {
@@ -360,6 +360,7 @@ const LOGIC: PortSection = port(
                 "Logic",
                 &[
                     Entry::View(&NO_LOGIC),
+                    Entry::Plain(crate::slice::no_logic::GUARD),
                     Entry::View(&STARTING_AGE),
                     Entry::Plain(crate::arrow_gimmicks::BLUE),
                     Entry::Plain(crate::arrow_gimmicks::SUN),
