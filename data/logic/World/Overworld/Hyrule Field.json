@@ -15,6 +15,9 @@
             "HF Ocarina of Time Item": "is_child and (door_of_time_escape == 'moat' or story_stones) and Ocarina",
             "Song from Ocarina of Time": "is_child and (door_of_time_escape == 'moat' or story_stones) and Ocarina",
             "Big Poe Kill": "can_ride_epona and Bow and has_bottle and Hookshot",
+            "HF Child Above Drawbridge Wonderitem 1": "is_child",
+            "HF Child Above Drawbridge Wonderitem 2": "is_child",
+            "HF Child Above Drawbridge Wonderitem 3": "is_child"
         },
         "exits": {
             "LW Bridge": "True",
@@ -30,27 +33,10 @@
             # There is a hammerable boulder as adult which is not there as child
             "HF Cow Grotto": "(is_child or Megaton_Hammer) and can_open_bomb_grotto",
             "HF Near Market Grotto": "here(can_blast_or_smash)",
-            "HF Fairy Grotto Near LLR Entrance": "here(can_blast_or_smash)",
+            "HF Fairy Grotto": "here(can_blast_or_smash)",
             "HF South Gossip Stone Grotto": "can_open_bomb_grotto",
             "HF Grotto South of LLR Tower": "can_open_bomb_grotto",
             "HF Grotto Near Zora River": "can_open_bomb_grotto"
-        }
-    }
-    {
-        "region_name": "HF Fairy Grotto Near LLR Entrance",
-        "scene": "HF Fairy Grotto Near LLR Entrance",
-        "locations": {
-            "HF Fairy Grotto Near LLR Entrance Fairy 1": "True",
-            "HF Fairy Grotto Near LLR Entrance Fairy 2": "True",
-            "HF Fairy Grotto Near LLR Entrance Fairy 3": "True",
-            "HF Fairy Grotto Near LLR Entrance Fairy 4": "True",
-            "HF Fairy Grotto Near LLR Entrance Fairy 5": "True",
-            "HF Fairy Grotto Near LLR Entrance Fairy 6": "True",
-            "HF Fairy Grotto Near LLR Entrance Fairy 7": "True",
-            "HF Fairy Grotto Near LLR Entrance Fairy 8": "True"
-        },
-        "exits": {
-            "Hyrule Field": "True"
         }
     }
 ]

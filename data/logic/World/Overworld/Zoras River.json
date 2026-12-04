@@ -103,24 +103,6 @@
         }
     },
     {
-        "region_name": "ZR Fairy Grotto",
-        "scene": "Zora River",
-        "hint": "ZORA_RIVER",
-        "locations": {
-                "ZR Fairy Grotto Fairy 1": "True",
-                "ZR Fairy Grotto Fairy 2": "True",
-                "ZR Fairy Grotto Fairy 3": "True",
-                "ZR Fairy Grotto Fairy 4": "True",
-                "ZR Fairy Grotto Fairy 5": "True",
-                "ZR Fairy Grotto Fairy 6": "True",
-                "ZR Fairy Grotto Fairy 7": "True",
-                "ZR Fairy Grotto Fairy 8": "True"
-        },
-        "exits": {
-            "Zora River": "True"
-        }
-    },
-    {
         "region_name": "ZR Top of Waterfall",
         "scene": "Zora River",
         "hint": "ZORA_RIVER",
