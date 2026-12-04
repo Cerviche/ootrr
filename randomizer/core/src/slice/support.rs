@@ -545,7 +545,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     if adult_door {
         notes.push(crate::start_age::DOOR_NOTE.to_string());
     }
-    if forced.is_some() {
+    if age == crate::start_age::Age::Adult {
         notes.push(crate::start_age::FOREST_NOTE.to_string());
     }
     notes.extend(given.iter().map(|n| n.to_string()));
@@ -1283,7 +1283,7 @@ mod tests {
     }
 
     #[test]
-    fn an_adult_start_with_a_closed_forest_plans_like_an_open_forest_plus_the_forest_note() {
+    fn an_adult_start_with_a_closed_forest_plans_like_an_open_forest() {
         let c: Plan = plan(&forested("adult", "closed")).unwrap();
         let o: Plan = plan(&forested("adult", "open")).unwrap();
         assert!(!o.difficulty.gate_list().is_empty());
@@ -1294,15 +1294,33 @@ mod tests {
         assert_eq!(c.opening_step(), o.opening_step());
         assert_eq!(c.difficulty.gate_list(), o.difficulty.gate_list());
         assert_eq!(forest_notes(&c), 1, "{:?}", c.notes);
-        let rest: Vec<&String> = c.notes.iter().filter(|n| *n != crate::start_age::FOREST_NOTE).collect();
-        let want: Vec<&String> = o.notes.iter().collect();
-        assert_eq!(rest, want);
+        assert_eq!(c.notes, o.notes);
     }
 
     #[test]
-    fn an_adult_start_with_an_open_forest_has_no_forest_note() {
+    fn an_adult_start_with_an_open_forest_has_the_forest_note_once() {
         let p: Plan = plan(&forested("adult", "open")).unwrap();
-        assert_eq!(forest_notes(&p), 0, "{:?}", p.notes);
+        assert_eq!(forest_notes(&p), 1, "{:?}", p.notes);
+    }
+
+    #[test]
+    fn old_adult_strings_with_either_forest_plan_the_forest_note_once() {
+        for t in ["OOTRR1-AIAQCJQBAETQCAJTAEAU4AICNEAQBBYBAEACMTI", "OOTRR1-AIAQCAYBAATACAJHAEATGAIBJYAQE2IBACDQCAIAQMIQ"] {
+            let s: Settings = Settings::decode(t).unwrap().settings;
+            let p: Plan = plan(&s).unwrap_or_else(|e| panic!("{t}: {e}"));
+            assert_eq!(forest_notes(&p), 1, "{t}: {:?}", p.notes);
+        }
+    }
+
+    #[test]
+    fn a_child_start_with_either_forest_has_no_forest_note() {
+        for f in ["closed", "open"] {
+            let mut s: Settings = Settings::default();
+            s.set("open_forest", Value::s(f)).unwrap();
+            let p: Plan = plan(&s.finish().unwrap()).unwrap_or_else(|e| panic!("{f}: {e}"));
+            assert_eq!(p.age, crate::start_age::Age::Child, "{f}");
+            assert_eq!(forest_notes(&p), 0, "{f}: {:?}", p.notes);
+        }
     }
 
     #[test]

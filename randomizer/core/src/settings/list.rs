@@ -304,6 +304,8 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::choice(3, "open_forest", "world", "Kokiri Forest", "closed")
+            .when_not("starting_age", "adult")
+            .disabled_as(super::model::Value::s("open"))
             .tip("Whether the way out of the forest and into the Deku Tree is blocked. Skip Zelda Meeting needs the forest open, since its story state skips the Deku Tree quest past Mido; with Skip Zelda Meeting on, Closed is locked out.")
             .opt("open", "Open", "Nothing blocks the forest or the Deku Tree.")
             .opt("closed", "Closed", "The forest and the Deku Tree stay closed until the story opens them."),
