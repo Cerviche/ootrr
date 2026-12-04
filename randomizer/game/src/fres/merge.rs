@@ -449,7 +449,7 @@ mod tests {
     use crate::fres::model::read;
 
     fn romfs() -> Option<std::path::PathBuf> {
-        std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from).filter(|p| p.join("Model").is_dir())
+        crate::test_romfs::env_os().map(std::path::PathBuf::from).filter(|p| p.join("Model").is_dir())
     }
 
     fn load(root: &std::path::Path, f: &str) -> Vec<u8> {

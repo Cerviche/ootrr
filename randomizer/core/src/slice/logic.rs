@@ -99,6 +99,9 @@ pub fn spec(d: &Data, over: &[(&str, &str)]) -> Res<Spec> {
         crate::pot_slice::strict::apply(&mut files, d, &reach)?;
     }
     s.regions.extend(unique(files));
+    if over.iter().any(|(k, _)| *k == crate::slice::no_logic::LOGIC_KEY) {
+        crate::slice::no_logic::open_all(&mut s.regions);
+    }
     Ok(s)
 }
 

@@ -445,7 +445,7 @@ mod tests {
 
     #[test]
     fn no_time_travel_scene_waits_for_the_sword_without_it() {
-        let Some(root) = std::env::var_os("OOTRR_ROMFS") else {
+        let Some(root) = ootrr_game::test_romfs::env_os() else {
             return;
         };
         let mut rf: Romfs = Romfs::open(std::path::Path::new(&root)).unwrap();
