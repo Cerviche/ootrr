@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use ootrr_core::ap::build::{self as ap_build, Summary};
 use ootrr_core::ap::patch::Patch;
-use ootrr_core::ap::{export, world};
+use ootrr_core::ap::{export, pack, world};
 use ootrr_core::cosmetic::{self, Cosmetics};
 use ootrr_core::json::Json;
 use ootrr_core::settings::Settings;
@@ -381,7 +381,8 @@ fn file_stem(name: &str) -> String {
 }
 
 /// `POST /api/ap/player {name, settings}`: the player file for these settings. A built-in preset
-/// is named; anything else goes in as a settings string, checked first.
+/// is named; anything else goes in as a settings string with the world it makes, so the computer
+/// that generates the room needs only the apworld.
 pub fn player(b: &Json) -> Hr<Json> {
     let name: String = slot(b, "name", true)?;
     let s: Settings = api_settings::from_body(b)?.settings;
@@ -397,8 +398,9 @@ pub fn player(b: &Json) -> Hr<Json> {
         Some(p) => format!("  preset: {}\n", p.id),
         None => {
             let d: Data = Data::load()?;
-            export::export_with(&d, &s, "custom", export::SEED, 0).map_err(|e| refuse(&format!("Archipelago cannot use these settings: {e}")))?;
-            format!("  settings_string: {}\n", yaml_text(&text))
+            let seed: String = format!("ap-{}", crate::token::seed_text(12));
+            let (world, _) = export::export_with(&d, &s, "custom", &seed, 0).map_err(|e| refuse(&format!("Archipelago cannot use these settings: {e}")))?;
+            format!("  settings_string: {}\n  ootrr_world: {}\n", yaml_text(&text), yaml_text(&pack::world_text(&world)))
         }
     };
     let file: String = format!("name: {}\ngame: OOTRR\ndescription: Made by the OOTRR app {APP}\nOOTRR:\n{choice}{}", yaml_text(&name), plando_yaml(b)?);
@@ -562,6 +564,7 @@ mod tests {
         assert_eq!(own.get("preset").and_then(|x| x.as_str()), Some(""));
         let t: &str = own.get("text").and_then(|x| x.as_str()).unwrap();
         assert!(t.starts_with("name: \"A \\\"b\\\"\"\n") && t.contains("\n  settings_string: \"OOTRR1-"), "{t}");
+        assert!(t.contains(&format!("\n  ootrr_world: \"{}", pack::TAG)), "the world goes with the string, so the host needs no app");
         assert_eq!(own.get("file_name").and_then(|x| x.as_str()), Some("A__b_.yaml"));
         for bad in ["", "seventeen letters", "a\u{7}b"] {
             assert!(player(&Json::obj().with("name", bad.into()).with("settings", Json::obj())).is_err(), "{bad:?}");
