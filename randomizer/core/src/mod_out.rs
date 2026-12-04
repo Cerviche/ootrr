@@ -92,8 +92,7 @@ fn toml_str(v: &str) -> String {
 pub fn read_mod_id(root: &P) -> Option<String> {
     let t: String = fs::read_to_string(root.join(MOD_TOML)).ok()?;
     let v: &str = t.lines().find_map(|l| l.trim().strip_prefix("id").map(str::trim_start)?.strip_prefix('='))?.trim();
-    let q: char = v.chars().next().filter(|c| matches!(c, '"' | '\''))?;
-    Some(v.strip_prefix(q)?.split(q).next()?.to_string())
+    Some(v.strip_prefix('"')?.strip_suffix('"')?.to_string())
 }
 
 /// Whether a folder holds a built OOTRR seed: its seed or spoiler file, or a manifest that names it
@@ -102,55 +101,25 @@ pub fn is_seed_dir(dir: &P) -> bool {
     SEED_MARKS.iter().any(|m| dir.join(m).is_file()) || [MOD_TOML, OLD_MOD_JSON].iter().any(|m| fs::read_to_string(dir.join(m)).is_ok_and(|t| t.contains(SEED_DETAILS)))
 }
 
-/// Another mod's Longshot id: its mod.toml's, or `local/` and the folder name as it is, which is
-/// what Longshot gives a folder without one.
-fn other_id(dir: &P) -> String {
-    read_mod_id(dir).unwrap_or_else(|| format!("local/{}", dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()))
-}
-
-/// Whether a manifest may name this id: owner/name, each 1 to 64 of a-z, 0-9 and single . _ -
-/// between them.
-fn valid_id(id: &str) -> bool {
-    let half = |h: &str| (1..=64).contains(&h.len()) && h.split(['.', '_', '-']).all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()));
-    matches!(id.split_once('/'), Some((o, n)) if half(o) && half(n))
-}
-
-/// The mod.toml written, and the other mods it could not name, which Longshot does not keep
-/// under the seed by itself.
-pub struct Manifest {
-    pub path: PB,
-    pub unpinned: Vec<String>,
-}
-
-pub fn write_mod_toml(root: &P, name: &str, seed: &SeedFile, merged: &Merged) -> Res<Manifest> {
+pub fn write_mod_toml(root: &P, name: &str, seed: &SeedFile, merged: &Merged) -> Res<PB> {
     let version: &str = env!("CARGO_PKG_VERSION");
-    let mut details: String = format!("{SEED_DETAILS} {}, built with OOTRR {version}.", seed.seed);
+    let mut details: String = format!(
+        "{SEED_DETAILS} {}, built with OOTRR {version}. Ensure that this mod is positioned last in the load order (X/X, the bottom of the Mods list), so its files win over your other mods.",
+        seed.seed
+    );
     if !merged.mods.is_empty() {
         details.push_str(&format!(
             " Merged with {}: keep them on, and build the seed again if you add, remove, update or turn off any of them.",
             merged.mods.iter().map(|m| m.leaf()).collect::<Vec<_>>().join(", ")
         ));
     }
-    let own: String = mod_id(name);
     let mut text: String = format!(
         "id = {}\nname = {}\nversion = {}\ndescription = {}\n",
-        toml_str(&own),
+        toml_str(&mod_id(name)),
         toml_str(&fit(name, 128)),
         toml_str(&plain_version(version)),
         toml_str(&fit(&details, 1024))
     );
-    // Longshot loads a mod's dependencies before it, whatever its list says, and the last mod wins
-    // a file two mods change: an optional dependency on every other mod that is on keeps the seed
-    // after all of them.
-    let ids: Vec<(String, String)> = merged.others.iter().map(|d| (other_id(d), d.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())).filter(|(i, _)| *i != own).collect();
-    let mut unpinned: Vec<String> = ids.iter().filter(|(i, _)| !valid_id(i)).map(|(_, f)| f.clone()).collect();
-    unpinned.sort();
-    let mut after: Vec<String> = ids.into_iter().map(|(i, _)| i).filter(|i| valid_id(i)).collect();
-    after.sort();
-    after.dedup();
-    if !after.is_empty() {
-        text.push_str(&format!("dependencies = [{}]\n", after.iter().map(|i| toml_str(&format!("?{i}"))).collect::<Vec<_>>().join(", ")));
-    }
     // Longshot warns about an exefs folder a mod does not ask for, and applies one only with the
     // exefs permission, which the player accepts. A seed's own build leaves it empty.
     let exefs: PB = root.join("exefs");
@@ -165,17 +134,7 @@ pub fn write_mod_toml(root: &P, name: &str, seed: &SeedFile, merged: &Merged) ->
     if old.is_file() {
         fs::remove_file(&old)?;
     }
-    Ok(Manifest { path: at, unpinned })
-}
-
-/// The build report's line for the mods the seed could not be kept after.
-pub fn unpinned_note(m: &Manifest) -> Option<String> {
-    (!m.unpinned.is_empty()).then(|| {
-        format!(
-            "Longshot: the seed loads after your other mods, except {}, whose names it cannot point to. If one of them changes the same files, drag the seed below it in Longshot's Mods tab.",
-            m.unpinned.join(", ")
-        )
-    })
+    Ok(at)
 }
 
 fn walk(dir: &P, rel: &str, out: &mut Vec<(String, PB)>) -> Res<()> {

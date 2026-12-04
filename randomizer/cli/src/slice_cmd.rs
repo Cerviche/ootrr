@@ -227,10 +227,7 @@ pub fn build(a: &[String]) -> Res<()> {
     for n in &merged.notes {
         println!("{n}");
     }
-    let manifest: ootrr_core::mod_out::Manifest = ootrr_core::mod_out::write_mod_toml(&b.root, name, &seed, &merged)?;
-    if let Some(n) = ootrr_core::mod_out::unpinned_note(&manifest).filter(|_| host == Host::Longshot) {
-        println!("{n}");
-    }
+    ootrr_core::mod_out::write_mod_toml(&b.root, name, &seed, &merged)?;
     if let (true, Some(s)) = (with_update, &source) {
         let n: usize = game_input::add_update(s, &b.root).map_err(Error::Msg)?;
         println!("added {n} v1.1.1 update files to the mod. Do not share this mod: it now holds game files.");

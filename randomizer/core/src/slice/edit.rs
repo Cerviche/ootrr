@@ -1000,7 +1000,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         notes.push("Written for Hookshot, under mods/<name>/romfs. Name the mod randomizer-<seed> so co-op reads coop-seed.txt. This mod keeps the larger size-table entry from every other mod that is on.".to_string());
     }
     if host == Host::Longshot {
-        notes.push("Written for Longshot, under mods/<name>/romfs beside longshot.exe. This mod keeps the larger size-table entry from every other mod that is on, and Longshot adds the button prompts' entries when the game starts. Its mod.toml has Longshot load it after every other mod that is on, so its copies of shared files win.".to_string());
+        notes.push("Written for Longshot, under mods/<name>/romfs beside longshot.exe. This mod keeps the larger size-table entry from every other mod that is on, and Longshot adds the button prompts' entries when the game starts. Keep this seed the lowest mod in Longshot's list, so its copies of shared files win.".to_string());
     }
     if let Some(f) = &fold {
         if !f.unread.is_empty() {
