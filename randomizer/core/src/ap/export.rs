@@ -407,6 +407,10 @@ fn probes(w: &World, free: &[LocId], fixed: &Placement, pool: &[ItemId], n: usiz
 
 pub fn export_with(d0: &Data, s: &Settings, preset: &str, seed: &str, n: usize) -> Res<(Json, Json)> {
     let Prep { p, lay: _, owned, w, vanilla, pk, gates: _, base } = prepare(d0, s, seed, &[])?;
+    // Another world cannot send a Triforce Piece yet: it has no mailbox record.
+    if p.triforce.is_some() {
+        return Err(E::Msg("archipelago: Triforce Hunt is not supported yet, turn it off for an Archipelago world".to_string()));
+    }
     let d: &Data = owned.as_ref().unwrap_or(d0);
     let warnings: Vec<String> = Vec::new();
     let lacs: Vec<(LocId, ItemId)> = crate::lacs_key::forced(&w, &p, &pk.free, &base, &[])?;

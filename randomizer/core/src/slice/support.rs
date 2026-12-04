@@ -587,7 +587,7 @@ mod tests {
         assert_eq!(p.keys.map, Keep::Dungeon);
         assert!(p.intro);
         assert!(p.story && p.endings);
-        assert_eq!(p.notes.len(), 32);
+        assert_eq!(p.notes.len(), 33);
         assert!(p.notes.iter().any(|n| n == crate::chu_drops::NOTE), "Bombchu drops are always on");
         assert!(p.notes.iter().any(|n| n == crate::lake_tree_wall::NOTE));
         assert!(p.notes.iter().any(|n| n == crate::zr_front_wall::NOTE));
@@ -663,7 +663,7 @@ mod tests {
         let p: Plan = plan(&s).unwrap();
         assert!(!p.gates.kakariko);
         assert_eq!(p.logic(), [&[("open_forest", "open")][..], &OWN_KEYS, &[(crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
-        assert!(!p.notes.iter().any(|n| n.contains("Kakariko")));
+        assert!(!p.notes.iter().any(|n| n.contains("Kakariko") && n != crate::open_world::cucco_reset::NOTE), "only the always-on Cucco note may name Kakariko");
     }
 
     #[test]
