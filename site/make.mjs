@@ -71,7 +71,7 @@ edit(js("config.js"), (t) => {
 });
 
 edit(js("store.js"), (t) => {
-  let s = must(t, 'paths: { game: "", update: "", mod: "", dev: "", merge: "", name: "zz_OOTRR-<seed>", host: "eden" },', `paths: { game: "", update: "", mod: "${MODS}", dev: "", merge: "", name: "zz_OOTRR-<seed>", host: "eden" },`);
+  let s = must(t, 'paths: { game: "", update: "", mod: "", dev: "", merge: "", name: "OOTRR-<seed>", host: "eden" },', `paths: { game: "", update: "", mod: "${MODS}", dev: "", merge: "", name: "OOTRR-<seed>", host: "eden" },`);
   s = must(s, 'if (!["eden", "hookshot", "longshot", "nx2navi"].includes(state.paths.host)) state.paths.host = "eden";',
     `if (!["eden", "hookshot", "longshot", "nx2navi"].includes(state.paths.host)) state.paths.host = "eden";\n    state.paths.mod = "${MODS}";`);
   return s;
