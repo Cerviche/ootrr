@@ -165,9 +165,9 @@ function instructions() {
       "ol",
       null,
       host === "longshot"
-        ? h("li", null, "Import the downloaded zip in the Longshot launcher, or unzip it into Longshot's mods folder and switch it on in the Mods tab. When two mods change the same file, Longshot uses the one lowest in its list: drag the seed to the bottom if it is not there. Keep one seed on at a time.")
+        ? h("li", null, "Import the downloaded zip in the Longshot launcher, or unzip it into Longshot's mods folder and switch it on in the Mods tab. The seed loads after the mods you had on when you built it, so its files win. Build it again after adding a mod. Keep one seed on at a time.")
         : flat
-        ? h("li", null, "Unzip the downloaded zip into the mods folder, so the mod lands in mods/zz_OOTRR-<seed>/romfs.")
+        ? h("li", null, "Unzip the downloaded zip into the mods folder, so the mod lands in mods/OOTRR-<seed>/romfs.")
         : h("li", null, `Unzip the downloaded zip into the folder your emulator loads mods from. It holds a folder named ${state.info.title_id} with the mod inside.`),
       h("li", null, "If you picked a mods folder on the Mods page, keep those mods on: the seed is merged with them. Build the seed again after you change them."),
       host === "longshot" ? null : h("li", null, "Tick the mod in the game's add-ons list if your emulator has one."),

@@ -34,6 +34,8 @@ impl MergedMod {
 pub struct Merged {
     pub notes: Vec<String>,
     pub mods: Vec<MergedMod>,
+    /// Every other mod that is on, merged or not: the seed loads after each of them.
+    pub others: Vec<PB>,
 }
 
 fn is_seed(dir: &P) -> bool {
@@ -252,6 +254,7 @@ fn short(n: &str) -> &str {
 
 pub fn apply(root: &P, romfs: &P, load: &P, own: &str) -> Res<Merged> {
     let found: Found = others(load, own);
+    let others: Vec<PB> = found.mods.iter().map(|m| m.dir.clone()).collect();
     let old: PB = root.join(OLD_RECORD);
     if old.is_file() {
         fs::remove_file(&old)?;
@@ -268,7 +271,7 @@ pub fn apply(root: &P, romfs: &P, load: &P, own: &str) -> Res<Merged> {
     }
     if found.mods.is_empty() {
         notes.push("Mod merge: no other mods are on, so nothing was merged.".to_string());
-        return Ok(Merged { notes, mods: Vec::new() });
+        return Ok(Merged { notes, mods: Vec::new(), others: Vec::new() });
     }
     let mut rf: Romfs = Romfs::open(romfs)?;
     let ours: PB = root.join("romfs");
@@ -423,7 +426,7 @@ pub fn apply(root: &P, romfs: &P, load: &P, own: &str) -> Res<Merged> {
         notes.push(format!("Could not read, so not merged: {}.", unread.join(", ")));
     }
     notes.push("Keep these mods on, and keep this seed loading last, so its copies of shared files win. If you add, remove, update or turn off a mod, build the seed again.".to_string());
-    Ok(Merged { notes, mods: merged })
+    Ok(Merged { notes, mods: merged, others })
 }
 
 pub fn title_taken(load: &P, own: &str) -> Res<Vec<String>> {

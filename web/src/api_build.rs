@@ -370,13 +370,18 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
                 c.begin("Merge with your other mods");
                 let merged: ootrr_core::mod_merge::Merged = match ootrr_core::mod_merge::apply(&built.root, &romfs, &p.merge, &p.name) {
                     Ok(m) => m,
-                    Err(e) => ootrr_core::mod_merge::Merged { notes: vec![format!("Mod merge failed, so the seed is not merged with your other mods: {e}")], mods: Vec::new() },
+                    Err(e) => ootrr_core::mod_merge::Merged { notes: vec![format!("Mod merge failed, so the seed is not merged with your other mods: {e}")], mods: Vec::new(), others: Vec::new() },
                 };
                 for n in &merged.notes {
                     built.report.push_str(&format!("{n}\n"));
                 }
-                if let Err(e) = ootrr_core::mod_out::write_mod_toml(&built.root, &p.name, &p.seed, &merged) {
-                    built.report.push_str(&format!("mod.toml could not be written: {e}\n"));
+                match ootrr_core::mod_out::write_mod_toml(&built.root, &p.name, &p.seed, &merged) {
+                    Ok(m) => {
+                        if let Some(n) = ootrr_core::mod_out::unpinned_note(&m).filter(|_| p.host == Host::Longshot) {
+                            built.report.push_str(&format!("{n}\n"));
+                        }
+                    }
+                    Err(e) => built.report.push_str(&format!("mod.toml could not be written: {e}\n")),
                 }
                 c.ok(90);
                 c.begin(if p.race.is_some() { "Write the race file, with no spoiler log" } else if p.spoiler.is_some() { "Write the spoiler log and seed file" } else { "Remove any old spoiler log and seed file" });
