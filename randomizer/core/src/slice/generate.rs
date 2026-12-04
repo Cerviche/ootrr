@@ -280,7 +280,7 @@ pub fn prepare(d: &Data, s: &Settings, seed: &str, plando: &[Entry]) -> Res<Prep
     if p.world.on() && !pk.free.iter().any(|l| pu::listed(d, &w.locs[*l].name)) {
         p.notes.retain(|n| !pu::is_note(n));
     }
-    let base: Placement = pooled(d, &w, &mut p, &vanilla, &pk.free)?;
+    let base: Placement = pooled(d, &w, &mut p, &vanilla, &pk.free, seed)?;
     crate::progression_places::check(d, &w, &p, &pk.free, &base)?;
     p.notes.extend(p.places.note());
     Ok(Prep { p, lay, owned, w, vanilla, pk, gates, base })
@@ -320,7 +320,7 @@ pub fn shuffled(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>, seed
     Ok((w, vanilla, pk))
 }
 
-pub fn pooled(d: &Data, w: &World, p: &mut Plan, vanilla: &Placement, free: &[LocId]) -> Res<Placement> {
+pub fn pooled(d: &Data, w: &World, p: &mut Plan, vanilla: &Placement, free: &[LocId], seed: &str) -> Res<Placement> {
     let kept: Placement = restore_upgrades(w, d, vanilla, free, &|it: ItemId, l: LocId| allowed(d, w, p, it, l));
     p.notes.push(crate::bombchu_bag::NOTE.to_string());
     let (mut base, gone): (Placement, Vec<String>) = crate::start_items::pool::base(d, w, p, &kept, free)?;
