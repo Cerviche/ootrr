@@ -717,6 +717,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     if p.gates.forest == crate::slice::support::Forest::Open {
         crate::open_world::kokiri::stage_late(&mut rf, &mut late, &work)?;
     }
+    crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::door_open::SWAP_ENTRY, crate::door_open::patch_swap)?;
     // Always on: each age's own trade items in the slot, and switching between the held ones. The
     // hand ins and the quest only follow the trade items when those are shuffled.
     crate::open_world::trade_shuffle::stage(&mut rf, &mut late, &work, p.rewards.trade)?;
@@ -1012,20 +1013,6 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
             ));
         }
     }
-    if host == Host::Longshot {
-        let mut found: Vec<(String, std::path::PathBuf)> = Vec::new();
-        rsizetable::enabled_mods(load, "", 0, &mut found);
-        let own: String = mod_name.to_ascii_lowercase();
-        let mut after: Vec<String> = found.into_iter().map(|(n, _)| n.rsplit('/').next().unwrap_or(&n).to_string()).filter(|n| n.to_ascii_lowercase() > own).collect();
-        after.sort();
-        if !after.is_empty() {
-            notes.push(format!(
-                "Longshot uses the copy from the mod lowest in its list, and new mods join the list by folder name. These sort after this seed, so their copies may replace the seed's files: {}. Keep the default name ({}), which sorts last, or move the seed to the bottom of Longshot's list.",
-                after.join(", "),
-                crate::mod_out::DEFAULT_NAME
-            ));
-        }
-    }
     if host == Host::Nx2navi {
         notes.push("Written for NX2navi, under mods/<name>/romfs. Turn it on in the launcher. The higher row in the load order wins a file both mods change.".to_string());
     }
@@ -1082,8 +1069,6 @@ mod tests {
         let ours: Rst = Rst::parse(&rf.zs.decompress(&std::fs::read(b.root.join("romfs").join(rsizetable::TABLE_PATH)).unwrap()).unwrap()).unwrap();
         assert_eq!(ours.get("OotrrTest/only_in_other.bin"), Some(4321));
         assert!(b.report.contains("Written for Longshot"), "{}", b.report);
-        assert!(b.report.contains("sort after this seed, so their copies may replace the seed's files: zz-late."), "{}", b.report);
-        assert!(!b.report.contains("00-other"), "{}", b.report);
         let _ = std::fs::remove_dir_all(&load);
     }
 

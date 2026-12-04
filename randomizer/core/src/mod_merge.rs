@@ -15,7 +15,6 @@ use crate::staging::MARGIN;
 use crate::zs;
 
 const OLD_RECORD: &str = "Merged mods.txt";
-const SEED_MARKS: [&str; 2] = ["Spoiler.txt", "Seed.ootrr"];
 const LISTED: usize = 12;
 
 pub struct MergedMod {
@@ -38,7 +37,7 @@ pub struct Merged {
 }
 
 fn is_seed(dir: &P) -> bool {
-    SEED_MARKS.iter().any(|m| dir.join(m).is_file()) || fs::read_to_string(dir.join(crate::mod_out::MOD_JSON)).is_ok_and(|t| t.contains(crate::mod_out::SEED_DETAILS))
+    crate::mod_out::is_seed_dir(dir)
 }
 
 pub struct Other {
