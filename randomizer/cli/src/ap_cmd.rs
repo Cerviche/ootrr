@@ -62,7 +62,7 @@ fn write_new(path: &P, text: &str) -> Res<()> {
 }
 
 fn export_one(a: &[String]) -> Res<()> {
-    let usage = Error::Format("ap-export --settings <settings string or @file> --out <file> [--seed <seed>] [--probes <file>]");
+    let usage = Error::Format("ap-export --settings <settings string or @file> --out <file> [--seed <seed>] [--probes <file>] [--world]");
     let text: &str = a.first().map(|s| s.as_str()).ok_or(usage)?;
     // A long settings string does not fit on a Windows command line: "@file" reads it from a file.
     let held: String = match text.strip_prefix('@') {
@@ -79,7 +79,12 @@ fn export_one(a: &[String]) -> Res<()> {
     if let Some(p) = probes {
         write_new(p, &c.to_string())?;
     }
-    write_new(out, &b.to_string())?;
+    if a.iter().any(|x| x == "--world") {
+        write_new(out, &format!("  ootrr_world: \"{}\"
+", ap::pack::world_text(&b)))?;
+    } else {
+        write_new(out, &b.to_string())?;
+    }
     println!("custom: {} shuffled", b.get("free").and_then(|v| v.as_arr()).map(|v| v.len()).unwrap_or(0));
     Ok(())
 }

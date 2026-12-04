@@ -183,7 +183,7 @@ function player_section() {
         out,
         r.preset
           ? notice("ok", `Saved ${r.file_name} with the ${r.preset_name} preset. Send it to the host.`)
-          : notice("ok", `Saved ${r.file_name} with your own settings. Send it to the host. Because they are not a preset, the host needs the OOTRR app set up for Archipelago too (step 1, on their computer).`),
+          : notice("ok", `Saved ${r.file_name} with your own settings. Send it to the host. It carries your world, so the host needs only the OOTRR world file. Save it again after you change your settings.`),
       );
     } catch (e) {
       fill(out, notice("error", e.message));
