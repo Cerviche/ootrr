@@ -714,7 +714,6 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     if p.gates.forest == crate::slice::support::Forest::Open {
         crate::open_world::kokiri::stage_late(&mut rf, &mut late, &work)?;
     }
-    // Always on: going back to childhood only hands the child the Kokiri Sword when it was found.
     crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::door_open::SWAP_ENTRY, crate::door_open::patch_swap)?;
     // Always on: each age's own trade items in the slot, and switching between the held ones. The
     // hand ins and the quest only follow the trade items when those are shuffled.

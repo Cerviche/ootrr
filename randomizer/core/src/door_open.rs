@@ -157,9 +157,6 @@ fn fidx(n: usize) -> Res<u16> {
 pub const SWAP_PREFIX: &str = "OOTRRSwapKokiri";
 const ANOTHER: &str = "PlayerStatus.AnotherEraEquipWeapon";
 
-/// The game's equipment swap, run by every era change, fills an empty child weapon slot with the
-/// Kokiri Sword on the way back to childhood whether or not the pouch has one. Now it only does
-/// when the pouch has it.
 pub fn patch_swap(b: &mut Bf) -> Res<()> {
     let f: &mut Flow = b.flows.iter_mut().find(|x| x.name == SWAP_ENTRY).ok_or(Error::Format("door open: no era change swap flow"))?;
     if f.events.iter().any(|e| e.name.starts_with(SWAP_PREFIX)) {

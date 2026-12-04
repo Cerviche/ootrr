@@ -10,12 +10,8 @@ use crate::settings::seed::SeedFile;
 
 pub const SEED_TOKEN: &str = "<seed>";
 pub const DEFAULT_NAME: &str = "OOTRR-<seed>";
-/// Longshot's mod manifest. Longshot no longer reads the older mod.json.
 pub const MOD_TOML: &str = "mod.toml";
-/// The manifest older builds wrote: a new build deletes it, and seeds that still carry one are
-/// recognised by it.
 pub const OLD_MOD_JSON: &str = "mod.json";
-/// The files a built seed carries beside its romfs.
 pub const SEED_MARKS: [&str; 2] = ["Spoiler.txt", "Seed.ootrr"];
 pub const SEED_DETAILS: &str = "OOTRR randomizer seed";
 const NAME_MAX: usize = 64;
@@ -38,8 +34,6 @@ pub fn fill_name(name: &str, seed: &str) -> String {
     out.trim().to_string()
 }
 
-/// A seed's Longshot id: `local/` and the folder name the way Longshot reads one, lower case, with
-/// each run of other characters written as one separator.
 pub fn mod_id(name: &str) -> String {
     let mut s: String = String::new();
     for c in name.chars() {
@@ -55,14 +49,12 @@ pub fn mod_id(name: &str) -> String {
     format!("local/{}", if s.is_empty() { "seed" } else { s })
 }
 
-/// Longshot takes only a plain major.minor.patch version.
 fn plain_version(v: &str) -> String {
     let core: &str = v.split(['-', '+']).next().unwrap_or(v);
     let parts: Vec<u32> = core.split('.').map(|n| n.parse::<u32>().unwrap_or(0).min(65535)).collect();
     format!("{}.{}.{}", parts.first().unwrap_or(&0), parts.get(1).unwrap_or(&0), parts.get(2).unwrap_or(&0))
 }
 
-/// Longshot's text fields: no control characters, at most `max` bytes.
 fn fit(v: &str, max: usize) -> String {
     let mut o: String = String::new();
     for c in v.chars().filter(|c| !c.is_control()) {
@@ -88,15 +80,12 @@ fn toml_str(v: &str) -> String {
     o
 }
 
-/// The id in a folder's mod.toml, as [`write_mod_toml`] writes it.
 pub fn read_mod_id(root: &P) -> Option<String> {
     let t: String = fs::read_to_string(root.join(MOD_TOML)).ok()?;
     let v: &str = t.lines().find_map(|l| l.trim().strip_prefix("id").map(str::trim_start)?.strip_prefix('='))?.trim();
     Some(v.strip_prefix('"')?.strip_suffix('"')?.to_string())
 }
 
-/// Whether a folder holds a built OOTRR seed: its seed or spoiler file, or a manifest that names it
-/// one (Longshot's own copy of a seed keeps only the manifest and romfs).
 pub fn is_seed_dir(dir: &P) -> bool {
     SEED_MARKS.iter().any(|m| dir.join(m).is_file()) || [MOD_TOML, OLD_MOD_JSON].iter().any(|m| fs::read_to_string(dir.join(m)).is_ok_and(|t| t.contains(SEED_DETAILS)))
 }
@@ -120,8 +109,6 @@ pub fn write_mod_toml(root: &P, name: &str, seed: &SeedFile, merged: &Merged) ->
         toml_str(&plain_version(version)),
         toml_str(&fit(&details, 1024))
     );
-    // Longshot warns about an exefs folder a mod does not ask for, and applies one only with the
-    // exefs permission, which the player accepts. A seed's own build leaves it empty.
     let exefs: PB = root.join("exefs");
     if fs::read_dir(&exefs).is_ok_and(|mut d| d.next().is_none()) {
         fs::remove_dir(&exefs)?;
