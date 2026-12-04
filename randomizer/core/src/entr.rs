@@ -12,17 +12,19 @@ pub mod text;
 use std::collections::BTreeMap as BM;
 
 use crate::error::Res;
+use crate::logic_items::ItemId;
 use crate::settings::Settings;
 use crate::world::{LocId, Placement, World};
 
 pub use layout::Layout;
 pub use mode::Mode;
 
-pub fn choose(s: &Settings, w: &mut World, seed: &str, vanilla: &Placement, free: &[LocId]) -> Res<Option<Layout>> {
+pub fn choose(s: &Settings, w: &mut World, seed: &str, vanilla: &Placement, free: &[LocId], added: &[ItemId]) -> Res<Option<Layout>> {
     match mode::read(s)? {
         Mode::Off => Ok(None),
         m => {
-            let h: logic::Have = logic::have(w, vanilla, free);
+            let mut h: logic::Have = logic::have(w, vanilla, free);
+            h.prog.extend_from_slice(added);
             Ok(Some(logic::pick(w, m, seed, &h)?))
         }
     }
@@ -122,7 +124,7 @@ mod tests {
             ("shuffle_chests", "all"),
             ("shuffle_rewards", "supported"),
             ("shuffle_smallkeys", "keysanity"),
-            ("shuffle_skulltulas", "matched"),
+            ("shuffle_skulltulas", "all"),
         ];
         let (moved, failed): (usize, usize) = run(&pairs, n, &format!("combo{from}"));
         eprintln!("seeds {n} failed {failed} moved {moved}");
@@ -193,12 +195,12 @@ mod tests {
     fn a_child_or_an_adult_with_the_door_open_makes_the_same_dungeon_entrance_seeds_as_before() {
         let d: Data = Data::load().unwrap();
         let want: [(&str, &str, u64); 6] = [
-            ("child", "a", 0x4df7_2bb7_48c0_359a),
-            ("child", "b", 0xaaf0_e16a_a529_e15f),
-            ("child", "c", 0xb787_0b38_d4eb_1e89),
-            ("adult", "a", 0x615e_1973_a6bb_bb06),
-            ("adult", "b", 0xfe67_706c_2ac8_0dc9),
-            ("adult", "c", 0xa155_8866_e4cd_9e70),
+            ("child", "a", 0xfa79_b252_e75f_2cc6),
+            ("child", "b", 0x68ad_41cf_7b62_3b42),
+            ("child", "c", 0xccf4_1c10_5ca3_0cd6),
+            ("adult", "a", 0xa3de_f0a4_bd10_4a50),
+            ("adult", "b", 0xa3f5_c045_1014_b981),
+            ("adult", "c", 0xeccd_2648_7eba_a460),
         ];
         let mut got: Vec<(&str, &str, u64)> = Vec::new();
         for (age, seed, _) in want {

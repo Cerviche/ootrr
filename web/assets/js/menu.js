@@ -1,7 +1,7 @@
 import { $, h, fill, notice, copy, debounce } from "./dom.js";
 import { post } from "./api.js";
 import { state, touch, on_change } from "./store.js";
-import { defaults, effective, enabled, from_preset, match_preset, changed, with_value, clone, same, dep_text } from "./rules.js";
+import { defaults, effective, enabled, from_preset, match_preset, changed, with_value, bulk_set, clone, same, dep_text } from "./rules.js";
 import { make_row, is_wide } from "./controls.js";
 import { FIELDS, field_el, gen_line, gen_missing, page_fields } from "./config.js";
 import { build_index, search, grouped } from "./search.js";
@@ -11,6 +11,13 @@ import { live, refresh_string } from "./strings.js";
 import { register, set_first, on_show, go, show, current_page } from "./nav.js";
 import { tip_button } from "./tooltip.js";
 import { ap_page } from "./ap.js";
+
+const TRACKER = "https://br00ty.github.io/ootrr_tracker/";
+
+function tracker_link() {
+  const v = (state.info && state.info.version) || "";
+  return v.includes("nightly") ? `${TRACKER}nightly/` : TRACKER;
+}
 
 let pages = [];
 let index = [];
@@ -74,7 +81,26 @@ function settings_page(p) {
   const sub = `${p.heading} · ${n} setting${n === 1 ? "" : "s"}${stubs ? ` · ${stubs} not supported yet` : ""}`;
   const warn = p.warning ? h("p", { class: "notice warn mwarn" }, p.warning) : null;
   if (!secs.length) return [head(p.label), warn, h("p", { class: "mempty" }, "Nothing here yet.")];
-  return [head(p.label), warn, h("div", { class: "mgrid" }, secs)];
+  const bar = p.id === "hints" ? bulk_bar(p) : null;
+  return [head(p.label), warn, bar, h("div", { class: "mgrid" }, secs)];
+}
+
+function bulk_bar(p) {
+  const ids = p.sections.flatMap((s) => s.ids);
+  const msg = h("span", { class: "hint" });
+  const run = (on) => {
+    const r = bulk_set(state.schema, state.vals, ids, on);
+    state.vals = r.vals;
+    touch();
+    sync_rows();
+    const by_id = new Map(state.schema.settings.map((s) => [s.id, s]));
+    msg.textContent = r.skipped.length ? `Not changed, because another setting blocks it: ${r.skipped.map((id) => by_id.get(id).label).join(", ")}.` : "";
+  };
+  return h(
+    "div",
+    { class: "cbar" },
+    h("span", null, h("button", { type: "button", class: "btn small", onclick: () => run(true) }, "Select all"), h("button", { type: "button", class: "btn small", onclick: () => run(false) }, "Clear"), msg),
+  );
 }
 
 // An option's needs: "id" (a toggle that must be on), "!id" (a toggle that must be off),
@@ -366,7 +392,7 @@ function sidebar() {
     $("#side"),
     h("div", { class: "msearch" }, h("div", { class: "mfind" }, search_icon(), find)),
     h("nav", { class: "mnav", "aria-label": "Settings pages" }),
-    h("div", { class: "mfoot" }, reset, h("span", { id: "sfx-slot" }), h("a", { class: "btn small", href: "/tracker" }, "Tracker")),
+    h("div", { class: "mfoot" }, reset, h("a", { class: "btn small", href: tracker_link(), target: "_blank", rel: "noopener" }, "Tracker")),
   );
   document.addEventListener("keydown", (e) => {
     const t = document.activeElement && document.activeElement.tagName;
@@ -480,7 +506,7 @@ function draw_top() {
 
 export function start_menu() {
   pages = state.schema.menu || [];
-  index = build_index(state.schema, pages, FIELDS);
+  index = build_index(state.schema, pages, FIELDS.filter((f) => !f.dev || (state.info && state.info.dev)));
   set_pages(pages);
   topbar();
   sidebar();

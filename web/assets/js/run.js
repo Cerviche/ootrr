@@ -48,7 +48,7 @@ async function build(res) {
     game_dir: p.game.trim(),
     update_dir: p.update.trim(),
     include_update: update_used() && state.include_update,
-    mod_dir: p.mod.trim(),
+    mod_dir: (state.info && state.info.dev ? p.dev || "" : p.mod).trim(),
     merge_dir: (p.merge || "").trim(),
     mod_name: p.name,
     host: p.host || "eden",
@@ -68,6 +68,7 @@ async function build(res) {
     if (job.finished) {
       state.build_note = job.message || job.state;
       if (job.state !== "done") throw new Error(job.message || "The build failed.");
+      if (state.info && state.info.dev) return;
       try {
         await save_zip(mod_name(p.name, res.seed));
       } catch (e) {
@@ -164,9 +165,9 @@ function instructions() {
       "ol",
       null,
       host === "longshot"
-        ? h("li", null, "Import the downloaded zip in the Longshot launcher, or unzip it into Longshot's mods folder. Its folder, 0_OOTRR-<seed>, sorts first, so Longshot uses the seed's copy of any file it shares with another mod. Keep one seed on at a time.")
+        ? h("li", null, "Import the downloaded zip in the Longshot launcher, or unzip it into Longshot's mods folder. Longshot uses the copy from the mod lowest in its list, and its folder, zz_OOTRR-<seed>, sorts last, so the seed lands at the bottom. Keep it there and do not rename it. Keep one seed on at a time.")
         : flat
-        ? h("li", null, "Unzip the downloaded zip into the mods folder, so the mod lands in mods/0_OOTRR-<seed>/romfs.")
+        ? h("li", null, "Unzip the downloaded zip into the mods folder, so the mod lands in mods/zz_OOTRR-<seed>/romfs.")
         : h("li", null, `Unzip the downloaded zip into the folder your emulator loads mods from. It holds a folder named ${state.info.title_id} with the mod inside.`),
       h("li", null, "If you picked a mods folder on the Mods page, keep those mods on: the seed is merged with them. Build the seed again after you change them."),
       host === "longshot" ? null : h("li", null, "Tick the mod in the game's add-ons list if your emulator has one."),

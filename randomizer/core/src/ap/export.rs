@@ -164,7 +164,7 @@ fn keep(p: &Plan, kind: &str) -> Option<crate::slice::support::Keep> {
 /// its setting is Anywhere and the mailbox can hand it over (crate::ap::mailbox::dungeon_item).
 fn local_only(d: &Data, p: &Plan, name: &str) -> bool {
     let Some(i) = d.item(name) else { return false };
-    if crate::slice::silver::is_item(name) {
+    if crate::slice::silver::is_item(name) || crate::boss_souls::is_item(name) {
         return true;
     }
     if super::mailbox::LOCAL_KINDS.contains(&i.kind.as_str()) {
@@ -245,8 +245,10 @@ impl Detect {
         let mut flags: BS<String> = BS::new();
         let mut keys: BS<String> = BS::new();
         if let Some(l) = d.pots.get(name) {
-            // Set when it breaks. The tracker names few of them, some by a wrong guess.
-            return (flags, l.refs.iter().map(|r| r.hash.to_string()).collect());
+            // Its own row is set when it breaks, which is the check where it holds the item itself.
+            // Where the build made a gold twin, the check is the row of the pickup the twin
+            // reveals, which is set when the item is taken.
+            return (flags, l.refs.iter().flat_map(|r| [r.hash, crate::pot_slice::twin::pick_hash(r.hash)]).map(|h| h.to_string()).collect());
         }
         if let Some(s) = crate::shops::table().ok().and_then(|t| t.slot(name)) {
             // How often each keeper sold the slot: 0 or 1, as a deal sells once.
@@ -344,7 +346,7 @@ pub fn names(d: &Data) -> Res<Json> {
     locs.extend(crate::shops::data::table()?.names.iter().cloned());
     // Only what a pool can hold: the logic's events and helper rules are items of its world too.
     let records: std::collections::BTreeMap<&str, super::mailbox::Record> = d.items.iter().filter_map(|i| super::mailbox::Record::of(d, "000000000000", &i.name).ok().map(|r| (i.name.as_str(), r))).collect();
-    let own = |i: &crate::slice::data::Item| super::mailbox::LOCAL_KINDS.contains(&i.kind.as_str()) || crate::slice::silver::is_item(&i.name);
+    let own = |i: &crate::slice::data::Item| super::mailbox::LOCAL_KINDS.contains(&i.kind.as_str()) || crate::slice::silver::is_item(&i.name) || crate::boss_souls::is_item(&i.name);
     let items: BS<String> = d.items.iter().filter(|i| records.contains_key(i.name.as_str()) || own(i)).map(|i| i.name.clone()).collect();
     let mut aliases: Json = Json::obj();
     for n in &items {
@@ -638,7 +640,10 @@ mod tests {
         for l in &d.pots.locs {
             let (f, k) = det.of(&d, &l.name);
             let want: BS<String> = l.refs.iter().map(|r| r.hash.to_string()).collect();
-            assert!(f.is_empty() && k == want && !want.is_empty(), "{}: {f:?} {k:?}", l.name);
+            // The item may be the pickup of the gold twin of each copy, so that row is watched as well.
+            let both: BS<String> = l.refs.iter().flat_map(|r| [r.hash, crate::pot_slice::twin::pick_hash(r.hash)]).map(|h| h.to_string()).collect();
+            assert!(f.is_empty() && k == both && !want.is_empty(), "{}: {f:?} {k:?}", l.name);
+            assert!(both.is_disjoint(&shared), "{}", l.name);
             assert!(want.is_disjoint(&shared) && want.iter().all(|h| watched.contains(h.as_str())), "{}: {want:?}", l.name);
         }
     }
@@ -648,7 +653,7 @@ mod tests {
     fn every_kind_of_spot_takes_other_players_items() {
         let d: Data = Data::load().unwrap();
         let mut s: Settings = preset("full_shuffle");
-        for (k, v) in [("shuffle_skulltulas", "matched"), ("shuffle_shops", "deals_4"), ("shuffle_rocks", "all"), ("shuffle_grass", "all")] {
+        for (k, v) in [("shuffle_skulltulas", "all"), ("shuffle_shops", "deals_4"), ("shuffle_rocks", "all"), ("shuffle_grass", "all")] {
             s.set(k, crate::settings::model::Value::s(v)).unwrap();
         }
         let b: Json = export(&d, &s.finish().unwrap(), "custom").unwrap();
@@ -867,6 +872,20 @@ mod tests {
             s.set(crate::door_gate::SETTING, crate::settings::model::Value::s(crate::door_gate::OPEN)).unwrap();
             let e: String = export(&d, &s, "custom").err().unwrap_or_else(|| panic!("{age} was exported")).to_string();
             assert!(e.contains("Archipelago"), "{age}: {e}");
+        }
+    }
+
+    #[test]
+    fn boss_souls_are_named_and_stay_in_their_own_world() {
+        let d: Data = Data::load().unwrap();
+        let n: Json = names(&d).unwrap();
+        let items: BS<&str> = arr(&n, "items").iter().filter_map(|x| x.as_str()).collect();
+        let mut s: Settings = preset("full_shuffle");
+        crate::boss_souls::set(&mut s, crate::boss_souls::Mode::All).unwrap();
+        let b: Json = export(&d, &s.finish().unwrap(), "custom").unwrap();
+        for boss in crate::boss_souls::Mode::All.bosses() {
+            assert!(items.contains(boss.item), "{} is not in the names list", boss.item);
+            assert!(local(&b, boss.item), "{}", boss.item);
         }
     }
 }

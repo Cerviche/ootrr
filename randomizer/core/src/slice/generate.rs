@@ -86,7 +86,7 @@ pub fn buildable(d: &Data, w: &World, p: &Plan, it: ItemId, l: LocId) -> bool {
         return false;
     }
     if crate::shops::is_loc(name) && p.shops.on() {
-        return crate::shops::rules::class(d, item).is_some_and(|c| c.on(&p.shops, p.songs == Songs::Anywhere));
+        return crate::shops::rules::class(d, item).is_some_and(|c| c.on(&p.shops, p.songs == Songs::Anywhere)) || crate::boss_souls::active(p.souls, item);
     }
     if let Some(ok) = crate::slice::skulls::accepts(d, w, it, l).filter(|_| p.skulls != crate::slice::skulls::Mode::Off) {
         return ok;
@@ -298,13 +298,19 @@ pub fn prepare(d: &Data, s: &Settings, seed: &str, plando: &[Entry]) -> Res<Prep
     if let Some(l) = &lay {
         l.add_free(&w, &mut pk.free)?;
     }
-    let gates: Option<crate::entr::Layout> = crate::entr::choose(s, &mut w, seed, &vanilla, &pk.free)?;
+    let souls: Vec<ItemId> = crate::boss_souls::pool::items(&w, p.souls);
+    let gates: Option<crate::entr::Layout> = crate::entr::choose(s, &mut w, seed, &vanilla, &pk.free, &souls)?;
     if p.world.on() && !pk.free.iter().any(|l| pu::listed(d, &w.locs[*l].name)) {
         p.notes.retain(|n| !pu::is_note(n));
     }
     let pooled: Placement = restore_upgrades(&w, d, &vanilla, &pk.free, &|it: ItemId, l: LocId| allowed(d, &w, &p, it, l));
+    p.notes.push(crate::bombchu_bag::NOTE.to_string());
     let (mut base, gone): (Placement, Vec<String>) = crate::start_items::pool::base(d, &w, &p, &pooled, &pk.free)?;
     p.notes.extend(gone);
+    if p.souls.on() {
+        let n: Vec<String> = crate::boss_souls::pool::add(d, &w, &p, &pk.free, &mut base)?;
+        p.notes.extend(n);
+    }
     if p.rewards.trade {
         let n: Vec<String> = crate::open_world::trade_shuffle::pool(d, &w, &pk.free, &mut base)?;
         p.notes.extend(n);
@@ -1287,7 +1293,7 @@ pub(crate) mod tests {
             ("open_forest", "open"),
             ("shuffle_rewards", "supported"),
             ("shuffle_songs", "anywhere"),
-            ("shuffle_skulltulas", "matched"),
+            ("shuffle_skulltulas", "all"),
         ]);
         for k in ["shuffle_boss_hearts", "gossip_hints", "faster_chests"] {
             s.set(k, Value::Bool(true)).unwrap();
@@ -1320,7 +1326,7 @@ pub(crate) mod tests {
         let d: Data = Data::load().unwrap();
         let o: GenOpts = GenOpts { limit: Some(Duration::ZERO), ..GenOpts::default() };
         let e: String = generate_data(&d, &xcykrix(), "slow", &o).err().unwrap().to_string();
-        assert!(e.contains("time limit of 0 seconds") && e.contains("set Gold Skulltulas to Confident matches"), "{e}");
+        assert!(e.contains("time limit of 0 seconds") && e.contains("set Gold Skulltulas to Only Dungeons"), "{e}");
         let l: Arc<Live> = Arc::new(Live::default());
         l.cancel();
         let c: GenOpts = GenOpts { live: Some(Arc::clone(&l)), ..GenOpts::default() };
@@ -1688,7 +1694,7 @@ pub(crate) mod tests {
     fn a_child_with_ocarinas_shuffled_makes_the_same_seed_files_as_before() {
         let d: Data = Data::load().unwrap();
         let s: Settings = closed("child", crate::door_gate::VANILLA, &[], true);
-        let want: [(&str, u64); 3] = [("a", 0x866f_dffd_7642_3ff2), ("b", 0x888d_37e2_6b08_5bd6), ("c", 0x18d1_9a79_c4d1_bba5)];
+        let want: [(&str, u64); 3] = [("a", 0x3c5c_f327_5c55_6ff4), ("b", 0x179d_1e01_602e_5719), ("c", 0x8dd9_85a1_356a_975f)];
         let mut got: Vec<(&str, u64)> = Vec::new();
         for (seed, _) in want {
             let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap_or_else(|e| panic!("{seed}: {e}"));
@@ -1985,18 +1991,18 @@ pub(crate) mod tests {
     fn child_and_open_door_adult_seeds_make_the_same_seed_files_as_before() {
         let d: Data = Data::load().unwrap();
         let want: Vec<(&str, &str, u64)> = vec![
-            ("child vanilla", "a", 0xdc7d_a240_0268_15c7),
-            ("child vanilla", "b", 0x6f04_b0d8_64d3_c903),
-            ("child vanilla", "c", 0x808f_e4f1_70de_b69b),
-            ("child vanilla, songs own, chests off, keys vanilla", "a", 0xad7c_06ab_5852_14c9),
-            ("child vanilla, songs own, chests off, keys vanilla", "b", 0x4199_a8d3_5d59_03a6),
-            ("child vanilla, songs own, chests off, keys vanilla", "c", 0x15a0_f009_8c56_0695),
-            ("adult open", "a", 0x79bd_c3ab_68c6_c716),
-            ("adult open", "b", 0xd088_0dfb_281e_a056),
-            ("adult open", "c", 0xf6ee_830e_c974_ab9e),
-            ("adult open, songs anywhere, chests off, keys vanilla", "a", 0xf615_f398_e59a_d1df),
-            ("adult open, songs anywhere, chests off, keys vanilla", "b", 0x98d1_aba6_0ce5_97f0),
-            ("adult open, songs anywhere, chests off, keys vanilla", "c", 0x533a_5b32_4645_59b9),
+            ("child vanilla", "a", 0x0c59_649f_ba5a_44c3),
+            ("child vanilla", "b", 0x81d0_75a6_9347_782a),
+            ("child vanilla", "c", 0x4be4_3dd2_301c_a0c2),
+            ("child vanilla, songs own, chests off, keys vanilla", "a", 0xeab0_f2d3_dcd5_956c),
+            ("child vanilla, songs own, chests off, keys vanilla", "b", 0x6da3_332b_c08e_61ed),
+            ("child vanilla, songs own, chests off, keys vanilla", "c", 0xceb2_a79e_91f8_6c30),
+            ("adult open", "a", 0x0cad_3d2b_bc45_fc19),
+            ("adult open", "b", 0x8be9_8b4d_7974_45cd),
+            ("adult open", "c", 0x3f8e_be49_7228_5222),
+            ("adult open, songs anywhere, chests off, keys vanilla", "a", 0x5624_9434_3312_b27b),
+            ("adult open, songs anywhere, chests off, keys vanilla", "b", 0x893c_b517_3cf3_00eb),
+            ("adult open, songs anywhere, chests off, keys vanilla", "c", 0x50a2_0537_a01c_26b7),
         ];
         let mut got: Vec<(&str, &str, u64)> = Vec::new();
         for (tag, s) in pin_cases() {
