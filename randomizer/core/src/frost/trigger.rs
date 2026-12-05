@@ -1,5 +1,5 @@
 use crate::ainb::build::Spec;
-use crate::ainb::graft::{root, set_root, SIMULTANEOUS};
+use crate::ainb::graft::{root, set_root, SEQUENTIAL, SIMULTANEOUS};
 use crate::ainb::Ainb;
 use crate::bfevfl::flow::NONE;
 use crate::bfevfl::{Bf, Case, Cont, Entry, Event, Flow, Kind, Val};
@@ -38,6 +38,7 @@ const CLIMB_OFF: &str = "EventTriggerPlayerClimbOff";
 const ON_GROUND: &str = "EventPlayerWaitOnGround";
 const LANDING: i32 = 120;
 const PUT_AWAY: &str = "EventPlayerPutAway";
+const RETRY: i32 = 30;
 const WAIT: &str = "EventWait";
 const SETTING_TEMPLATE: &str = "CrumblingGanonCastle_Arrive";
 const ANALYZED_TEMPLATE: &str = "NaviLockOnHint";
@@ -232,11 +233,19 @@ pub fn settle(f: &mut Flow, then: u16) -> Res<u16> {
     let (_, off): (u16, u16) = action_slot(f, PLAYER, CLIMB_OFF)?;
     let (qp, state): (u16, u16) = crate::start_state::query_slot(f, PLAYER, STATE)?;
     let (g, ground): (u16, u16) = action_slot(f, GAME, ON_GROUND)?;
+    let (h, set): (u16, u16) = action_slot(f, HOLDER, SET)?;
     let put: u16 = push(f, Kind::Action { next: then, actor: pl, act: away, params: Some(waits()) })?;
     let mut land: Cont = waits();
     land.items.push(("TimeOutFrame".to_string(), Val::Int(LANDING)));
     let land: u16 = push(f, Kind::Action { next: put, actor: g, act: ground, params: Some(land) })?;
-    let drop: u16 = push(f, Kind::Action { next: land, actor: pl, act: off, params: None })?;
+    let mut done: Cont = set_bool(FLAG.to_string());
+    for (k, v) in done.items.iter_mut() {
+        if k == "Value" {
+            *v = Val::Bool(0);
+        }
+    }
+    let land: u16 = push(f, Kind::Action { next: land, actor: h, act: set, params: Some(done) })?;
+    let drop: u16 = push(f, Kind::Action { next: NONE, actor: pl, act: off, params: None })?;
     let ask: Cont = Cont { items: vec![("State".to_string(), Val::Int(CLIMBING))] };
     push(f, Kind::Switch { actor: qp, query: state, cases: vec![Case { val: 0, ev: land }, Case { val: 1, ev: drop }], params: Some(ask) })
 }
@@ -335,19 +344,24 @@ pub fn watch(raw: &[u8]) -> Res<Vec<u8>> {
         &Spec::query("SeqQueryGetNonStructGameDataBool", "ootrr-cold#query")
             .idle(S32, "GameDataIndex", s32(-1))
             .constant(BOOL, "IsDirect", b(true))
-            .constant(STR, "GameDataFullName", flag.clone())
+            .constant(STR, "GameDataFullName", flag)
             .out(BOOL, "Value"),
     )?;
     let req: usize = a.add_node(&Spec::node("SeqOneShotRequestEvent", "ootrr-cold#request").prop(BOOL, "ExecuteEveryFrame", b(false)).idle(BOOL, "IsBancParamValue", b(false)).constant(STR, "EventName", ev))?;
-    let clear: usize = a.add_node(
-        &Spec::node("SeqOneShotSetNonStructGameDataBool", "ootrr-cold#clear")
-            .prop(BOOL, "ExecuteEveryFrame", b(false))
-            .idle(S32, "GameDataIndex", s32(-1))
-            .constant(BOOL, "Value", b(false))
-            .constant(STR, "GameDataFullName", flag),
-    )?;
+    let pause: usize = a.add_node(&Spec::node("SeqExecuteGenericWaitFrame", "ootrr-cold#pause").prop(S32, "Frame", s32(RETRY)))?;
     let idle: usize = a.add_node(&Spec::node("SeqExecuteGenericDummyAction", "ootrr-cold#idle"))?;
-    let both: usize = a.add_node(&simultaneous("ootrr-cold#both").kid(req, "").kid(clear, ""))?;
+    let both: usize = a.add_node(
+        &Spec::composite(SEQUENTIAL, "ootrr-cold#retry")
+            .prop(S32, "BusyPolicy", s32(0))
+            .prop(S32, "NumLoop", s32(0))
+            .prop(S32, "PlayPolicy", s32(1))
+            .prop(S32, "ResultPolicy", s32(1))
+            .prop(BOOL, "IsDelayJudge", b(false))
+            .prop(BOOL, "IsLoop", b(true))
+            .prop(BOOL, "IsUpdateNextInFrame", b(true))
+            .kid(req, "")
+            .kid(pause, ""),
+    )?;
     let mut sel: Spec = Spec::composite(SELECTOR, "ootrr-cold#select")
         .prop(S32, "CalculateTiming", s32(0))
         .prop(BOOL, "ChildFrameSync", b(false))
