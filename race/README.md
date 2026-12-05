@@ -35,7 +35,7 @@ which stays the place for official timing, chat and results.
 node race/relay/dev.mjs
 ```
 
-Then open http://localhost:8787 in two browser windows (one private, so they
+Then open http://localhost:8787/race/ in two browser windows (one private, so they
 get different names). Add `--lan` to open it to your network, for a LAN race.
 
 ## Deploy the relay (Cloudflare, free plan)

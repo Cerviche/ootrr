@@ -1,6 +1,6 @@
 // Run the race relay and the lobby page on this computer, with no Cloudflare
 // account and no npm packages: `node race/relay/dev.mjs [--port 8787]`, then
-// open http://localhost:8787. Lobbies live in memory and go when it stops.
+// open http://localhost:8787/race/. Lobbies live in memory and go when it stops.
 // It runs the same lobby code as the worker, so it is also how to test changes.
 
 import http from "node:http";
@@ -58,13 +58,33 @@ const TYPES = {
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".md": "text/markdown; charset=utf-8",
+  ".woff2": "font/woff2",
 };
 
+// The site's fonts, under the names the published site gives them (site/make.mjs).
+const FONTS = join(here, "..", "..", "web", "assets", "fonts");
+const FONT_FILES = {
+  "inter.woff2": "inter-latin-wght-normal.woff2",
+  "space-grotesk.woff2": "space-grotesk-latin-wght-normal.woff2",
+  "jetbrains-mono.woff2": "jetbrains-mono-latin-wght-normal.woff2",
+  "cinzel.woff2": "cinzel-latin-wght-normal.woff2",
+  "garamond.woff2": "eb-garamond-latin-wght-normal.woff2",
+};
+
+// Laid out like the published site: the page at /race/, the fonts at /fonts/.
 async function servePage(pathname, res) {
-  let rel = normalize(decodeURIComponent(pathname)).replace(/^([/\\])+/, "");
-  if (!rel || rel.endsWith("/") || rel.endsWith("\\")) rel += "index.html";
-  const file = join(PAGE, rel);
-  if (!file.startsWith(PAGE)) return res.writeHead(403).end();
+  if (pathname === "/" || pathname === "/race") return res.writeHead(302, { Location: "/race/" }).end();
+  let file;
+  if (pathname.startsWith("/fonts/")) {
+    const name = FONT_FILES[pathname.slice(7)];
+    if (!name) return res.writeHead(404).end("Not found");
+    file = join(FONTS, name);
+  } else if (pathname.startsWith("/race/")) {
+    let rel = normalize(decodeURIComponent(pathname.slice(6))).replace(/^([/\\])+/, "");
+    if (!rel || rel === "." || rel.endsWith("/") || rel.endsWith("\\")) rel = rel === "." ? "index.html" : rel + "index.html";
+    file = join(PAGE, rel);
+    if (!file.startsWith(PAGE)) return res.writeHead(403).end();
+  } else return res.writeHead(404).end("Not found");
   try {
     const body = await readFile(file);
     res.writeHead(200, { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream", "Cache-Control": "no-store" });
@@ -189,5 +209,5 @@ server.on("upgrade", (req, socket) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`OOTRR race lobby: http://localhost:${PORT}${HOST === "0.0.0.0" ? " (open to your network)" : ""}`);
+  console.log(`OOTRR race lobby: http://localhost:${PORT}/race/${HOST === "0.0.0.0" ? " (open to your network)" : ""}`);
 });
