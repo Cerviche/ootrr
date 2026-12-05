@@ -38,10 +38,13 @@ class Client {
     this.opened = new Promise((r) => (this.ws.onopen = r));
     this.ws.onmessage = (e) => {
       const msg = e.data === "pong" ? { type: "pong-raw" } : JSON.parse(e.data);
-      this.msgs.push(msg);
       if (msg.lobby) this.lobby = msg.lobby;
       if (msg.you) this.you = msg.you;
-      for (const w of [...this.waiters]) if (w.test(msg)) (this.waiters.splice(this.waiters.indexOf(w), 1), w.resolve(msg));
+      // A message a waiter takes is used up, like one next() finds in msgs. Left in
+      // msgs too, a later next() would get it again (seen in CI as a stale "seed").
+      const w = this.waiters.find((w) => w.test(msg));
+      if (w) (this.waiters.splice(this.waiters.indexOf(w), 1), w.resolve(msg));
+      else this.msgs.push(msg);
     };
   }
   async send(msg) {
@@ -57,7 +60,11 @@ class Client {
     return new Promise((resolve, reject) => {
       const w = { test, resolve };
       this.waiters.push(w);
-      setTimeout(() => reject(new Error(`timed out waiting for ${label}`)), 3000);
+      setTimeout(() => {
+        if (!this.waiters.includes(w)) return;
+        this.waiters.splice(this.waiters.indexOf(w), 1);
+        reject(new Error(`timed out waiting for ${label}`));
+      }, 3000);
     });
   }
   async join(fields) {
