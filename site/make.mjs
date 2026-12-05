@@ -77,7 +77,7 @@ edit(js("store.js"), (t) => {
   return s;
 });
 
-edit(js("menu.js"), (t) => must(t, 'h("a", { class: "btn small", href: tracker_link(), target: "_blank", rel: "noopener" }, "Tracker")', `h("a", { class: "btn small", href: tracker_link(), target: "_blank", rel: "noopener" }, "Tracker"), h("a", { class: "btn small", href: "${SOURCE}", rel: "noopener" }, "Source")`));
+edit(js("menu.js"), (t) => must(t, 'h("a", { class: "mtab", href: tracker_link(), target: "_blank", rel: "noopener" }, "Tracker", icon("0 0 12 12", OUT, false)),', `h("a", { class: "mtab", href: tracker_link(), target: "_blank", rel: "noopener" }, "Tracker", icon("0 0 12 12", OUT, false)),\n    h("a", { class: "mtab", href: "${SOURCE}", target: "_blank", rel: "noopener" }, "Source", icon("0 0 12 12", OUT, false)),`));
 
 for (const f of readdirSync(out).filter((x) => x.endsWith(".js") && !ROOT.includes(x))) {
   const p = join(out, f);
