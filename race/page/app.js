@@ -37,7 +37,14 @@ const relayOverride = (() => {
   if (q) sessionStorage.setItem("ootrr-race-relay", q);
   return q || sessionStorage.getItem("ootrr-race-relay") || "";
 })();
-const RELAY = (relayOverride || window.OOTRR_RELAY || location.origin).replace(/\/+$/, "");
+// A relay address saved without its scheme (ootrr-race.name.workers.dev) would be read as a
+// path on this site: GitHub Pages then answers 404, or 405 to a POST.
+function relayAddress(a) {
+  a = a.trim().replace(/\/+$/, "");
+  if (/^https?:\/\//i.test(a)) return a;
+  return (/^(localhost|127\.|\[::1\])/i.test(a) ? "http://" : "https://") + a;
+}
+const RELAY = relayAddress(relayOverride || window.OOTRR_RELAY || location.origin);
 
 async function api(path, opts = {}) {
   const r = await fetch(RELAY + path, {
