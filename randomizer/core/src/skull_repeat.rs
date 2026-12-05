@@ -15,7 +15,7 @@ pub const TOKENS: &str = "skull_repeat_tokens";
 pub const TOKENS_NUM: u16 = 241;
 pub const SHOPS: &str = "skull_repeat_shops";
 pub const SHOPS_NUM: u16 = 242;
-pub const DEFAULT_TOKENS: i64 = 30;
+pub const DEFAULT_TOKENS: i64 = 50;
 pub const MAX_TOKENS: i64 = 100;
 
 pub const LOC: &str = "Kak 100 Gold Skulltula Reward";
