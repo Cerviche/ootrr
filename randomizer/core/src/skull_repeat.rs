@@ -68,11 +68,11 @@ pub fn settings() -> Vec<Setting> {
         Setting::number(TOKENS_NUM, TOKENS, "shuffle", "Tokens for the repeat reward", DEFAULT_TOKENS, 1, MAX_TOKENS)
             .tip("How many Gold Skulltula Tokens turn the father human and start the 200 Rupees. The other token rewards still come as usual.")
             .when_on(SETTING),
-        Setting::choice(SHOPS_NUM, SHOPS, "shuffle", "Pricey shop items need it", "adult")
-            .tip("Logic won't expect you to buy expensive shop items until you can collect the repeat reward, so you never have to farm rupees for them.")
+        Setting::choice(SHOPS_NUM, SHOPS, "shuffle", "Pricey purchases need it", "adult")
+            .tip("Logic won't expect you to buy anything expensive (shop items, Great Fairies, Magic Beans) until you can collect the repeat reward, so you never have to farm rupees for it.")
             .opt("off", "Off", "Logic never counts on the repeat reward.")
-            .opt("adult", "Adult's Wallet or bigger", "Shop items over 200 Rupees need the repeat reward, as well as the wallet.")
-            .opt("giant", "Giant's Wallet only", "Shop items over 500 Rupees need the repeat reward, as well as the wallet.")
+            .opt("adult", "Adult's Wallet or bigger", "Anything that needs the Adult's Wallet or bigger to buy also needs the repeat reward.")
+            .opt("giant", "Giant's Wallet only", "Anything that needs the Giant's Wallet to buy also needs the repeat reward.")
             .when_on(SETTING),
     ]
 }
@@ -144,6 +144,74 @@ pub fn shop_wallets(s: &crate::logic_val::Settings) -> Option<u8> {
 pub fn shop_rule() -> &'static str {
     static RULE: OnceLock<String> = OnceLock::new();
     RULE.get_or_init(|| format!("'{EVENT}'"))
+}
+
+pub fn wallets_of(over: &[(&str, &str)]) -> Option<u8> {
+    over.iter().find(|(k, _)| *k == KEY_SHOPS).and_then(|(_, v)| v.parse::<u8>().ok())
+}
+
+pub fn gate(rule: &str, min: u8) -> String {
+    const WALLET: &str = "Progressive_Wallet";
+    let need = format!(" and '{EVENT}'");
+    let mut out: String = String::with_capacity(rule.len());
+    let mut rest: &str = rule;
+    while let Some(i) = rest.find(WALLET) {
+        let counted: bool = rest[..i].trim_end().ends_with('(');
+        if counted {
+            let open: usize = rest[..i].rfind('(').unwrap_or(i);
+            let after: &str = &rest[i + WALLET.len()..];
+            let close: Option<usize> = after.find(')');
+            let n: Option<u8> = close.and_then(|c| after[..c].trim_start_matches(|ch: char| ch == ',' || ch.is_whitespace()).trim().parse::<u8>().ok());
+            if let (Some(c), Some(n)) = (close, n) {
+                let end: usize = i + WALLET.len() + c + 1;
+                out.push_str(&rest[..open]);
+                if n >= min {
+                    out.push_str(&format!("({}{need})", &rest[open..end]));
+                } else {
+                    out.push_str(&rest[open..end]);
+                }
+                rest = &rest[end..];
+                continue;
+            }
+        }
+        out.push_str(&rest[..i]);
+        if 1 >= min {
+            out.push_str(&format!("({WALLET}{need})"));
+        } else {
+            out.push_str(WALLET);
+        }
+        rest = &rest[i + WALLET.len()..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn gate_rules(j: &mut Json, min: u8) {
+    match j {
+        Json::Arr(v) => v.iter_mut().for_each(|x| gate_rules(x, min)),
+        Json::Obj(fields) => {
+            for (k, v) in fields.iter_mut() {
+                if !matches!(k.as_str(), "locations" | "exits" | "events") {
+                    gate_rules(v, min);
+                    continue;
+                }
+                if let Json::Obj(rules) = v {
+                    for (_, r) in rules.iter_mut() {
+                        if let Json::Str(t) = r {
+                            if t.contains("Progressive_Wallet") {
+                                *t = gate(t, min);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+pub fn gate_all(files: &mut [Json], min: u8) {
+    files.iter_mut().for_each(|f| gate_rules(f, min));
 }
 
 pub fn apply(files: &mut [Json], n: u8) -> Res<()> {
