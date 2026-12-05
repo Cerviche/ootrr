@@ -153,7 +153,7 @@ pub fn last_zip() -> Hr<crate::resp::Resp> {
 }
 
 pub fn pack_zip(root: &std::path::Path, load: &std::path::Path, name: &str, zip_only: bool) -> String {
-    let top: String = root.strip_prefix(load).map(|r| r.to_string_lossy().replace('\\', "/")).unwrap_or_else(|_| name.to_string());
+    let top: String = root.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| name.to_string());
     let zip: PB = if zip_only { load.with_extension("zip") } else { root.with_file_name(format!("{name}.zip")) };
     match ootrr_core::mod_out::zip_dir(root, &top, &zip) {
         Ok(n) => {
