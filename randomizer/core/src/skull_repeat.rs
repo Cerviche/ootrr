@@ -68,7 +68,7 @@ pub fn settings() -> Vec<Setting> {
         Setting::number(TOKENS_NUM, TOKENS, "shuffle", "Tokens for the repeat reward", DEFAULT_TOKENS, 1, MAX_TOKENS)
             .tip("How many Gold Skulltula Tokens turn the father human and start the 200 Rupees. The other token rewards still come as usual.")
             .when_on(SETTING),
-        Setting::choice(SHOPS_NUM, SHOPS, "shuffle", "Pricey purchases need it", "adult")
+        Setting::choice(SHOPS_NUM, SHOPS, "shuffle", "Pricey purchases need it", "off")
             .tip("Logic won't expect you to buy anything expensive (shop items, Great Fairies, Magic Beans) until you can collect the repeat reward, so you never have to farm rupees for it.")
             .opt("off", "Off", "Logic never counts on the repeat reward.")
             .opt("adult", "Adult's Wallet or bigger", "Anything that needs the Adult's Wallet or bigger to buy also needs the repeat reward.")
