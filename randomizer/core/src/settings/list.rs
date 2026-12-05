@@ -311,8 +311,8 @@ pub fn build() -> Schema {
             .tag(Tag::Core)
             .tip("Which Link you control at the start.")
             .opt("child", "Child", "Start as a child in Kokiri Forest.")
-            .opt("adult", "Adult", "Start as an adult in the Temple of Time with the Master Sword. Closed - Classic needs the Stones and the Song of Time when Dungeon Rewards are shuffled. Otherwise the closed choices need only the Song of Time. Cannot be used with Door of Time Closed - Vanilla. On an adult start, Kokiri Forest is open. Untested in game.")
-            .opt("random", "Random", "The seed picks child or adult. On an adult start, Closed - Classic needs the Stones and the Song of Time when Dungeon Rewards are shuffled. Otherwise the closed choices need only the Song of Time. On an adult start, Kokiri Forest is open. Untested in game."),
+            .opt("adult", "Adult", "Start as an adult in the Temple of Time with the Master Sword. Closed - Classic needs the Stones and the Song of Time when Dungeon Rewards are shuffled. Otherwise the closed choices need only the Song of Time. Cannot be used with Door of Time Closed - Vanilla. On an adult start, Kokiri Forest is open. With Master Sword Shuffle on, an adult start has no sword until you find it. Untested in game.")
+            .opt("random", "Random", "The seed picks child or adult. On an adult start, Closed - Classic needs the Stones and the Song of Time when Dungeon Rewards are shuffled. Otherwise the closed choices need only the Song of Time. On an adult start, Kokiri Forest is open. With Master Sword Shuffle on, an adult start has no sword until you find it. Untested in game."),
     );
     s.push(
         Setting::choice(3, "open_forest", "world", "Kokiri Forest", "closed")
@@ -843,7 +843,7 @@ pub fn build() -> Schema {
     s.extend(difficulty());
     s.push(
         Setting::toggle(crate::master_sword::NUM, crate::master_sword::SETTING, "shuffle", "Master Sword Shuffle", false)
-            .tip("The Master Sword is somewhere in the world. Pulling the pedestal as a child gives a random item and still sends you through time. Adult Link has no sword until he finds it, and only the Master Sword can finish Ganon. Untested in game."),
+            .tip("The Master Sword is somewhere in the world. Pulling the pedestal as a child gives a random item and still sends you through time. Adult Link has no sword until he finds it, and only the Master Sword can finish Ganon. With Master Sword Shuffle on, an adult start has no sword until you find it. Untested in game."),
     );
     s.extend(crate::progression_places::settings());
     s.push(Setting::toggle(crate::full_wallet::NUM, crate::full_wallet::SETTING, "world", "Full Wallets", false).tip("Wallets start full, and every wallet upgrade comes full."));
@@ -915,5 +915,27 @@ mod tests {
                 assert!(!t.contains(';') && !t.contains('\u{2014}'), "{id}: {t}");
             }
         }
+    }
+
+    fn says_no_sword_on_an_adult_start(id: &str, t: &str) {
+        assert!(t.contains("Master Sword Shuffle"), "{id}: {t}");
+        assert!(t.to_lowercase().contains("no sword"), "{id}: {t}");
+        assert!(t.ends_with("Untested in game."), "{id}: {t}");
+        assert!(!t.contains(';') && !t.contains('\u{2014}'), "{id}: {t}");
+    }
+
+    #[test]
+    fn starting_age_adult_and_random_tips_say_master_sword_shuffle_leaves_no_sword() {
+        let s: &Setting = schema().get("starting_age").unwrap();
+        says_no_sword_on_an_adult_start("adult", s.choices[1].tip.as_str());
+        says_no_sword_on_an_adult_start("random", s.choices[2].tip.as_str());
+    }
+
+    #[test]
+    fn master_sword_shuffle_tip_says_an_adult_start_has_no_sword() {
+        let s: &Setting = schema().get(crate::master_sword::SETTING).unwrap();
+        let t: &str = s.tip.as_str();
+        says_no_sword_on_an_adult_start("shuffle_master_sword", t);
+        assert!(t.to_lowercase().contains("adult start"), "{t}");
     }
 }

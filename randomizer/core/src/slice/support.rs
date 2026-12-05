@@ -590,7 +590,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(crate::medal_gate::LACS_NOTE.to_string());
     }
     if age == crate::start_age::Age::Adult {
-        notes.push(crate::start_age::NOTE.to_string());
+        notes.push(if master_sword { crate::start_age::NO_SWORD_NOTE } else { crate::start_age::NOTE }.to_string());
     }
     if adult_door {
         notes.push(crate::start_age::DOOR_NOTE.to_string());
@@ -1529,5 +1529,57 @@ mod tests {
         assert_eq!(s.text(crate::start_age::SETTING).unwrap(), "adult");
         let p: Plan = plan(&s).unwrap_or_else(|e| panic!("{e}"));
         keeps_classic(&p, "random adult");
+    }
+
+    fn sworded(age: &str, on: bool) -> Settings {
+        let mut s: Settings = aged(age, crate::door_gate::OPEN);
+        s.set(crate::master_sword::SETTING, Value::Bool(on)).unwrap();
+        s
+    }
+
+    fn count(p: &Plan, note: &str) -> usize {
+        p.notes.iter().filter(|n| *n == note).count()
+    }
+
+    #[test]
+    fn the_no_sword_note_reads_as_planned() {
+        assert_eq!(
+            crate::start_age::NO_SWORD_NOTE,
+            "You start as an adult in the Temple of Time. The Master Sword is shuffled, so you have no sword until you find it. Rauru's reward is given when a new game starts."
+        );
+    }
+
+    #[test]
+    fn an_adult_start_with_master_sword_shuffle_notes_no_sword_once_and_not_the_sword_note() {
+        let p: Plan = plan(&sworded("adult", true)).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(p.age, crate::start_age::Age::Adult);
+        assert_eq!(count(&p, crate::start_age::NO_SWORD_NOTE), 1, "{:?}", p.notes);
+        assert_eq!(count(&p, crate::start_age::NOTE), 0, "{:?}", p.notes);
+    }
+
+    #[test]
+    fn an_adult_start_without_master_sword_shuffle_keeps_the_sword_note() {
+        let p: Plan = plan(&sworded("adult", false)).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(count(&p, crate::start_age::NOTE), 1, "{:?}", p.notes);
+        assert_eq!(count(&p, crate::start_age::NO_SWORD_NOTE), 0, "{:?}", p.notes);
+    }
+
+    #[test]
+    fn a_random_start_rolled_adult_with_master_sword_shuffle_notes_no_sword() {
+        let s: Settings = adult_roll(&sworded("random", true));
+        assert_eq!(s.text(crate::start_age::SETTING).unwrap(), "adult");
+        assert!(s.flag(crate::master_sword::SETTING).unwrap());
+        let p: Plan = plan(&s).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(count(&p, crate::start_age::NO_SWORD_NOTE), 1, "{:?}", p.notes);
+        assert_eq!(count(&p, crate::start_age::NOTE), 0, "{:?}", p.notes);
+    }
+
+    #[test]
+    fn a_child_start_has_neither_adult_sword_note_with_the_shuffle_on_or_off() {
+        for on in [true, false] {
+            let p: Plan = plan(&sworded("child", on)).unwrap_or_else(|e| panic!("{on}: {e}"));
+            assert_eq!(count(&p, crate::start_age::NO_SWORD_NOTE), 0, "{on}: {:?}", p.notes);
+            assert_eq!(count(&p, crate::start_age::NOTE), 0, "{on}: {:?}", p.notes);
+        }
     }
 }

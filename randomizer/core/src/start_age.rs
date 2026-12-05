@@ -8,6 +8,7 @@ use crate::start_state::Ops;
 
 pub const SETTING: &str = "starting_age";
 pub const NOTE: &str = "You start as an adult in the Temple of Time with the Master Sword. Rauru's reward is given when a new game starts.";
+pub const NO_SWORD_NOTE: &str = "You start as an adult in the Temple of Time. The Master Sword is shuffled, so you have no sword until you find it. Rauru's reward is given when a new game starts.";
 const SWORD: &str = "Weapon_Sword_Master";
 const INTRO: [&str; 2] = ["HavePlayedEvent.Dm_Kokiri_0000", "HavePlayedEvent.Dm_Kokiri_0030"];
 
@@ -172,7 +173,7 @@ pub fn open_forest(s: &Settings) -> Res<Option<Settings>> {
     Ok(Some(out))
 }
 
-pub fn ops(rauru: &[String]) -> Ops {
+pub fn ops(rauru: &[String], shuffled: bool, found: bool) -> Ops {
     let mut flags: Vec<(String, bool)> = crate::story_skip::DRAW_FLAGS.iter().chain(INTRO.iter()).map(|n| (n.to_string(), true)).collect();
     flags.push(("Sequence_IsChildhood".to_string(), false));
     let mut steps: Vec<(String, String)> = Vec::new();
@@ -181,15 +182,16 @@ pub fn ops(rauru: &[String]) -> Ops {
         steps.push((c.to_string(), st.to_string()));
     }
     let enums: Vec<(String, String)> = crate::story_skip::DRAW_STEPS.iter().map(|(c, st)| (format!("Step_{c}"), st.to_string())).collect();
-    let mut items: Vec<String> = vec![SWORD.to_string()];
+    let mut items: Vec<String> = if shuffled { Vec::new() } else { vec![SWORD.to_string()] };
     items.extend(rauru.iter().cloned());
+    let equip: &str = if !shuffled || found { SWORD } else { "" };
     let (banc, start): (&str, &str) = crate::qol::navi_return::HOME_ADULT;
     Ops {
         steps,
         enums,
         flags,
         items,
-        strs: vec![("PlayerStatus.EquipWeapon".to_string(), SWORD.to_string())],
+        strs: vec![("PlayerStatus.EquipWeapon".to_string(), equip.to_string())],
         warp: Some((banc.to_string(), start.to_string())),
         ..Ops::default()
     }
@@ -712,7 +714,7 @@ mod tests {
 
     #[test]
     fn the_adult_ops_write_the_first_draw_state_sword_medal_and_temple_warp() {
-        let o: Ops = ops(&["Item_Medal_Light".to_string()]);
+        let o: Ops = ops(&["Item_Medal_Light".to_string()], false, false);
         for n in crate::story_skip::DRAW_FLAGS {
             assert!(o.flags.contains(&(n.to_string(), true)), "{n}");
         }
@@ -740,7 +742,7 @@ mod tests {
 
     #[test]
     fn the_adult_ops_keep_the_door_of_time_and_era_change_untouched() {
-        let o: Ops = ops(&[]);
+        let o: Ops = ops(&[], false, false);
         assert!(!o.flags.is_empty() && !o.steps.is_empty() && !o.enums.is_empty() && !o.strs.is_empty());
         let bad = |n: &str| n.contains("DoorOfTime") || n.contains("AnotherEra");
         for (n, _) in &o.flags {
@@ -754,12 +756,56 @@ mod tests {
     #[test]
     fn every_adult_flag_and_enum_is_a_known_game_data_name() {
         let rows: &str = include_str!("../../../data/flags.json");
-        let o: Ops = ops(&["Item_Medal_Light".to_string()]);
+        let o: Ops = ops(&["Item_Medal_Light".to_string()], false, false);
         let names: Vec<&String> = o.flags.iter().map(|(n, _)| n).chain(o.enums.iter().map(|(n, _)| n)).collect();
         assert!(!names.is_empty());
         for n in names {
             assert!(rows.contains(&format!("\"name\":\"{n}\"")), "{n} is not in flags.json");
         }
+    }
+
+    fn equip(o: &Ops) -> Vec<String> {
+        o.strs.iter().filter(|(k, _)| k == "PlayerStatus.EquipWeapon").map(|(_, v)| v.clone()).collect()
+    }
+
+    fn swords(o: &Ops) -> usize {
+        o.items.iter().filter(|i| i.as_str() == "Weapon_Sword_Master").count()
+    }
+
+    #[test]
+    fn the_adult_ops_without_the_sword_shuffle_give_and_equip_the_master_sword_whether_found_or_not() {
+        let a: Ops = ops(&[], false, false);
+        let b: Ops = ops(&[], false, true);
+        assert_eq!(a, b);
+        assert_eq!(a.items, vec!["Weapon_Sword_Master".to_string()]);
+        assert_eq!(a.strs, vec![pair("PlayerStatus.EquipWeapon", "Weapon_Sword_Master")]);
+    }
+
+    #[test]
+    fn the_adult_ops_with_the_sword_shuffled_and_not_found_give_no_sword_and_equip_nothing() {
+        let o: Ops = ops(&[], true, false);
+        let base: Ops = ops(&[], false, false);
+        assert_eq!(swords(&o), 0, "{:?}", o.items);
+        assert_eq!(equip(&o), vec![String::new()]);
+        assert_eq!(o.flags, base.flags);
+        assert_eq!(o.steps, base.steps);
+        assert_eq!(o.enums, base.enums);
+        assert_eq!(o.warp, base.warp);
+        assert_eq!(o.warp, Some(pair("Market_Adult", "LightPrelude")));
+    }
+
+    #[test]
+    fn the_adult_ops_with_the_sword_shuffled_and_found_give_no_extra_sword_but_equip_it() {
+        let o: Ops = ops(&[], true, true);
+        assert_eq!(swords(&o), 0, "{:?}", o.items);
+        assert_eq!(equip(&o), vec!["Weapon_Sword_Master".to_string()]);
+    }
+
+    #[test]
+    fn the_adult_ops_with_the_sword_shuffled_keep_rauru_item() {
+        let o: Ops = ops(&["Item_Medal_Light".to_string()], true, false);
+        assert_eq!(o.items, vec!["Item_Medal_Light".to_string()]);
+        assert_eq!(equip(&o), vec![String::new()]);
     }
 
     #[test]
