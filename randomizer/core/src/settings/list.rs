@@ -305,6 +305,7 @@ pub fn build() -> Schema {
             .tip("With No Logic, a fill that puts an item behind itself is rolled again: the Song of Storms in a Song of Storms grotto, the last Strength upgrade behind a silver boulder, Epona's Song at a cow that needs it, and every other item whose own spot needs it under the normal logic.")
             .when("logic_rules", "no_logic")
             .disabled_as(Value::Bool(false)),
+        Setting::toggle(crate::dungeon_blockages::NUM, crate::dungeon_blockages::SETTING, "world", crate::dungeon_blockages::LABEL, false).tip(crate::dungeon_blockages::TIP),
     ];
     s.push(
         Setting::choice(2, "starting_age", "world", "Starting age", "child")

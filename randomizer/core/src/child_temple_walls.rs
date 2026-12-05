@@ -1,4 +1,5 @@
-//! No Logic: the child-only blockers in front of the Forest and the Fire Temple.
+//! Remove Blockages from Dungeons (crate::dungeon_blockages): the child-only blockers in front
+//! of the Forest and the Fire Temple.
 //!
 //! The child maps of the Sacred Forest Meadow and the Death Mountain Crater carry actors the
 //! adult maps do not, put there only to keep a child out of the two temples:
@@ -10,7 +11,7 @@
 //!   warp pad to the temple door (z -15.6 to -16.9; the adult map has liftable rocks there) and
 //!   four FldObj_AirWall_Player boxes over the dip just before the door (z -21.6 to -25.0).
 //!
-//! None has a presence flag, so they stand in every quest state. With No Logic each gets a
+//! None has a presence flag, so they stand in every quest state. With the setting each gets a
 //! presence that reads the always-true expression negated and never appears, so a child meets
 //! the same approach an adult does. The temple entrances themselves already send either age in
 //! (NextBancParamNameChild = ForestTemple / FireTemple). Nothing is taken out of the void
@@ -52,7 +53,7 @@ pub const FIRE_APPROACH: [(u64, &str); 7] = [
 
 pub const FILES: [(&str, &[(u64, &str)]); 3] = [(SFM_STATIC, &FOREST_CORRIDOR), (SFM_DYNAMIC, &FOREST_PORCH), (DMC_DYNAMIC, &FIRE_APPROACH)];
 
-pub const NOTE: &str = "No Logic with shuffled entrances: the child-only invisible walls in front of the Forest Temple (two FldObj_AirWall_Player_Unridable on the porch and in the gate corridor) and in front of the Fire Temple (four FldObj_AirWall_Player), and the three boulders (Obj_BrokenRock_A_02) on the child's path from the Bolero warp pad to the Fire Temple door, never appear. A child can walk into the Fire Temple; the Forest Temple porch is still a ledge above the meadow that adults reach with the Hookshot.";
+pub const NOTE: &str = "Remove Blockages from Dungeons: the child-only invisible walls in front of the Forest Temple (two FldObj_AirWall_Player_Unridable on the porch and in the gate corridor) and in front of the Fire Temple (four FldObj_AirWall_Player), and the three boulders (Obj_BrokenRock_A_02) on the child's path from the Bolero warp pad to the Fire Temple door, never appear. A child can walk into the Fire Temple; the Forest Temple porch is still a ledge above the meadow that adults reach with the Hookshot.";
 
 fn presence() -> Node {
     Node::Map(vec![

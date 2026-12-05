@@ -1,4 +1,4 @@
-//! No Logic: an adult can walk into the Deku Tree.
+//! Remove Blockages from Dungeons (crate::dungeon_blockages): an adult can walk into the Deku Tree.
 //!
 //! Both Kokiri Forest maps carry the same Deku Tree (Land_Kokiri_DekuTree_A_01 and _A_04 in
 //! the static maps, same transform) and the same entrance: a
@@ -19,7 +19,7 @@
 //! The game takes this collision from the map's baked tile (crate::static_compound), where all
 //! eight own their bodies by hash, not from the actors' Gyaml: swapping A_08's Gyaml for A_07's
 //! changed nothing in game. A presence does reach the baked bodies (vanilla gossip stones and
-//! the Dream World's bakeable pedestals vanish by flag, collision and all), so with No Logic all
+//! the Dream World's bakeable pedestals vanish by flag, collision and all), so with the setting all
 //! eight get a presence that never holds, and the adult meets the open mouth the child walks
 //! into. The child's root ring is not added in their place: the floor in the mouth is other
 //! actors' (Land_Deku_Ground_A_02, in both maps), and the roots beside it are the tree's.
@@ -43,7 +43,7 @@ pub const TILE: &str = "Phive/StaticCompoundBody/KokiriForest/KokiriForest_Adult
 pub const ADULT_MOUTH: (u64, &str) = (1873139170811345887, "Land_Kokiri_DekuTree_A_08");
 /// The child map's collision in front of the Deku Tree, open at the mouth.
 pub const CHILD_MOUTH: (u64, &str) = (7939234078485720029, "Land_Kokiri_DekuTree_A_07");
-/// The adult wall and the debris in the mouth: none of them ever appears with No Logic.
+/// The adult wall and the debris in the mouth: none of them ever appears with the setting.
 pub const HIDDEN: [(u64, &str); 8] = [
     ADULT_MOUTH,
     (14042205327208366681, "Land_Kokiri_FieldProp_A_32"),
@@ -55,7 +55,7 @@ pub const HIDDEN: [(u64, &str); 8] = [
     (4492590912570771242, "Land_Kokiri_GroundDetailPartsB"),
 ];
 
-pub const NOTE: &str = "No Logic: the adult Deku Tree's mouth is open. The invisible wall across it (Land_Kokiri_DekuTree_A_08) and the debris lodged in it, which only the adult Kokiri Forest has (three Land_Kokiri_FieldProp_A_32, two Land_Kokiri_RockMossy_A_01, a Land_Kokiri_TreeStump_A_04 and a Land_Kokiri_GroundDetailPartsB), never appear, collision and all, so an adult can walk into the Deku Tree, or wherever the Deku Tree entrance leads with shuffled dungeon entrances.";
+pub const NOTE: &str = "Remove Blockages from Dungeons: the adult Deku Tree's mouth is open. The invisible wall across it (Land_Kokiri_DekuTree_A_08) and the debris lodged in it, which only the adult Kokiri Forest has (three Land_Kokiri_FieldProp_A_32, two Land_Kokiri_RockMossy_A_01, a Land_Kokiri_TreeStump_A_04 and a Land_Kokiri_GroundDetailPartsB), never appear, collision and all, so an adult can walk into the Deku Tree, or wherever the Deku Tree entrance leads with shuffled dungeon entrances.";
 
 fn never() -> Node {
     Node::Map(vec![
@@ -206,14 +206,18 @@ mod tests {
     }
 
     #[test]
-    fn only_no_logic_lists_the_note_and_the_stage_is_wired() {
+    fn only_the_blockages_setting_lists_the_note_and_the_stage_is_wired() {
         use crate::settings::{Settings, Value};
         assert!(crate::slice::stages::STAGES.iter().any(|(n, _)| *n == "adult deku tree mouth"));
         let plain = crate::slice::support::plan(&Settings::default()).unwrap();
-        assert!(!plain.no_logic && !plain.notes.iter().any(|n| n == NOTE));
+        assert!(!plain.blockages && !plain.notes.iter().any(|n| n == NOTE));
         let mut s: Settings = Settings::default();
         s.set(crate::slice::no_logic::SETTING, Value::s(crate::slice::no_logic::ON)).unwrap();
+        let bare = crate::slice::support::plan(&s).unwrap();
+        assert!(bare.no_logic && !bare.notes.iter().any(|n| n == NOTE), "No Logic alone leaves it shut");
+        let mut s: Settings = Settings::default();
+        s.set(crate::dungeon_blockages::SETTING, Value::Bool(true)).unwrap();
         let on = crate::slice::support::plan(&s).unwrap();
-        assert!(on.no_logic && on.notes.iter().any(|n| n == NOTE));
+        assert!(on.blockages && on.notes.iter().any(|n| n == NOTE));
     }
 }

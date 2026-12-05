@@ -6,6 +6,7 @@
   "settings": {
     "logic_rules": "no_logic",
     "no_logic_lockout_guard": true,
+    "remove_dungeon_blockages": true,
     "open_forest": "open",
     "skip_child_zelda": true,
     "open_kakariko": "open",
