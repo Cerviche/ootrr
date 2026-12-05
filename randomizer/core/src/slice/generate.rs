@@ -297,6 +297,10 @@ pub fn shuffled(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>, seed
         named.push(w.locs[l].name.clone());
     }
     p.excluded = named;
+    if p.skull_repeat.is_some() && p.excluded.iter().any(|e| e == crate::skull_repeat::LOC) {
+        p.excluded.retain(|e| e != crate::skull_repeat::LOC);
+        p.notes.push(format!("The Skulltula repeat reward keeps {}, so it is not excluded.", crate::skull_repeat::LOC));
+    }
     if p.songs == Songs::Own {
         let songs: Vec<String> = p.excluded.iter().filter(|e| d.song_ok(e)).cloned().collect();
         if !songs.is_empty() {

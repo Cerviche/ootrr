@@ -75,7 +75,10 @@ pub fn spec(d: &Data, over: &[(&str, &str)]) -> Res<Spec> {
         let heart: bool = crate::slice::generate::HEARTS.iter().any(|h| it.name.starts_with(h));
         s.add_item(&it.name, it.adv && (hearts || !heart), 0);
     }
-    s.add_helpers(HELPERS)?;
+    match crate::skull_repeat::wallets_of(over) {
+        Some(m) => s.add_helpers(&crate::skull_repeat::gate(HELPERS, m))?,
+        None => s.add_helpers(HELPERS)?,
+    }
     if let Some(g) = crate::triforce::goal_rule(over) {
         s.goal = g;
     }
@@ -90,6 +93,12 @@ pub fn spec(d: &Data, over: &[(&str, &str)]) -> Res<Spec> {
     crate::spots::inject(&mut files, over)?;
     if crate::flow_extra::potion::wanted(over) {
         crate::flow_extra::potion::apply(&mut files)?;
+    }
+    if let Some(n) = crate::skull_repeat::tokens_of(over) {
+        crate::skull_repeat::apply(&mut files, n)?;
+    }
+    if let Some(m) = crate::skull_repeat::wallets_of(over) {
+        crate::skull_repeat::gate_all(&mut files, m);
     }
     if crate::pot_slice::strict::wanted(over) {
         let mut base: Spec = s.clone();
