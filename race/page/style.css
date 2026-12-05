@@ -284,3 +284,14 @@ tr:hover .row-acts .btn, tr:focus-within .row-acts .btn { opacity: 1; }
   .bar .acts { justify-content: flex-start; }
   .codeblock .code { font-size: 1.3rem; }
 }
+
+/* ---- the seed ---- */
+
+.seed-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin: -4px 0 18px; }
+.seed-row .label { border: 0; padding: 0; }
+.icons { display: flex; flex-wrap: wrap; gap: 4px; }
+.icons span { padding: 2px 8px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); font-size: 0.9em; white-space: nowrap; }
+.seed-pick { display: grid; gap: 8px; justify-items: start; }
+.seed-sum { display: grid; gap: 6px; }
+.field.drop { outline: 2px dashed var(--accent); outline-offset: 4px; }
+#host-seed:not(:empty) { margin: 12px 0; }

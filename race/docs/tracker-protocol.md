@@ -33,7 +33,7 @@ Content-Type: application/json
   "checks":  { "done": 123, "total": 412 },
   "items":   { "done": 31,  "total": 58 },
   "rewards": { "done": 4,   "total": 9 },
-  "hash":    "Deku Nut, Bow, Bottle, Fairy, Mask"
+  "hash":    "70dd198fb10fa8a21bfef86cd3090f69eae732379c95ae11036d725e0316866c"
 }
 ```
 
@@ -47,9 +47,12 @@ Content-Type: application/json
   - `items`: progression items found. Use your tracker's own definition, but
     keep it the same during a race.
   - `rewards`: Spiritual Stones and Medallions (total 9).
-- `hash`: the seed's hash (the icons on the title screen) as text, in the same
-  order and spelling for every player. It's only used to warn when someone is
-  on a different seed than everyone else. It reveals nothing about the seed.
+- `hash`: the hash of the seed the player loaded, as 64 hex characters. In a
+  race file (`"format": "ootrr-race"`) it is the `hash` field. For an ordinary
+  seed file it is the same checksum the app prints as the seed hash. When the
+  host uploaded the seed to the lobby, a racer whose hash differs is marked
+  "different seed". Without a seed file, the lobby compares racers with each
+  other. The hash reveals nothing about where items are.
 
 Answers:
 

@@ -5,6 +5,12 @@
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+// A real race file from `ootrr generate races lobbytest Seed.ootrr --race` (OOTRR 0.9.0), and the
+// icons the app printed for it.
+const RACE = readFileSync(new URL("./fixtures/race-seed.ootrr", import.meta.url), "utf8");
+const RACE_ICONS = ["Zora Tunic", "Bomb", "Small Key", "Golden Scale", "Bombchu"];
 
 const PORT = 20000 + Math.floor(Math.random() * 20000);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -219,6 +225,47 @@ await test("private lobbies: password, lockout, not listed", async () => {
   assert.equal(locked.code, "locked");
   const list = (await api("/api/lobbies")).body.lobbies.map((l) => l.code);
   assert.ok(list.includes(pub.code) && !list.includes(code));
+  c.close();
+  d.close();
+});
+
+await test("a race file: checked, summed up for all, sent to each person once", async () => {
+  const ordinary = JSON.stringify({ format: "ootrr-seed", seed: "x", placements: {} });
+  const r1 = await api("/api/lobbies", { method: "POST", body: JSON.stringify({ name: "Seeded", raceFile: ordinary }) });
+  assert.equal(r1.status, 400);
+  assert.match(r1.body.error, /ordinary seed file/);
+  const edited = RACE.replace('"lobbytest"', '"lobbytesT"');
+  const r2 = await api("/api/lobbies", { method: "POST", body: JSON.stringify({ name: "Seeded", raceFile: edited }) });
+  assert.equal(r2.status, 400);
+  assert.match(r2.body.error, /checksum/);
+
+  const r = await api("/api/lobbies", { method: "POST", body: JSON.stringify({ name: "Seeded", raceFile: RACE }) });
+  assert.equal(r.status, 201);
+  const c = new Client(r.body.code);
+  const w = await c.join({ name: "Seeder", hostKey: r.body.hostKey });
+  assert.equal(w.raceFile, RACE, "the file arrives as it was uploaded");
+  const race = w.lobby.settings.race;
+  assert.deepEqual(race.icons, RACE_ICONS, "the same icons as the app's title screen");
+  assert.equal(race.hash, JSON.parse(RACE).hash);
+  assert.equal(race.generator, "ootrr-core 0.9.0");
+  assert.ok(!JSON.stringify(w.lobby).includes(JSON.parse(RACE).settings), "updates carry the summary, not the file");
+
+  const d = new Client(r.body.code);
+  await d.join({ name: "Other" });
+  d.msgs = [];
+  const refused = await c.refused({ type: "settings", settings: { name: "Renamed", raceFile: ordinary } });
+  assert.match(refused.message, /ordinary seed file/);
+  await sleep(100);
+  assert.equal(c.lobby.name, "Seeded", "a refused seed changes no other setting");
+  await c.request({ type: "settings", settings: { raceFile: null } }, (l) => l.settings.race === null);
+  assert.equal((await d.next((m) => m.type === "seed", "seed message")).raceFile, null);
+  await c.request({ type: "settings", settings: { raceFile: RACE } }, (l) => l.settings.race !== null);
+  assert.equal((await d.next((m) => m.type === "seed", "seed message")).raceFile, RACE);
+
+  await c.request({ type: "ready", ready: true }, (l) => l.players.find((p) => p.name === "Seeder").ready);
+  await c.request({ type: "start" }, (l) => l.state === "running");
+  const locked = await c.refused({ type: "settings", settings: { raceFile: null } });
+  assert.match(locked.message, /before the race starts/);
   c.close();
   d.close();
 });

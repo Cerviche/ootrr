@@ -2,12 +2,13 @@
 // A `backend` does the storage: Durable Objects on Cloudflare, maps in dev.mjs.
 //
 //   GET  /api/lobbies                 public lobbies
-//   POST /api/lobbies                 host a lobby -> {code, hostKey}
+//   POST /api/lobbies                 host a lobby -> {code, hostKey}; raceFile: a race Seed.ootrr's text
 //   GET  /api/lobbies/CODE            what anyone may know before joining
 //   GET  /api/lobbies/CODE/ws         the lobby's websocket (see docs/protocol.md)
 //   POST /api/lobbies/CODE/progress   a tracker's progress report (Authorization: Bearer <feed key>)
 
 import { normalizeCode } from "./lobby.js";
+import { readRaceFile } from "../../page/racefile.js";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -15,7 +16,7 @@ const CORS = {
   "Access-Control-Allow-Headers": "Authorization, Content-Type",
   "Access-Control-Max-Age": "86400",
 };
-const MAX_BODY = 8192;
+const MAX_BODY = 40000; // room for a race file (16 KB at most) and its JSON escaping
 
 export function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -45,6 +46,11 @@ export async function route(request, backend) {
       if (request.method === "GET") return json({ lobbies: await backend.list() });
       if (request.method === "POST") {
         const opts = await readJson(request);
+        // A seed file that is not a race file is refused before a lobby code is taken.
+        if (opts.raceFile) {
+          const r = await readRaceFile(opts.raceFile);
+          if (r.error) return fail(400, r.error);
+        }
         return json(await backend.create(opts), 201);
       }
       return fail(405, "Use GET or POST.");

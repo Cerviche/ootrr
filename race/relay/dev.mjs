@@ -195,7 +195,7 @@ server.on("upgrade", (req, socket) => {
           continue;
         }
         queue = queue.then(() =>
-          text.length > 8192 ? entry.core.error(conn, "bad", "Message too big.") : entry.core.message(conn, text, address),
+          text.length > 40000 ? entry.core.error(conn, "bad", "Message too big.") : entry.core.message(conn, text, address),
         );
       } else if (opcode === 8) {
         conn.close();

@@ -10,7 +10,7 @@ import { route, json } from "./routes.js";
 const IDLE_MS = 2 * 3600_000; // a lobby nobody is connected to is deleted after this long
 const CHECK_MS = 3600_000;
 const SAVE_SOON_MS = 3000;
-const MAX_MESSAGE = 8192;
+const MAX_MESSAGE = 40000; // room for a race file in a settings message
 
 const directory = (env) => env.DIRECTORY.get(env.DIRECTORY.idFromName("global"));
 const lobby = (env, code) => env.LOBBY.get(env.LOBBY.idFromName(code));

@@ -3,6 +3,8 @@
 // Nothing here needs an account: your name and a per-lobby token live in this
 // browser's storage, so a reload puts you back in your place.
 
+import { readRaceFile } from "./racefile.js";
+
 const CATS = [
   ["checks", "Checks"],
   ["items", "Items"],
@@ -150,6 +152,72 @@ function twoStep(key, label, confirmLabel, action, cls = "btn") {
   );
 }
 
+// ---- the race seed ---------------------------------------------------------
+
+/** The seed's five title-screen icons and the app version that made it. */
+function seedSummary(race) {
+  return h(
+    "div",
+    { class: "seed-sum" },
+    h("div", { class: "icons", title: "The icons on the title screen once the seed is built" }, race.icons.map((n) => h("span", null, n))),
+    h("div", { class: "hint" }, `Made with ${race.generator.replace(/^ootrr-core /, "OOTRR ")}. Build it with the same version.`),
+  );
+}
+
+/**
+ * A field to pick a race Seed.ootrr (button or drop). The file is checked here, like the relay
+ * checks it, so a wrong file is explained before anything is sent. onFile(file|null).
+ */
+function seedPicker(onFile, { label = "Seed (optional)", current = null } = {}) {
+  const input = h("input", { type: "file", accept: ".ootrr,application/json", hidden: true });
+  const body = h("div", { class: "seed-pick" });
+  const show = (file, error) =>
+    fill(
+      body,
+      file
+        ? [seedSummary(file), h("div", { class: "row" }, h("button", { type: "button", class: "btn sm", onclick: () => input.click() }, "Replace"), h("button", { type: "button", class: "btn sm quiet", onclick: () => (onFile(null), show(null)) }, "Remove"))]
+        : [
+            h("button", { type: "button", class: "btn", onclick: () => input.click() }, "Choose Seed.ootrr…"),
+            error ? h("p", { class: "hint err-text" }, error) : h("p", { class: "hint" }, "A race seed's Seed.ootrr (Generate a race seed ticked). It holds no item locations, so everyone in the lobby can download it."),
+          ],
+    );
+  const take = async (f) => {
+    if (!f) return;
+    const r = await readRaceFile(await f.text());
+    if (r.error) return show(null, r.error);
+    onFile(r.file);
+    show(r.file);
+  };
+  input.addEventListener("change", () => take(input.files[0]).finally(() => (input.value = "")));
+  show(current);
+  return h(
+    "div",
+    {
+      class: "field",
+      ondragover: (e) => (e.preventDefault(), e.currentTarget.classList.add("drop")),
+      ondragleave: (e) => e.currentTarget.classList.remove("drop"),
+      ondrop: (e) => {
+        e.preventDefault();
+        e.currentTarget.classList.remove("drop");
+        take(e.dataTransfer.files[0]);
+      },
+    },
+    h("span", null, label),
+    input,
+    body,
+  );
+}
+
+function downloadSeed() {
+  if (!S.raceFile) return toast("The seed file hasn't arrived yet.");
+  const url = URL.createObjectURL(new Blob([S.raceFile], { type: "application/json" }));
+  const a = h("a", { href: url, download: `Seed-${S.code}.ootrr` });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 // ---- theme (shared with the generator page) -------------------------------
 
 function setupTheme() {
@@ -179,6 +247,7 @@ const S = {
   retryTimer: null,
   homeTimer: null,
   manage: null, // the racer whose host actions are open
+  raceFile: null, // the lobby's race file text, sent on joining and when the host changes it
   started: false, // whether the countdown has run out, to re-render the race bar once when it does
 };
 
@@ -270,6 +339,8 @@ function renderHome() {
   S.homeTimer = setInterval(refresh, 15000);
 
   const pw = h("input", { type: "password", name: "password", maxlength: 64, placeholder: "Password", hidden: true, autocomplete: "new-password" });
+  let raceFile = null; // the checked race file, if one was picked
+  const seedField = seedPicker((file) => (raceFile = file));
   const hostForm = h(
     "form",
     {
@@ -292,13 +363,13 @@ function renderHome() {
           const r = await api("/api/lobbies", {
             method: "POST",
             body: JSON.stringify({
-              name: f.lobbyname.value,
+              name: f.lobbyname.value.trim() || `${S.name}'s race`,
               public: vis === "public",
               password: vis === "private" ? f.password.value : "",
               share: Object.fromEntries(CATS.map(([k]) => [k, f[`share-${k}`].checked])),
               countdown: Number(f.countdown.value),
               racetime: f.racetime.value,
-              seed: f.seed.value,
+              raceFile: raceFile?.text ?? null,
             }),
           });
           store.set(`lobby:${r.code}`, { hostKey: r.hostKey, password: vis === "private" ? f.password.value : "" });
@@ -311,6 +382,7 @@ function renderHome() {
     },
     h("h2", null, "Host a lobby"),
     h("label", { class: "field" }, h("span", null, "Lobby name"), h("input", { name: "lobbyname", maxlength: 40, placeholder: "Sunday race" })),
+    seedField,
     h("div", { class: "field" }, h("span", null, "Who can find it"), seg("visibility", [["public", "Public"], ["unlisted", "Code only"], ["private", "Password"]], "public"), pw),
     h(
       "div",
@@ -320,13 +392,7 @@ function renderHome() {
       h("p", { class: "hint" }, "Anything you leave out is never sent to anyone. Finish times always show."),
     ),
     h("label", { class: "field" }, h("span", null, "Countdown"), h("select", { name: "countdown" }, COUNTDOWNS.map((s) => h("option", { value: s, selected: s === 10 }, `${s} seconds`)))),
-    h(
-      "details",
-      { class: "more" },
-      h("summary", null, "racetime.gg room and seed"),
-      h("label", { class: "field" }, h("span", null, "racetime.gg room"), h("input", { name: "racetime", type: "url", placeholder: "https://racetime.gg/ootrr/…" })),
-      h("label", { class: "field" }, h("span", null, "Seed or settings"), h("input", { name: "seed", maxlength: 300, placeholder: "Settings string, seed link or preset" })),
-    ),
+    h("label", { class: "field" }, h("span", null, "racetime.gg room (optional)"), h("input", { name: "racetime", type: "url", placeholder: "https://racetime.gg/ootrr/…" })),
     h("button", { type: "submit", class: "btn primary block" }, "Host lobby"),
   );
 
@@ -500,12 +566,17 @@ function connect(opts = {}) {
         const prev = store.get(`lobby:${code}`, {});
         store.set(`lobby:${code}`, { ...prev, token: msg.you.token });
         S.lobby = msg.lobby;
+        S.raceFile = msg.raceFile ?? null;
         renderLobby(true);
         break;
       }
       case "state":
         S.lobby = msg.lobby;
         renderLobby(false);
+        break;
+      case "seed":
+        // The host changed the seed. The state update after it re-renders the lobby.
+        S.raceFile = msg.raceFile ?? null;
         break;
       case "error":
         if (!S.joined) {
@@ -577,6 +648,7 @@ function renderLobby(fresh) {
         "div",
         { id: "lobby" },
         h("header", { class: "lobby-head", id: "head" }),
+        h("section", { class: "seed-row", id: "seedrow", "aria-label": "Seed" }),
         h(
           "section",
           { class: "bar", "aria-label": "Race" },
@@ -595,6 +667,7 @@ function renderLobby(fresh) {
   }
   S.started = L.state === "running" && now() >= L.startAt;
   renderHead();
+  renderSeed();
   renderActs();
   renderStandings();
   renderYou();
@@ -622,15 +695,6 @@ function renderHead() {
         h("span", null, L.password ? "Password" : L.public ? "Public" : "Code only"),
         h("span", null, plural(racers, "racer"), watching ? `, ${watching} watching` : ""),
         L.settings.racetime && h("a", { href: L.settings.racetime, target: "_blank", rel: "noopener" }, "racetime.gg room ↗"),
-        L.settings.seed &&
-          h(
-            "span",
-            null,
-            "Seed ",
-            h("code", null, L.settings.seed.length > 48 ? `${L.settings.seed.slice(0, 48)}…` : L.settings.seed),
-            " ",
-            h("button", { type: "button", class: "btn sm quiet", onclick: (e) => copy(L.settings.seed, e.currentTarget) }, "Copy"),
-          ),
       ),
     ),
     h(
@@ -640,6 +704,22 @@ function renderHead() {
       h("span", { class: "code" }, L.code),
       h("button", { type: "button", class: "btn", onclick: (e) => copy(link, e.currentTarget) }, "Copy invite link"),
     ),
+  );
+}
+
+// The lobby's seed: its title-screen icons (so racers can check their build), the app version
+// that made it, and the file itself.
+function renderSeed() {
+  const race = S.lobby.settings.race;
+  const box = $("#seedrow");
+  box.hidden = !race;
+  if (!race) return fill(box);
+  fill(
+    box,
+    h("span", { class: "label" }, "Seed"),
+    h("div", { class: "icons", title: "The icons on the title screen once the seed is built" }, race.icons.map((n) => h("span", null, n))),
+    h("span", { class: "hint" }, race.generator.replace(/^ootrr-core /, "OOTRR ")),
+    h("button", { type: "button", class: "btn sm", onclick: downloadSeed, disabled: !S.raceFile }, "Download Seed.ootrr"),
   );
 }
 
@@ -767,10 +847,11 @@ function renderStandings() {
   const racers = L.players.filter((p) => p.role === "racer").sort((a, b) => standingsOrder(a, b, showOthers));
   const watchers = L.players.filter((p) => p.role === "spectator");
 
-  // Everyone should be on the same seed: point out a hash that differs from most.
+  // Everyone should be on the same seed: point out a tracker's seed hash that differs from the
+  // lobby's seed, or from most racers' when the lobby has no seed file.
   const counts = new Map();
-  for (const p of racers) if (p.progress.hash) counts.set(p.progress.hash, (counts.get(p.progress.hash) ?? 0) + 1);
-  const common = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+  for (const p of racers) if (p.progress.hash) counts.set(p.progress.hash.toLowerCase(), (counts.get(p.progress.hash.toLowerCase()) ?? 0) + 1);
+  const common = L.settings.race?.hash ?? [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
 
   let place = 0;
   const width = 3 + cats.length + (m.host ? 1 : 0);
@@ -794,7 +875,7 @@ function renderStandings() {
           self && h("small", null, "you"),
           p.host && h("small", null, "host"),
           p.tracker && h("small", { title: "Progress comes from a tracker" }, "tracker"),
-          p.progress.hash && common && p.progress.hash !== common && h("small", { class: "err", title: `Seed hash: ${p.progress.hash}` }, "different seed"),
+          p.progress.hash && common && p.progress.hash.toLowerCase() !== common && h("small", { class: "err", title: `Their tracker reports seed hash ${p.progress.hash}` }, "different seed"),
         ),
       ),
       h("td", null, statusOf(p, phase)),
@@ -1026,7 +1107,6 @@ function renderHost() {
             share: Object.fromEntries(CATS.map(([k]) => [k, f[`share-${k}`].checked])),
             countdown: Number(f.countdown.value),
             racetime: f.racetime.value,
-            seed: f.seed.value,
           };
           const vis = f.visibility.value;
           if (vis === "public") Object.assign(settings, { password: "", public: true });
@@ -1044,16 +1124,31 @@ function renderHost() {
       h("div", { class: "field" }, h("span", null, "Racers see each other's"), h("div", { class: "row" }, CATS.map(([k, label]) => h("label", { class: "check" }, h("input", { type: "checkbox", name: `share-${k}` }), label)))),
       h("label", { class: "field" }, h("span", null, "Countdown"), h("select", { name: "countdown" }, COUNTDOWNS.map((s) => h("option", { value: s }, `${s} seconds`)))),
       h("label", { class: "field" }, h("span", null, "racetime.gg room"), h("input", { name: "racetime", type: "url", placeholder: "https://racetime.gg/ootrr/…" })),
-      h("label", { class: "field" }, h("span", null, "Seed or settings"), h("input", { name: "seed", maxlength: 300 })),
       h("div", { class: "row" }, h("button", { type: "submit", class: "btn" }, "Save settings")),
     );
-    fill(box, h("h2", null, "Host"), h("div", { id: "host-acts", class: "row" }), h("details", { class: "more" }, h("summary", null, "Lobby settings"), form));
+    fill(box, h("h2", null, "Host"), h("div", { id: "host-acts", class: "row" }), h("div", { id: "host-seed" }), h("details", { class: "more" }, h("summary", null, "Lobby settings"), form));
   }
 
   const acts = [];
   if (L.state === "running") acts.push(twoStep("end", "End race", "Click again to end", () => send({ type: "end" }), "btn sm"));
   if (L.state !== "open") acts.push(twoStep("reset", "New race", "Clears results. Sure?", () => send({ type: "reset" }), "btn sm"));
   fill($("#host-acts", box), acts.length ? acts : h("p", { class: "hint" }, "Start the race from the bar above once everyone is ready."));
+
+  // The seed can be set or changed while gathering. Rebuilt only when it changes, so a pick in
+  // progress is not interrupted by the lobby's other updates.
+  const seedBox = $("#host-seed", box);
+  const seedKey = `${L.state === "open"}|${L.settings.race?.hash ?? ""}`;
+  if (seedBox.dataset.key !== seedKey) {
+    seedBox.dataset.key = seedKey;
+    fill(
+      seedBox,
+      L.state === "open" &&
+        seedPicker((file) => send({ type: "settings", settings: { raceFile: file?.text ?? null } }), {
+          label: L.settings.race ? "Seed" : "Seed: none yet",
+          current: L.settings.race,
+        }),
+    );
+  }
 
   if (!hostDirty) {
     const f = $("#host-form", box);
@@ -1064,7 +1159,6 @@ function renderHost() {
     for (const [k] of CATS) f[`share-${k}`].checked = !!L.settings.share[k];
     f.countdown.value = String(L.settings.countdown);
     f.racetime.value = L.settings.racetime;
-    f.seed.value = L.settings.seed;
   }
 }
 

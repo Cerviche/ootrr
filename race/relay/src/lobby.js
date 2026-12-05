@@ -6,6 +6,11 @@
 // What a lobby lets others see (the host's `share` setting) is enforced here:
 // a hidden field is never sent, so it cannot be read from the browser either.
 
+import { readRaceFile } from "../../page/racefile.js";
+
+/** An error to show the person who caused it, as it is. */
+export class UserError extends Error {}
+
 export const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I/L
 export const CODE_LENGTH = 5;
 export const CATEGORIES = ["checks", "items", "rewards"];
@@ -17,7 +22,6 @@ const LIMITS = {
   racers: 64,
   people: 200,
   url: 200,
-  seed: 300,
   hash: 80,
   count: 9999,
 };
@@ -99,6 +103,14 @@ export function cleanProgress(body) {
 
 const sameName = (a, b) => a.toLocaleLowerCase() === b.toLocaleLowerCase();
 
+/** A race file the host uploaded, checked like the app checks it. Throws a UserError when it is not one. */
+async function checkRace(text) {
+  const r = await readRaceFile(text);
+  if (r.error) throw new UserError(r.error);
+  const f = r.file;
+  return { text: f.text, summary: { hash: f.hash, icons: f.icons, generator: f.generator, game: f.game } };
+}
+
 export class LobbyCore {
   /**
    * @param data the saved lobby (from LobbyCore.create)
@@ -116,6 +128,7 @@ export class LobbyCore {
     const name = cleanText(opts?.name, LIMITS.lobbyName) || "Race";
     const password = cleanText(opts?.password, LIMITS.password);
     const salt = newToken(12);
+    const race = opts?.raceFile ? await checkRace(opts.raceFile) : null;
     const data = {
       v: 1,
       code: opts.code,
@@ -129,9 +142,12 @@ export class LobbyCore {
       settings: {
         share: cleanShare(opts?.share, { checks: true, items: true, rewards: true }),
         racetime: cleanUrl(opts?.racetime),
-        seed: cleanText(opts?.seed, LIMITS.seed),
+        race: race?.summary ?? null,
         countdown: COUNTDOWNS.includes(opts?.countdown) ? opts.countdown : 10,
       },
+      // The race file's text, sent to each person once (on joining, or when the host changes it),
+      // not in every update like the summary in settings.race.
+      raceText: race?.text ?? null,
       state: "open", // open | running | finished (running with startAt in the future is the countdown)
       startAt: null,
       endedAt: null,
@@ -298,6 +314,7 @@ export class LobbyCore {
       type: "welcome",
       you: { pid: player.pid, token: player.token, feedKey: player.feedKey },
       lobby: this.snapshotFor(player.pid),
+      raceFile: d.raceText,
     });
     this.changed();
   }
@@ -449,11 +466,27 @@ const HOST = {
   async settings(me, msg) {
     const d = this.data;
     const s = msg.settings ?? {};
+    // The seed first: a file that is refused leaves every setting as it was.
+    // raceFile: the text of a race file, or null to take the seed away.
+    let race;
+    if (s.raceFile !== undefined) {
+      if (d.state !== "open") return "The seed can only change before the race starts.";
+      try {
+        race = s.raceFile ? await checkRace(s.raceFile) : null;
+      } catch (e) {
+        if (e instanceof UserError) return e.message;
+        throw e;
+      }
+    }
     if (s.name != null) d.name = cleanText(s.name, LIMITS.lobbyName) || d.name;
     if (s.share != null) d.settings.share = cleanShare(s.share, d.settings.share);
     if (s.racetime != null) d.settings.racetime = cleanUrl(s.racetime);
-    if (s.seed != null) d.settings.seed = cleanText(s.seed, LIMITS.seed);
     if (COUNTDOWNS.includes(s.countdown)) d.settings.countdown = s.countdown;
+    if (race !== undefined && (race?.text ?? null) !== d.raceText) {
+      d.raceText = race?.text ?? null;
+      d.settings.race = race?.summary ?? null;
+      for (const c of this.io.conns()) if (this.io.pidOf(c)) this.io.send(c, { type: "seed", raceFile: d.raceText });
+    }
     if (typeof s.password === "string") {
       const password = cleanText(s.password, LIMITS.password);
       d.pwHash = password ? await hashPassword(password, d.salt) : null;

@@ -14,7 +14,13 @@ which stays the place for official timing, chat and results.
   hide other racers' progress on their own screen. Finish times always show.
 - Progress comes from a tracker (see [docs/tracker-protocol.md](docs/tracker-protocol.md))
   or from counters on the page.
-- When racers report the seed hash, a racer on a different seed is flagged.
+- The host can upload the race seed's `Seed.ootrr` (a seed made with "Generate a race
+  seed"). It holds the seed text, the settings string (starting items and
+  excluded locations included) and the seed's hash, but no item locations, so
+  everyone in the lobby can download it. The lobby shows its five title-screen
+  icons and the app version that made it. Ordinary seed files, which list every
+  item, are refused, and race seeds can't use plando.
+- When a tracker reports the seed hash, a racer on a different seed is flagged.
 
 ## Layout
 
