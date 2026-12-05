@@ -347,22 +347,39 @@ mod tests {
         }
     }
 
+    fn gone(f: &str) -> Node {
+        crate::pot_slice::twin::place::presence(f, true, true)
+    }
+
+    fn flowers(acts: &[Node], h: u64) -> Vec<usize> {
+        (0..acts.len())
+            .filter(|i| {
+                acts[*i].get("Gyaml").and_then(|g| g.as_str()) == Some("Enemy_Scrub_Business_Leaf")
+                    && acts[*i].get("Links").and_then(|l| l.as_arr()).is_some_and(|l| l.iter().any(|r| matches!(r.get("Dst"), Some(Node::U64(d)) if *d == h)))
+            })
+            .collect()
+    }
+
     #[test]
     fn every_placement_is_found_in_the_dump_and_points_at_its_new_row() {
         let Some(r) = root() else { return };
         let b: &Book = book().unwrap();
         let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let mut seen: Vec<u64> = Vec::new();
         for s in &b.scrubs {
             for sp in &s.spots {
                 let mut y: Byml = Byml::parse(&rf.read_zs(&sp.file).unwrap()).unwrap();
                 let before: Byml = y.clone();
-                assert!(point(&mut y, sp, &s.entry()).unwrap(), "{} {}", s.key, sp.hash);
+                assert!(point(&mut y, sp, &s.entry(), &s.flag).unwrap(), "{} {}", s.key, sp.hash);
                 let back: Byml = Byml::parse(&y.write().unwrap()).unwrap();
                 assert_eq!(back.root, y.root);
                 let all = |z: &Byml| z.root.get("Actors").unwrap().as_arr().unwrap().to_vec();
                 let (x, z): (Vec<Node>, Vec<Node>) = (all(&before), all(&back));
                 assert_eq!(x.len(), z.len());
-                for (p, q) in x.iter().zip(z.iter()) {
+                let fl: Vec<usize> = flowers(&x, sp.hash);
+                assert_eq!(fl.len(), 1, "{} {}", s.key, sp.hash);
+                let want: Node = gone(&s.flag);
+                for (i, (p, q)) in x.iter().zip(z.iter()).enumerate() {
                     if hash_of(p) == Some(sp.hash) {
                         let d: &Node = q.get("Dynamic").unwrap();
                         assert_eq!(d.get("TalkEventName").and_then(|v| v.as_str()), Some(s.entry().as_str()));
@@ -370,12 +387,51 @@ mod tests {
                         let hit: Option<&str> = d.get("AttackedEventName").and_then(|v| v.as_str());
                         let en: String = s.entry();
                         assert_eq!(hit, if sp.attacked.is_empty() { None } else { Some(en.as_str()) });
+                        assert!(p.get("Presence").is_none(), "{} {}", s.key, sp.hash);
+                        assert_eq!(q.get("Presence"), Some(&want), "{} {}", s.key, sp.hash);
+                        let mut pp: Node = p.clone();
+                        let mut qq: Node = q.clone();
+                        pp.remove("Dynamic");
+                        qq.remove("Dynamic");
+                        qq.remove("Presence");
+                        assert_eq!(pp, qq, "{} {}", s.key, sp.hash);
+                    } else if i == fl[0] {
+                        assert!(p.get("Presence").is_none(), "{} {}", s.key, sp.hash);
+                        assert_eq!(q.get("Presence"), Some(&want), "flower of {} {}", s.key, sp.hash);
+                        let mut qq: Node = q.clone();
+                        qq.remove("Presence");
+                        assert_eq!(p, &qq, "flower of {} {}", s.key, sp.hash);
                     } else {
                         assert_eq!(p, q);
                     }
                 }
+                seen.push(sp.hash);
             }
         }
+        assert_eq!(seen.len(), 12);
+        assert!(seen.contains(&0xd0d58ca58fcf3884) && seen.contains(&0x9dffd9ecae3594ac), "{seen:?}");
+        let rear: &Scrub = b.by_location("LW Deku Scrub Grotto Rear").unwrap();
+        assert_eq!(rear.spots.len(), 2);
+        assert!(rear.spots.iter().all(|sp| seen.contains(&sp.hash)));
+        let pot: &Scrub = b.by_location("LW Theater Business Scrub Potion").unwrap();
+        let ph: Vec<u64> = pot.spots.iter().map(|sp| sp.hash).collect();
+        assert!(ph.contains(&0xd0d58ca58fcf3884) && ph.contains(&0x9dffd9ecae3594ac), "{ph:?}");
+    }
+
+    fn built_presences(rf: &mut Romfs, out: &P, l: &str) -> Vec<(u64, Option<Node>, Option<Node>)> {
+        let sc: &Scrub = b_of(l);
+        let mut v: Vec<(u64, Option<Node>, Option<Node>)> = Vec::new();
+        for sp in &sc.spots {
+            let bp: PB = sp.file.split('/').fold(out.to_path_buf(), |a, x| a.join(x));
+            let y: Byml = Byml::parse(&rf.zs.decompress(&std::fs::read(&bp).unwrap_or_else(|e| panic!("{l} {}: {e}", bp.display()))).unwrap()).unwrap();
+            let acts: &[Node] = y.root.get("Actors").unwrap().as_arr().unwrap();
+            let hit: Vec<&Node> = acts.iter().filter(|a| hash_of(a) == Some(sp.hash)).collect();
+            assert_eq!(hit.len(), 1, "{l} {}", sp.hash);
+            let fl: Vec<usize> = flowers(acts, sp.hash);
+            assert_eq!(fl.len(), 1, "{l} {}", sp.hash);
+            v.push((sp.hash, hit[0].get("Presence").cloned(), acts[fl[0]].get("Presence").cloned()));
+        }
+        v
     }
 
     fn seed(m: &[(&str, &str)]) -> SeedFile {
@@ -508,6 +564,20 @@ mod tests {
             }
         }
         assert!(n >= 10, "{n}");
+        let js: Vec<Job> = jobs(&d, &sf).unwrap();
+        assert_eq!(js.len(), 10);
+        let mut m: usize = 0;
+        for (l, _) in picks {
+            let j: &Job = js.iter().find(|j| j.scrub.location == l).unwrap_or_else(|| panic!("{l} has no job"));
+            assert!(!j.sale.flag.is_empty(), "{l}");
+            let want: Node = gone(&j.sale.flag);
+            for (h, sp, fl) in built_presences(&mut rf, &out, l) {
+                assert_eq!(sp.as_ref(), Some(&want), "{l} {h} scrub");
+                assert_eq!(fl.as_ref(), Some(&want), "{l} {h} flower");
+                m += 1;
+            }
+        }
+        assert_eq!(m, 12);
         assert!(crate::flow_extra::analyzed::worked(&mut rf, &out).unwrap().is_none(), "flow-loads failed on the all ten scrubs build");
         let _ = std::fs::remove_dir_all(&load);
     }
@@ -598,6 +668,53 @@ mod tests {
 
     fn b_of(l: &str) -> &'static Scrub {
         book().unwrap().by_location(l).unwrap()
+    }
+
+    #[test]
+    fn a_built_mod_with_the_nuts_scrub_at_its_vanilla_item_leaves_it_and_its_flower_without_a_presence() {
+        let Some(r) = root() else { return };
+        let d: Data = Data::load().unwrap();
+        let nuts: &str = "HF Grotto South of LLR Wall Business Scrub Nuts";
+        assert_eq!(d.vanilla_of(nuts), Some("Deku Nuts (5)"));
+        let picks: Vec<(&str, &str)> = MENU.iter().map(|(l, i)| (*l, if *l == nuts { "Deku Nuts (5)" } else { *i })).collect();
+        let mut s: Settings = Settings::default();
+        s.set("shuffle_rewards", Value::s("supported")).unwrap();
+        s.set(crate::scrubs_a::SETTING, Value::Bool(true)).unwrap();
+        s.set(crate::scrubs_b::SETTING, Value::Bool(true)).unwrap();
+        let o: crate::slice::GenOpts = crate::slice::GenOpts {
+            plando: picks.iter().map(|(l, i)| crate::slice::plando::Entry { location: l.to_string(), item: i.to_string() }).collect(),
+            ..Default::default()
+        };
+        let sf: SeedFile = crate::slice::generate::generate_data(&d, &s, "sb nuts", &o).unwrap().seed_file;
+        assert_eq!(sf.placements[nuts], "Deku Nuts (5)");
+        let js: Vec<Job> = jobs(&d, &sf).unwrap();
+        assert_eq!(js.len(), 9);
+        assert!(!js.iter().any(|j| j.scrub.location == nuts));
+        let load: PB = std::env::temp_dir().join(format!("sbn_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&load);
+        let out: PB = crate::slice::edit::build(&sf, &r, &load, "sb").unwrap().root.join("romfs");
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let mut m: usize = 0;
+        for (l, _) in picks.iter().copied() {
+            let got: Vec<(u64, Option<Node>, Option<Node>)> = built_presences(&mut rf, &out, l);
+            if l == nuts {
+                for (h, sp, fl) in got {
+                    assert!(sp.is_none(), "{l} {h} scrub {sp:?}");
+                    assert!(fl.is_none(), "{l} {h} flower {fl:?}");
+                }
+            } else {
+                let j: &Job = js.iter().find(|j| j.scrub.location == l).unwrap_or_else(|| panic!("{l} has no job"));
+                let want: Node = gone(&j.sale.flag);
+                for (h, sp, fl) in got {
+                    assert_eq!(sp.as_ref(), Some(&want), "{l} {h} scrub");
+                    assert_eq!(fl.as_ref(), Some(&want), "{l} {h} flower");
+                    m += 1;
+                }
+            }
+        }
+        assert_eq!(m, 11);
+        assert!(crate::flow_extra::analyzed::worked(&mut rf, &out).unwrap().is_none(), "flow-loads failed on the nuts vanilla build");
+        let _ = std::fs::remove_dir_all(&load);
     }
 
     #[test]

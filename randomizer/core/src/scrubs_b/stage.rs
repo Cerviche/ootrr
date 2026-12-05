@@ -62,10 +62,10 @@ pub fn jobs(d: &Data, seed: &SeedFile) -> Res<Vec<Job>> {
 }
 
 pub fn banc(rf: &mut Romfs, jobs: &[Job], edits: &mut Vec<Edited>) -> Res<usize> {
-    let mut by: BM<&str, Vec<(&crate::scrubs_b::Spot, String)>> = BM::new();
+    let mut by: BM<&str, Vec<(&crate::scrubs_b::Spot, String, String)>> = BM::new();
     for j in jobs {
         for sp in &j.scrub.spots {
-            by.entry(sp.file.as_str()).or_default().push((sp, j.sale.entry.clone()));
+            by.entry(sp.file.as_str()).or_default().push((sp, j.sale.entry.clone(), j.sale.flag.clone()));
         }
     }
     let mut n: usize = 0;
@@ -80,8 +80,8 @@ pub fn banc(rf: &mut Romfs, jobs: &[Job], edits: &mut Vec<Edited>) -> Res<usize>
             }
         };
         let mut y: Byml = Byml::parse(&raw)?;
-        for (sp, entry) in list {
-            if !point(&mut y, sp, &entry)? {
+        for (sp, entry, flag) in list {
+            if !point(&mut y, sp, &entry, &flag)? {
                 return Err(E::Msg(format!("scrub {} was not found in {f}, the game files differ", sp.hash)));
             }
             n += 1;
