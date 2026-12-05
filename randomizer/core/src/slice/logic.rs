@@ -109,8 +109,12 @@ pub fn world(d: &Data) -> Res<World> {
     world_with(d, &[])
 }
 
+/// A world with the shops left as they are. The vanilla shops still charge their vanilla prices
+/// (both tunics cost 600 rupees), so their slots need the same wallet rules a shuffled shop gets.
 pub fn world_with(d: &Data, over: &[(&str, &str)]) -> Res<World> {
-    world_from(spec(d, over)?)
+    let mut s: Spec = spec(d, over)?;
+    crate::shops::logic::patch(&mut s, &crate::shops::layout::home()?)?;
+    world_from(s)
 }
 
 pub fn world_from(s: Spec) -> Res<World> {
