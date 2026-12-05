@@ -119,9 +119,9 @@ fn ask(name: String) -> Cont {
 
 pub const PACK_TAG: &str = "Market";
 
-pub const GET_TEXT: &str = "You found a Small Key for the Treasure Chest Game! One more door of the game stays open.";
+pub const GET_TEXT: &str = "You got a Treasure Chest Game Key!";
 
-pub const SHELF_TEXT: &str = "A Small Key for the Treasure Chest Game. It opens one more door of the game for good.";
+pub const SHELF_TEXT: &str = "You got a Treasure Chest Game Key!";
 
 pub fn doors(f: &mut Flow, end: u16) -> Res<u16> {
     let (qa, qi): (u16, u16) = query_slot(f, HOLDER, ASK)?;
@@ -217,7 +217,32 @@ pub fn salesman_flow(b: &mut Bf, actor: &str) -> Res<()> {
     f.entries[j].main = ask_at;
     quiet_quit(f, (qa, qi), RETIRE_ENTRY)?;
     quiet_quit(f, (qa, qi), DOOR_ENTRY)?;
-    no_second_game(f, (qa, qi))
+    no_second_game(f, (qa, qi))?;
+    paid_end(f)
+}
+
+pub const START_ENTRY: &str = "StartMinigame";
+
+pub const MAP_FLAG: &str = "UI_MapMenuIsUnvisibleByLsPush";
+
+fn shows_map(k: &Kind) -> bool {
+    matches!(k, Kind::Action { next, params: Some(c), .. } if *next == NONE && c.get("GameDataName") == Some(&Val::Str(MAP_FLAG.to_string())) && c.get("Value") == Some(&Val::Bool(0)))
+}
+
+fn paid_end(f: &mut Flow) -> Res<()> {
+    let j: usize = entry_at(f, START_ENTRY)?;
+    entry_at(f, END_ENTRY)?;
+    let ends: Vec<usize> = (0..f.events.len()).filter(|&i| shows_map(&f.events[i].kind)).collect();
+    let [at] = ends.as_slice() else {
+        return Err(Error::Msg(format!("tcg keys: the Treasure Chest Game flow shows the map menu again in {} places and not one, the game files differ", ends.len())));
+    };
+    let at: usize = *at;
+    let end: u16 = push(f, Kind::Sub { next: NONE, params: None, flow: String::new(), entry: END_ENTRY.to_string() })?;
+    if let Kind::Action { next, .. } = &mut f.events[at].kind {
+        *next = end;
+    }
+    f.entries[j].subs.push(end);
+    Ok(())
 }
 
 pub const RETIRE_ENTRY: &str = "RetireCheck";
@@ -374,12 +399,46 @@ pub fn stage(rf: &mut Romfs, c: &Ctx, outs: &mut Vec<Out>) -> Res<()> {
     })?;
     crate::story_skip::stage_late(rf, outs, c.work, GAME_FLOW, |b| salesman_flow(b, &actor))?;
     crate::story_skip::stage_late(rf, outs, c.work, GET_FLOW, credit_window)?;
+    crate::story_skip::stage_late(rf, outs, c.work, GET_FLOW, one_box)?;
     crate::dungeon_grant::merge(rf, outs, crate::chest_slot::LIST, |raw| {
         let mut y: Byml = Byml::parse(raw)?;
         crate::ap::saved::add_bools(&mut y, &flags())?;
         y.write()
     })?;
     crate::staging::edit_staged(rf, outs, c.work, SHUFFLE_GRAPH, false, graph_bytes)
+}
+
+fn one_box(b: &mut Bf) -> Res<()> {
+    let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == GET_FLOW).ok_or(Error::Format("tcg keys: GetPouchContent has no flow, the game files differ"))?;
+    crate::short_get::cut(f, "Event19", "Event30")?;
+    crate::short_get::cut(f, "Event25", "Event44")
+}
+
+pub const KEY_NAME: &str = "Obj_MiniGame_SmallKey_Name";
+
+pub const KEY_GET: &str = "Obj_MiniGame_SmallKey_GetMessage";
+
+fn key_text(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut es: Vec<crate::sarc::Entry> = crate::sarc::parse(raw)?;
+    let names: &str = crate::dungeon_text::NAMES;
+    let e: &crate::sarc::Entry = crate::sarc::get(&es, names).ok_or_else(|| Error::Msg(format!("tcg keys: the language archive has no {names}, the game files differ")))?;
+    let mut m: crate::msbt::Msbt = crate::msbt::parse(&e.data)?;
+    for l in [KEY_NAME, KEY_GET] {
+        if m.find(l).is_none() {
+            return Err(Error::Msg(format!("tcg keys: the language archive has no {l}, the game files differ")));
+        }
+    }
+    m.put_markup(KEY_NAME, KEY_ITEM)?;
+    m.put_markup(KEY_GET, GET_TEXT)?;
+    crate::sarc::set(&mut es, names, m.write()?);
+    crate::sarc::write(&es)
+}
+
+pub fn stage_key_text(rf: &mut Romfs, outs: &mut Vec<Out>) -> Res<()> {
+    for l in crate::hints::languages(rf)? {
+        crate::dungeon_grant::merge(rf, outs, &l, key_text)?;
+    }
+    Ok(())
 }
 
 pub fn medigoron(seed: &crate::settings::seed::SeedFile) -> bool {
@@ -1217,16 +1276,19 @@ mod tests {
         let f: &Flow = tcg(new);
         let base: usize = o.events.len();
         assert!(f.events.len() >= base);
+        let offs: Vec<usize> = map_off(o);
+        let [off] = offs.as_slice() else { panic!("the game flow sets {MAP_FLAG} false in {offs:?}") };
         for i in 0..base {
-            if i != ADD_KEY && i != OLD_PASS && i != usize::from(entry(o, READY).main) {
+            if i != ADD_KEY && i != OLD_PASS && i != usize::from(entry(o, READY).main) && i != *off {
                 assert_eq!(f.events[i], o.events[i], "event {i} changed");
             }
         }
         for e in &o.entries {
-            if e.name != PASS_ENTRY && e.name != RETIRE && e.name != GIVEUP {
+            if e.name != PASS_ENTRY && e.name != RETIRE && e.name != GIVEUP && e.name != START {
                 assert_eq!(entry(f, &e.name), e, "{}", e.name);
             }
         }
+        check_paid_end(old, new);
         assert_eq!(f.events[CALLER], o.events[CALLER]);
         let Kind::Sub { next, flow, entry: en, .. } = &f.events[CALLER].kind else { panic!("event {CALLER} is not the PassOnKey call") };
         assert_eq!((flow.as_str(), en.as_str(), *next), ("", PASS_ENTRY, 34));
@@ -2130,7 +2192,7 @@ mod tests {
         let van: Rst = crate::rsizetable::load(&mut rf).unwrap();
         let modt: Rst = Rst::parse(&mod_raw(&mut rf, &x.b, crate::rsizetable::TABLE_PATH).expect("the mod has no size table")).unwrap();
         let mut grown: Vec<&str> = Vec::new();
-        for f in [MARKET, GAME_FILE, crate::ap::WINDOW_FILE, crate::chest_slot::LIST, SHUFFLE_GRAPH] {
+        for f in [MARKET, GAME_FILE, crate::ap::WINDOW_FILE, crate::chest_slot::LIST, SHUFFLE_GRAPH, USEN] {
             let new: usize = mod_raw(&mut rf, &x.b, f).unwrap_or_else(|| panic!("the mod has no {f}")).len();
             let old: usize = if f.ends_with(".zs") { rf.read_zs(f).unwrap().len() } else { rf.read(f).unwrap().len() };
             let (a, z): (u32, u32) = (van.get(f).unwrap_or_else(|| panic!("{f} has no size entry")), modt.get(f).unwrap_or_else(|| panic!("{f} has no mod size entry")));
@@ -2244,6 +2306,18 @@ mod tests {
         Entry { name: name.to_string(), subs, vars: Vec::new(), main, pad: 0 }
     }
 
+    const START: &str = "StartMinigame";
+    const MAP_FLAG: &str = "UI_MapMenuIsUnvisibleByLsPush";
+
+    fn map_set(next: u16, on: bool) -> Kind {
+        Kind::Action {
+            next,
+            actor: 0,
+            act: 0,
+            params: Some(Cont { items: vec![("GameDataName".to_string(), FVal::Str(MAP_FLAG.to_string())), ("Value".to_string(), FVal::Bool(u32::from(on))), ("Index".to_string(), FVal::Int(-1))] }),
+        }
+    }
+
     fn quit_flow() -> Bf {
         let add: Cont = Cont { items: vec![("GameDataName".to_string(), FVal::Str(MINI_NUM.to_string())), ("Index".to_string(), FVal::Int(-1)), ("Value".to_string(), FVal::Int(1))] };
         let mark: Cont = Cont { items: vec![("GameDataName".to_string(), FVal::Str("Hand_End".to_string())), ("Index".to_string(), FVal::Int(-1)), ("Value".to_string(), FVal::Bool(1))] };
@@ -2268,6 +2342,9 @@ mod tests {
                 ev("Event215", Kind::Join { next: NONE }),
                 ev("Event242", Kind::Sub { next: 11, params: Some(Cont { items: vec![("FirstGreeting_MesageId".to_string(), FVal::Str(TALK_10.to_string()))] }), flow: GREET.0.to_string(), entry: GREET.1.to_string() }),
                 ev("Event129", Kind::Sub { next: NONE, params: None, flow: String::new(), entry: RETIRE.to_string() }),
+                ev("Event194", map_set(NONE, false)),
+                ev("Event202", map_set(14, true)),
+                ev("Event57", Kind::Sub { next: 12, params: None, flow: String::new(), entry: BACK.to_string() }),
             ],
             entries: vec![
                 ent(PASS_ENTRY, 0, vec![0]),
@@ -2277,6 +2354,7 @@ mod tests {
                 ent(BACK, 9, Vec::new()),
                 ent("Playing_Npc_Hylia_022_Shop_Child_Talk", 8, Vec::new()),
                 ent(GIVEUP, 10, vec![10, 11]),
+                ent(START, 13, vec![14]),
             ],
         };
         Bf { ver: [0, 4, 0, 0], bom: 0xFEFF, shift: 3, pad: 0, name: GAME_FLOW.to_string(), flows: vec![f], tls: Vec::new() }
@@ -2366,11 +2444,11 @@ mod tests {
         check_ready(old, new);
         assert_eq!(flag_asks(tcg(old)), 0);
         assert_eq!(flag_asks(tcg(new)), 4, "PassOnKey, RetireCheck, Ready and the door talk should each ask the flag once");
-        assert_eq!(end_calls(tcg(new)), end_calls(tcg(old)) + 2, "RetireCheck and the door talk should each add one End entry call");
+        assert_eq!(end_calls(tcg(new)), end_calls(tcg(old)) + 3, "RetireCheck, the door talk and the end of the paid game should each add one End entry call");
     }
 
     fn quit_sim(b: &Bf) -> Sim {
-        let db: Db = Db::from_defs(vec![(SALESMAN_FLAG, bool_def()), ("Hand_End", bool_def()), (MINI_NUM, Def { ty: Ty::Int, dv: V::I(0), vals: Vec::new(), exp: Vec::new() })]);
+        let db: Db = Db::from_defs(vec![(SALESMAN_FLAG, bool_def()), ("Hand_End", bool_def()), (MAP_FLAG, bool_def()), (MINI_NUM, Def { ty: Ty::Int, dv: V::I(0), vals: Vec::new(), exp: Vec::new() })]);
         let mut m: Mem = Mem::default();
         m.flows.insert(GAME_FLOW.to_string(), tcg(b).clone());
         m.flows.insert(GREET.0.to_string(), greet_stub());
@@ -3292,5 +3370,447 @@ mod tests {
         assert_eq!(e.name, crate::ocarina_hold::ROOM.1);
         let Kind::Switch { cases, .. } = &e.kind else { panic!("SimpleShop event 15 is not a switch in the mod") };
         assert_eq!(cases.iter().map(|c| (c.val, c.ev)).collect::<Vec<(u32, u16)>>(), want);
+    }
+
+    const ONE_LINE: &str = "You got a Treasure Chest Game Key!";
+    const FULL_NAME: &str = "Small Key (Treasure Chest Game)";
+    const MINI_NAME: &str = "Obj_MiniGame_SmallKey_Name";
+    const MINI_GET: &str = "Obj_MiniGame_SmallKey_GetMessage";
+    const USEN: &str = "Mals/USen.Product.110.sarc.zs";
+    const SCRUB_LABEL: &str = "OOTRR_Scrub_DMCDekuScrub";
+    const ENEMY_MSG: &str = "EventFlowMsg/Enemy_Event.msbt";
+    const HITS: &str = "Market_MiniGame_ChoiceTreasure_NumOfHit";
+    const GET_MSG: &str = "EventFlowMsg/Dm_SY_Get:GetMessage";
+    const GET_CAP: &str = "ActorMsg/PouchContent:Obj_MiniGame_SmallKey_GetCaption";
+    const SECOND_CAP: &str = "ActorMsg/PouchContent:Obj_MiniGame_SmallKey_SecondGetCaption";
+
+    #[test]
+    fn the_key_pack_get_message_and_shelf_caption_are_both_the_one_line() {
+        assert_eq!(GET_TEXT, ONE_LINE);
+        assert_eq!(SHELF_TEXT, ONE_LINE);
+    }
+
+    fn msbt_in(raw: &[u8], name: &str) -> crate::msbt::Msbt {
+        let es: Vec<crate::sarc::Entry> = crate::sarc::parse(raw).unwrap();
+        crate::msbt::parse(&crate::sarc::get(&es, name).unwrap_or_else(|| panic!("no {name}")).data).unwrap()
+    }
+
+    fn markup(m: &crate::msbt::Msbt, lab: &str) -> String {
+        crate::msbt::to_markup(&m.text(lab).unwrap_or_else(|e| panic!("{lab}: {e}")))
+    }
+
+    fn label_names(m: &crate::msbt::Msbt) -> BTreeSet<String> {
+        m.names().iter().map(|(n, _)| n.to_string()).collect()
+    }
+
+    #[test]
+    fn the_minigame_key_text_names_the_key_and_says_the_one_line_in_every_language_and_changes_nothing_else() {
+        let Some(r) = real() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let mut outs: Vec<crate::staging::Out> = Vec::new();
+        stage_key_text(&mut rf, &mut outs).unwrap();
+        let ls: Vec<String> = crate::hints::languages(&rf).unwrap();
+        assert!(!ls.is_empty());
+        let staged: BTreeSet<String> = outs.iter().map(|o| o.path.clone()).collect();
+        assert_eq!(staged, ls.iter().cloned().collect::<BTreeSet<String>>());
+        assert_eq!(outs.len(), ls.len());
+        for l in &ls {
+            let o: &crate::staging::Out = outs.iter().find(|o| &o.path == l).unwrap();
+            let raw: Vec<u8> = rf.zs.decompress(&o.z).unwrap();
+            assert_eq!(o.new, raw.len(), "{l}");
+            let van: Vec<u8> = rf.read_zs(l).unwrap();
+            let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&raw).unwrap();
+            let ves: Vec<crate::sarc::Entry> = crate::sarc::parse(&van).unwrap();
+            assert_eq!(crate::sarc::write(&es).unwrap(), raw, "{l}: the archive does not rewrite byte for byte");
+            assert_eq!(es.iter().map(|e| e.name.clone()).collect::<BTreeSet<String>>(), ves.iter().map(|e| e.name.clone()).collect::<BTreeSet<String>>(), "{l}");
+            for e in ves.iter().filter(|e| e.name != crate::dungeon_text::NAMES) {
+                assert_eq!(crate::sarc::get(&es, &e.name).unwrap().data, e.data, "{l}: {} changed", e.name);
+            }
+            let data: &Vec<u8> = &crate::sarc::get(&es, crate::dungeon_text::NAMES).unwrap().data;
+            let m: crate::msbt::Msbt = crate::msbt::parse(data).unwrap();
+            assert_eq!(&m.write().unwrap(), data, "{l}: the names file does not rewrite byte for byte");
+            let vm: crate::msbt::Msbt = msbt_in(&van, crate::dungeon_text::NAMES);
+            assert_eq!(markup(&m, MINI_NAME), FULL_NAME, "{l}");
+            assert_eq!(markup(&m, MINI_GET), ONE_LINE, "{l}");
+            assert_eq!(label_names(&m), label_names(&vm), "{l}: labels added or lost");
+            for n in label_names(&vm).iter().filter(|n| n.as_str() != MINI_NAME && n.as_str() != MINI_GET) {
+                assert_eq!(m.raw(n), vm.raw(n), "{l}: {n} changed");
+            }
+        }
+    }
+
+    fn without_label(rf: &mut Romfs, l: &str, lab: &str) -> crate::staging::Out {
+        crate::staging::rewrite(rf, l, |raw: &[u8]| {
+            let mut es: Vec<crate::sarc::Entry> = crate::sarc::parse(raw)?;
+            let mut m: crate::msbt::Msbt = crate::msbt::parse(&crate::sarc::get(&es, crate::dungeon_text::NAMES).unwrap().data)?;
+            for s in m.secs.iter_mut() {
+                if let crate::msbt::Sec::Lbl(g) = s {
+                    for x in g.iter_mut().flatten().filter(|x| x.name == lab) {
+                        x.name = format!("{lab}Gone");
+                    }
+                }
+            }
+            assert!(m.raw(lab).is_none(), "{lab} is still there");
+            crate::sarc::set(&mut es, crate::dungeon_text::NAMES, m.write()?);
+            crate::sarc::write(&es)
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn a_language_archive_without_a_minigame_key_label_is_an_error_that_says_the_game_files_differ() {
+        let Some(r) = real() else { return };
+        for lab in [MINI_NAME, MINI_GET] {
+            let mut rf: Romfs = Romfs::open(&r).unwrap();
+            let mut outs: Vec<crate::staging::Out> = vec![without_label(&mut rf, USEN, lab)];
+            let e: String = stage_key_text(&mut rf, &mut outs).expect_err(&format!("an archive without {lab} was accepted")).to_string();
+            assert!(e.contains("the game files differ"), "{lab}: {e}");
+        }
+    }
+
+    #[test]
+    fn with_the_setting_on_and_no_key_pack_placed_every_language_archive_holds_the_minigame_key_name_and_line() {
+        let Some((r, x)) = away() else { return };
+        assert!(!mod_rel(&x.b, "Pack/Actor/Obj_TCGKey_Market.pack.zs").exists());
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let ls: Vec<String> = crate::hints::languages(&rf).unwrap();
+        assert!(!ls.is_empty());
+        for l in &ls {
+            let raw: Vec<u8> = mod_raw(&mut rf, &x.b, l).unwrap_or_else(|| panic!("the mod has no {l}"));
+            let m: crate::msbt::Msbt = msbt_in(&raw, crate::dungeon_text::NAMES);
+            assert_eq!(markup(&m, MINI_NAME), FULL_NAME, "{l}");
+            assert_eq!(markup(&m, MINI_GET), ONE_LINE, "{l}");
+        }
+    }
+
+    #[test]
+    fn with_the_setting_off_the_minigame_key_name_and_get_message_stay_as_in_the_game() {
+        let Some((r, x)) = off() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let ls: Vec<String> = crate::hints::languages(&rf).unwrap();
+        assert!(!ls.is_empty());
+        for l in &ls {
+            let van: Vec<u8> = rf.read_zs(l).unwrap();
+            let raw: Vec<u8> = mod_raw(&mut rf, &x.b, l).unwrap_or_else(|| van.clone());
+            let m: crate::msbt::Msbt = msbt_in(&raw, crate::dungeon_text::NAMES);
+            let vm: crate::msbt::Msbt = msbt_in(&van, crate::dungeon_text::NAMES);
+            assert!(vm.raw(MINI_NAME).is_some() && vm.raw(MINI_GET).is_some(), "{l}");
+            assert_eq!(m.raw(MINI_NAME), vm.raw(MINI_NAME), "{l}");
+            assert_eq!(m.raw(MINI_GET), vm.raw(MINI_GET), "{l}");
+        }
+    }
+
+    fn hint_build() -> Option<(PathBuf, &'static Build)> {
+        let r: PathBuf = real()?;
+        static B: OnceLock<Build> = OnceLock::new();
+        let b: &'static Build = B.get_or_init(|| {
+            let s: Settings = on_with(&[
+                (crate::scrubs_a::SETTING, Value::Bool(true)),
+                (crate::scrubs_b::SETTING, Value::Bool(true)),
+                ("shuffle_rewards", Value::s("supported")),
+                (crate::flow_extra::SETTING, Value::Bool(true)),
+                (crate::flow_extra::MERCHANTS_SETTING, Value::s("no_beans")),
+                (crate::scrub_prices::HINT, Value::Bool(true)),
+            ]);
+            make(&r, &s, "tcg scrub hint", &[key_at(SCRUB_A)], "hint")
+        });
+        Some((r, b))
+    }
+
+    #[test]
+    fn with_scrub_hint_text_on_a_scrub_selling_the_key_names_it_in_full() {
+        let Some((r, x)) = hint_build() else { return };
+        assert_eq!(x.seed.placements.get(SCRUB_A).map(|s| s.as_str()), Some(KEY_ITEM));
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let ls: Vec<String> = crate::hints::languages(&rf).unwrap();
+        assert!(!ls.is_empty());
+        for l in &ls {
+            let raw: Vec<u8> = mod_raw(&mut rf, &x.b, l).unwrap_or_else(|| panic!("the mod has no {l}"));
+            let m: crate::msbt::Msbt = msbt_in(&raw, ENEMY_MSG);
+            let t: String = markup(&m, SCRUB_LABEL);
+            assert!(t.contains(FULL_NAME), "{l}: {t}");
+        }
+    }
+
+    fn box_flow(c19: u16, c25: u16) -> Bf {
+        let f: Flow = Flow {
+            name: GET_FLOW.to_string(),
+            actors: vec![hand_actor("SystemTextNPC", &["EventTalk"], &[])],
+            events: vec![
+                ev("Event19", talk(c19, 0, GET_MSG)),
+                ev("Event25", talk(c25, 0, GET_MSG)),
+                ev("Event30", talk(NONE, 0, GET_CAP)),
+                ev("Event44", talk(NONE, 0, SECOND_CAP)),
+            ],
+            entries: vec![ent(WINDOW_ENTRY, 0, Vec::new())],
+        };
+        Bf { ver: [0, 4, 0, 0], bom: 0xFEFF, shift: 3, pad: 0, name: GET_FLOW.to_string(), flows: vec![f], tls: Vec::new() }
+    }
+
+    fn next_by_name(f: &Flow, name: &str) -> u16 {
+        let e: &Event = f.events.iter().find(|e| e.name == name).unwrap_or_else(|| panic!("no {name}"));
+        let Kind::Action { next, .. } = &e.kind else { panic!("{name} is not an action: {:?}", e.kind) };
+        *next
+    }
+
+    fn at_name(f: &Flow, name: &str) -> u16 {
+        u16::try_from(f.events.iter().position(|e| e.name == name).unwrap_or_else(|| panic!("no {name}"))).unwrap()
+    }
+
+    fn check_one_box(old: &Bf, new: &Bf) {
+        let o: &Flow = get_flow(old);
+        let f: &Flow = get_flow(new);
+        assert_eq!(next_by_name(o, "Event19"), at_name(o, "Event30"), "the game's Event19 does not lead to Event30");
+        assert_eq!(next_by_name(o, "Event25"), at_name(o, "Event44"), "the game's Event25 does not lead to Event44");
+        assert_eq!(next_by_name(f, "Event19"), NONE);
+        assert_eq!(next_by_name(f, "Event25"), NONE);
+        assert_eq!(f.events.len(), o.events.len());
+        assert_eq!(f.entries, o.entries);
+        assert_eq!(f.actors, o.actors);
+        for (i, e) in o.events.iter().enumerate().filter(|(_, e)| e.name != "Event19" && e.name != "Event25") {
+            assert_eq!(&f.events[i], e, "event {i} {} changed", e.name);
+        }
+        for name in ["Event19", "Event25"] {
+            let i: usize = usize::from(at_name(o, name));
+            let mut want: Event = o.events[i].clone();
+            if let Kind::Action { next, .. } = &mut want.kind {
+                *next = NONE;
+            }
+            assert_eq!(f.events[i], want, "{name} changed beyond its next");
+        }
+    }
+
+    #[test]
+    fn on_a_hand_built_flow_one_box_ends_both_minigame_key_get_messages_and_changes_nothing_else() {
+        let old: Bf = box_flow(2, 3);
+        let mut b: Bf = old.clone();
+        one_box(&mut b).unwrap();
+        check_one_box(&old, &b);
+    }
+
+    #[test]
+    fn on_a_hand_built_flow_a_second_one_box_is_a_short_get_error() {
+        let mut b: Bf = box_flow(2, 3);
+        one_box(&mut b).unwrap();
+        let e: String = one_box(&mut b).expect_err("a second one box was accepted").to_string();
+        assert!(e.starts_with("short get:"), "{e}");
+    }
+
+    #[test]
+    fn on_a_hand_built_flow_a_get_message_that_does_not_lead_to_its_caption_is_an_error_that_says_the_game_files_differ() {
+        for (c19, c25, what) in [(3u16, 3u16, "Event19 to Event44"), (2, 2, "Event25 to Event30"), (NONE, 3, "Event19 to none")] {
+            let mut b: Bf = box_flow(c19, c25);
+            let e: String = one_box(&mut b).expect_err(&format!("one box accepted {what}")).to_string();
+            assert!(e.contains("the game files differ"), "{what}: {e}");
+        }
+    }
+
+    fn boxed(r: &PathBuf) -> (Bf, Bf) {
+        let mut c: Bf = game_flow(r);
+        credit_window(&mut c).unwrap();
+        let mut b: Bf = c.clone();
+        one_box(&mut b).unwrap();
+        (c, b)
+    }
+
+    #[test]
+    fn the_game_minigame_key_window_ends_after_the_get_message_and_still_starts_at_the_credit_chain() {
+        let Some(r) = real() else { return };
+        let (c, b): (Bf, Bf) = boxed(&r);
+        check_one_box(&c, &b);
+        let f: &Flow = get_flow(&b);
+        let main: u16 = entry(f, WINDOW_ENTRY).main;
+        assert_eq!(f.events[usize::from(main)].name, MARK);
+        assert!(reach_from(f, main).contains(&at_name(f, OLD_MAIN)), "the credit chain no longer leads to {OLD_MAIN}");
+    }
+
+    #[test]
+    fn the_game_one_box_run_twice_is_a_short_get_error() {
+        let Some(r) = real() else { return };
+        let (_, mut b): (Bf, Bf) = boxed(&r);
+        let e: String = one_box(&mut b).expect_err("a second one box was accepted on the game flow").to_string();
+        assert!(e.starts_with("short get:"), "{e}");
+    }
+
+    fn hit_runs(r: &PathBuf, b: &Bf) -> Vec<Fin> {
+        let mut s: Sim = game_sim(r, b);
+        let mut all: Vec<Fin> = Vec::new();
+        for hits in [0i64, 4] {
+            let mut st: State = State::new();
+            for n in 1..=6 {
+                let h: u32 = s.db.reg(&door(n));
+                st.v.insert(h, V::B(false));
+            }
+            let h: u32 = s.db.reg(HITS);
+            st.v.insert(h, V::I(hits));
+            let m: Mach = s.start(GET_FLOW, WINDOW_ENTRY, st, Env::new()).unwrap();
+            let fins: Vec<Fin> = s.explore(m);
+            assert!(!fins.is_empty(), "{HITS} {hits}");
+            all.extend(fins);
+        }
+        all
+    }
+
+    fn goes_to(f: &Fin, at: u16) -> bool {
+        lines(&f.m.log).iter().any(|(_, t)| t.starts_with(&format!("{OLD_MAIN} ")) && t.ends_with(&format!("-> event {at}")))
+    }
+
+    #[test]
+    fn in_the_simulator_the_game_minigame_key_window_shows_the_get_message_and_never_the_second_box() {
+        let Some(r) = real() else { return };
+        let (c, b): (Bf, Bf) = boxed(&r);
+        let mut plain: Bf = c.clone();
+        crate::short_get::patch(&mut plain, &[WINDOW_CASE]).unwrap();
+        let before: Vec<Fin> = hit_runs(&r, &plain);
+        assert!(before.iter().any(|f| says(f, GET_CAP) >= 1), "without the cut no run shows {GET_CAP}");
+        assert!(before.iter().any(|f| says(f, SECOND_CAP) >= 1), "without the cut no run shows {SECOND_CAP}");
+        let mut cut: Bf = b.clone();
+        crate::short_get::patch(&mut cut, &[WINDOW_CASE]).unwrap();
+        let f: &Flow = get_flow(&cut);
+        let (e19, e25): (u16, u16) = (at_name(f, "Event19"), at_name(f, "Event25"));
+        let after: Vec<Fin> = hit_runs(&r, &cut);
+        assert!(after.iter().any(|x| goes_to(x, e19)), "no run reaches Event19");
+        assert!(after.iter().any(|x| goes_to(x, e25)), "no run reaches Event25");
+        for x in &after {
+            assert_eq!(says(x, GET_MSG), 1, "a run does not show the get message once");
+            assert_eq!(says(x, GET_CAP), 0, "a run reaches Event30");
+            assert_eq!(says(x, SECOND_CAP), 0, "a run reaches Event44");
+        }
+    }
+
+    #[test]
+    fn a_mixed_build_gives_the_minigame_key_one_box() {
+        let Some((r, x)) = mix() else { return };
+        let bf: Bf = mod_flow(&r, &x.b, crate::ap::WINDOW_FILE);
+        let f: &Flow = get_flow(&bf);
+        for (say, cap) in [("Event19", "Event30"), ("Event25", "Event44")] {
+            let n: u16 = next_by_name(f, say);
+            assert!(!reach_from(f, n).contains(&at_name(f, cap)), "{say} still leads to {cap}");
+            assert_ne!(n, at_name(f, cap), "{say} still leads to {cap}");
+        }
+    }
+
+    #[test]
+    fn with_the_setting_off_the_minigame_key_window_keeps_its_second_box() {
+        let Some((r, x)) = off() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let raw: Vec<u8> = mod_raw(&mut rf, &x.b, crate::ap::WINDOW_FILE).unwrap_or_else(|| rf.read_zs(crate::ap::WINDOW_FILE).unwrap());
+        let bf: Bf = Bf::parse(&raw).unwrap();
+        let f: &Flow = get_flow(&bf);
+        assert_eq!(next_by_name(f, "Event19"), at_name(f, "Event30"));
+        assert_eq!(next_by_name(f, "Event25"), at_name(f, "Event44"));
+    }
+
+    fn map_off(f: &Flow) -> Vec<usize> {
+        (0..f.events.len())
+            .filter(|&i| {
+                let k: &Kind = &f.events[i].kind;
+                matches!(k, Kind::Action { .. }) && text(k, "GameDataName").as_deref() == Some(MAP_FLAG) && param(k, "Value") == Some(&FVal::Bool(0))
+            })
+            .collect()
+    }
+
+    fn check_paid_end(old: &Bf, new: &Bf) {
+        let o: &Flow = tcg(old);
+        let f: &Flow = tcg(new);
+        let offs: Vec<usize> = map_off(o);
+        let [i] = offs.as_slice() else { panic!("the old flow sets {MAP_FLAG} false in {offs:?}") };
+        let Kind::Action { next: was, .. } = &o.events[*i].kind else { panic!() };
+        assert_eq!(*was, NONE, "the old false set does not end");
+        assert_eq!(map_off(f), vec![*i], "the new flow sets {MAP_FLAG} false elsewhere");
+        let Kind::Action { next, .. } = &f.events[*i].kind else { panic!("event {i} is no longer an action") };
+        let mut want: Event = o.events[*i].clone();
+        if let Kind::Action { next: n, .. } = &mut want.kind {
+            *n = *next;
+        }
+        assert_eq!(f.events[*i], want, "event {i} changed beyond its next");
+        assert!(usize::from(*next) >= o.events.len() && usize::from(*next) < f.events.len(), "event {i} does not go on to a new event: {next}");
+        let k: &Kind = &f.events[usize::from(*next)].kind;
+        let Kind::Sub { next: after, flow, entry: en, .. } = k else { panic!("event {i} is not followed by a sub call: {k:?}") };
+        assert_eq!((flow.as_str(), en.as_str(), *after), ("", END_ENTRY, NONE));
+        let os: &Entry = entry(o, START);
+        let ns: &Entry = entry(f, START);
+        assert_eq!((&ns.name, ns.main, &ns.vars, ns.pad), (&os.name, os.main, &os.vars, os.pad));
+        assert_eq!(ns.subs.iter().filter(|&&s| s == *next).count(), 1, "{START} subs {:?}", ns.subs);
+        assert_eq!(ns.subs.iter().copied().filter(|s| s != next).collect::<Vec<u16>>(), os.subs, "{START} lost or changed old subs");
+    }
+
+    fn gift_next(f: &Flow) -> u16 {
+        let pe: &Entry = entry(f, PASS_ENTRY);
+        let Kind::Switch { cases, .. } = &f.events[usize::from(pe.main)].kind else { panic!("PassOnKey does not start at a switch") };
+        let no: u16 = cases.iter().find(|c| c.val == 1).unwrap().ev;
+        let Kind::Action { next: g, .. } = &f.events[usize::from(no)].kind else { panic!("the false case is not an action") };
+        let Kind::Sub { next, flow, entry: en, .. } = &f.events[usize::from(*g)].kind else { panic!("the flag set is not followed by the gift") };
+        assert_eq!((flow.as_str(), en.as_str()), GIFT_SUB);
+        *next
+    }
+
+    #[test]
+    fn on_a_hand_built_flow_the_paid_game_ends_through_a_new_end_call_after_the_map_menu_line() {
+        let (old, b): (Bf, Bf) = quit_hand();
+        check_paid_end(&old, &b);
+        assert_eq!(gift_next(tcg(&b)), NONE, "the gift sub no longer ends PassOnKey");
+        let mut s: Sim = quit_sim(&b);
+        for flag in [false, true] {
+            for f in run_at(&mut s, START, flag) {
+                assert_eq!(calls_of(&f, &end_call()), 1, "{START} with the flag {flag} does not call End once");
+            }
+        }
+    }
+
+    fn differs_game(b: &mut Bf, what: &str) {
+        let e: String = salesman_flow(b, HAMMER).expect_err(&format!("salesman_flow accepted {what}")).to_string();
+        assert!(e.contains("the game files differ"), "{what}: {e}");
+    }
+
+    #[test]
+    fn salesman_flow_rejects_a_flow_with_no_start_minigame_entry_or_two_map_menu_false_sets() {
+        let mut none: Bf = quit_flow();
+        none.flows[0].entries.iter_mut().find(|e| e.name == START).unwrap().name = "SomethingElse".to_string();
+        differs_game(&mut none, "a flow with no StartMinigame entry");
+        let mut two: Bf = quit_flow();
+        let extra: Event = ev("Event999", map_set(NONE, false));
+        two.flows[0].events.push(extra);
+        assert_eq!(map_off(&two.flows[0]).len(), 2);
+        differs_game(&mut two, "a flow with two false sets");
+    }
+
+    fn pos_of(f: &Fin, what: &str) -> Vec<usize> {
+        lines(&f.m.log).iter().enumerate().filter(|(_, (_, t))| t.ends_with(&format!(" call {what}"))).map(|(i, _)| i).collect()
+    }
+
+    #[test]
+    fn the_first_paid_game_gives_the_item_once_and_then_ends_the_game_once() {
+        let Some(r) = real() else { return };
+        let (_, b): (Bf, Bf) = edited_tcg(&r, HAMMER);
+        let mut s: Sim = tcg_sim(&r, &b);
+        for f in play(&mut s, false) {
+            let gift: Vec<usize> = pos_of(&f, &gift_call());
+            let end: Vec<usize> = pos_of(&f, &end_call());
+            assert_eq!(gift.len(), 1, "the gift sub is not called once");
+            assert_eq!(end.len(), 1, "the End entry is not called once");
+            assert!(gift[0] < end[0], "End runs before the gift: gift {gift:?} end {end:?}");
+        }
+    }
+
+    #[test]
+    fn a_later_paid_game_gives_nothing_and_ends_the_game_once() {
+        let Some(r) = real() else { return };
+        let (_, b): (Bf, Bf) = edited_tcg(&r, HAMMER);
+        let mut s: Sim = tcg_sim(&r, &b);
+        for f in play(&mut s, true) {
+            assert_eq!(calls_of(&f, &gift_call()), 0);
+            assert_eq!(calls_of(&f, &end_call()), 1, "the End entry is not called once");
+        }
+    }
+
+    #[test]
+    fn the_game_flow_after_salesman_flow_ends_the_paid_game_through_a_new_end_call() {
+        let Some(r) = real() else { return };
+        let (old, b): (Bf, Bf) = edited_tcg(&r, HAMMER);
+        let offs: Vec<usize> = map_off(tcg(&old));
+        assert_eq!(offs, vec![247], "the game's false set is not event 247");
+        check_paid_end(&old, &b);
+        assert_eq!(gift_next(tcg(&b)), NONE);
     }
 }

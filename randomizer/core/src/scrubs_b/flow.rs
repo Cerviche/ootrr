@@ -27,6 +27,7 @@ pub struct Sale {
     pub family: Option<&'static str>,
     /// The actor each tier's branch sells, when it is not the tier (crate::ocarina_hold).
     pub forms: Vec<String>,
+    pub msg: String,
 }
 
 fn idx(n: usize) -> Res<u16> {
@@ -120,7 +121,7 @@ fn flag(name: &str) -> Cont {
     Cont { items: vec![("Index".to_string(), Val::Int(-1)), ("GameDataName".to_string(), Val::Str(name.to_string()))] }
 }
 
-pub fn add(f: &mut Flow, s: &Sale, label: &str) -> Res<()> {
+pub fn add(f: &mut Flow, s: &Sale) -> Res<()> {
     if f.entries.iter().any(|e| e.name == s.entry) {
         return Err(E::Msg(format!("the scrub flow already has an entry {}", s.entry)));
     }
@@ -145,7 +146,7 @@ pub fn add(f: &mut Flow, s: &Sale, label: &str) -> Res<()> {
     let mut items: Vec<(String, Val)> = greet;
     items.push(("SaleActor".to_string(), Val::Str(s.actor.clone())));
     items.push(("SalePrice".to_string(), Val::Int(s.price)));
-    items.push(("SaleMsg".to_string(), Val::Str(label.to_string())));
+    items.push(("SaleMsg".to_string(), Val::Str(s.msg.clone())));
     let sub: u16 = push(f, Kind::Sub { next: chk, params: Some(Cont { items }), flow: String::new(), entry: POUCH.to_string() })?;
     let gate: u16 = push(f, Kind::Switch { actor: qa, query: qi, cases: vec![Case { val: 0, ev: idx(LEAVE.0)? }, Case { val: 1, ev: sub }], params: Some(flag(&s.flag)) })?;
     f.entries.push(Entry { name: s.entry.clone(), subs: vec![sub], vars: Vec::new(), main: gate, pad });
@@ -167,13 +168,13 @@ pub fn guard_shared(f: &mut Flow) -> Res<bool> {
     Ok(sale || crate::progressive::ammo_sale(f, ROWS[0].0, ROWS[0].1, "SaleActor", BOUGHT)?)
 }
 
-pub fn edit(f: &mut Flow, sales: &[Sale], label: &str) -> Res<()> {
+pub fn edit(f: &mut Flow, sales: &[Sale]) -> Res<()> {
     if sales.is_empty() {
         return Ok(());
     }
     base(f)?;
     for s in sales {
-        add(f, s, label)?;
+        add(f, s)?;
     }
     Ok(())
 }
@@ -230,7 +231,7 @@ pub(crate) mod tests {
     }
 
     fn sale() -> Sale {
-        Sale { entry: "OOTRR_Scrub_T".to_string(), flag: "HavePlayedEvent.X".to_string(), actor: "Item_Hookshot".to_string(), price: 30, family: None, forms: Vec::new() }
+        Sale { entry: "OOTRR_Scrub_T".to_string(), flag: "HavePlayedEvent.X".to_string(), actor: "Item_Hookshot".to_string(), price: 30, family: None, forms: Vec::new(), msg: "L".to_string() }
     }
 
     #[test]
@@ -260,7 +261,7 @@ pub(crate) mod tests {
     #[test]
     fn a_new_entry_asks_the_flag_calls_the_pouch_and_sets_the_flag_only_after_a_sale() {
         let mut b: Bf = sample();
-        edit(&mut b.flows[0], &[sale()], "L").unwrap();
+        edit(&mut b.flows[0], &[sale()]).unwrap();
         let back: Bf = Bf::parse(&b.write().unwrap()).unwrap();
         assert_eq!(back, b);
         let f: &Flow = &back.flows[0];
@@ -286,24 +287,47 @@ pub(crate) mod tests {
         let p: &Cont = params.as_ref().unwrap();
         assert_eq!(p.get("Value"), Some(&Val::Bool(1)));
         assert_eq!(p.get("GameDataName"), Some(&s("HavePlayedEvent.X")));
-        assert!(add(&mut b.flows[0], &sale(), "L").is_err());
+        assert!(add(&mut b.flows[0], &sale()).is_err());
     }
 
     #[test]
     fn no_sale_changes_nothing_and_a_different_file_is_refused() {
         let mut b: Bf = sample();
-        edit(&mut b.flows[0], &[], "L").unwrap();
+        edit(&mut b.flows[0], &[]).unwrap();
         assert_eq!(b, sample());
         for (i, k) in [(155, Kind::Join { next: NONE }), (327, Kind::Join { next: NONE }), (154, Kind::Join { next: NONE })] {
             let mut x: Bf = sample();
             x.flows[0].events[i].kind = k;
-            assert!(edit(&mut x.flows[0], &[sale()], "L").is_err(), "{i}");
+            assert!(edit(&mut x.flows[0], &[sale()]).is_err(), "{i}");
         }
         let mut x: Bf = sample();
         x.flows[0].events[172].name = "Other".to_string();
         assert!(base(&mut x.flows[0]).is_err());
         let mut x: Bf = sample();
         x.flows[0].entries.clear();
-        assert!(add(&mut x.flows[0], &sale(), "L").is_err());
+        assert!(add(&mut x.flows[0], &sale()).is_err());
+    }
+
+    #[test]
+    fn two_sales_with_different_messages_each_pass_their_own_message() {
+        let mut b: Bf = sample();
+        let key: Sale = Sale { entry: "OOTRR_Scrub_K".to_string(), flag: "HavePlayedEvent.Y".to_string(), actor: "Obj_MiniGame_SmallKey".to_string(), price: 40, family: None, forms: Vec::new(), msg: "EventFlowMsg/Enemy_Event:OOTRR_Scrub_TCGKey".to_string() };
+        let heart: Sale = Sale { msg: "EventFlowMsg/Enemy_Event:Enemy_Scrub_Business_Heart_01".to_string(), ..sale() };
+        edit(&mut b.flows[0], &[key, heart]).unwrap();
+        let back: Bf = Bf::parse(&b.write().unwrap()).unwrap();
+        assert_eq!(back, b);
+        let f: &Flow = &back.flows[0];
+        let msg_of = |name: &str| -> Val {
+            let en: &Entry = f.entries.iter().find(|e| e.name == name).unwrap();
+            assert_eq!(en.subs.len(), 1, "{name}");
+            let Kind::Sub { params, entry, .. } = &f.events[usize::from(en.subs[0])].kind else { panic!("{name} sub") };
+            assert_eq!(entry.as_str(), POUCH, "{name}");
+            params.as_ref().unwrap().get("SaleMsg").cloned().unwrap()
+        };
+        assert_eq!(msg_of("OOTRR_Scrub_K"), s("EventFlowMsg/Enemy_Event:OOTRR_Scrub_TCGKey"));
+        assert_eq!(msg_of("OOTRR_Scrub_T"), s("EventFlowMsg/Enemy_Event:Enemy_Scrub_Business_Heart_01"));
+        for i in [327, 172, 171] {
+            assert_eq!(f.events[i].kind.params().unwrap().get("SaleMsg"), Some(&s("M")), "{i}");
+        }
     }
 }

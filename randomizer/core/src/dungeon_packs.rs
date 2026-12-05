@@ -828,7 +828,9 @@ mod tests {
             let cap: String = msbt::to_markup(&m.text(&format!("{TCG_NAME}_GetCaption")).unwrap());
             let small: String = msbt::to_markup(&m.text("Item_Dungeon_SmallKey_GetCaption").unwrap());
             assert_ne!(cap, small, "{l}: the get caption is the dungeon small key's");
-            assert!(cap.contains("Treasure Chest Game"), "{l}: {cap}");
+            for lab in [format!("{TCG_NAME}_GetMessage"), format!("{TCG_NAME}_GetCaption"), format!("{TCG_NAME}_ShopCaption")] {
+                assert_eq!(msbt::to_markup(&m.text(&lab).unwrap()), "You got a Treasure Chest Game Key!", "{l} {lab}");
+            }
             n += 1;
         }
         assert!(n > 0);

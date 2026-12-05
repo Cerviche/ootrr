@@ -52,7 +52,7 @@ fn next_mut(k: &mut Kind) -> Option<&mut u16> {
     }
 }
 
-fn cut(f: &mut Flow, say: &str, caption: &str) -> Res<()> {
+pub(crate) fn cut(f: &mut Flow, say: &str, caption: &str) -> Res<()> {
     let s: usize = find(f, say)?;
     let c: usize = find(f, caption)?;
     let after: u16 = match (&f.events[s].kind, &f.events[c].kind) {

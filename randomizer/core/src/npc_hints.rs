@@ -203,6 +203,9 @@ pub fn item_phrase(name: &str) -> String {
     if let Some(t) = crate::slice::data::away().shown.get(name) {
         return t.clone();
     }
+    if name == crate::slice::tcg_keys::KEY_ITEM {
+        return format!("a {name}");
+    }
     let pretty: String = pretty(&crate::spoiler::hinted(name).replace(" (Treasure Chest Game)", ""));
     let name: &str = pretty.as_str();
     if NO_ARTICLE.contains(&name) {
@@ -690,6 +693,10 @@ mod tests {
         assert_eq!(item_phrase("Biggoron Sword"), "the Biggoron's Sword");
         assert_eq!(item_phrase("Rupees (Treasure Chest Game) (50)"), "50 rupees");
         assert_eq!(item_phrase("Small Key (Ganons Castle)"), "a Small Key for Ganon's Castle");
+        assert_eq!(item_phrase("Piece of Heart (Treasure Chest Game)"), "a Piece of Heart");
+        assert_eq!(item_phrase("Map (Forest Temple)"), "the Map of the Forest Temple");
+        assert_eq!(item_phrase("Compass (Water Temple)"), "the Compass of the Water Temple");
+        assert_eq!(item_phrase(crate::slice::tcg_keys::KEY_ITEM), "a Small Key (Treasure Chest Game)");
     }
 
     #[test]
