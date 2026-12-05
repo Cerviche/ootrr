@@ -735,6 +735,9 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::story_skip::ENDING_FLOW, crate::sage_order::patch)?;
     crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::sage_order::PRELUDE_FLOW, crate::sage_order::patch_prelude)?;
+    if p.fast {
+        crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::fast::reveal::GIVE_FLOW, crate::fast::reveal::patch_give)?;
+    }
     let mut debug_missed: Vec<String> = Vec::new();
     let mut paths: BS<&str> = BS::new();
     if let Some(o) = late.iter().find(|o| !paths.insert(o.path.as_str())) {
@@ -880,6 +883,17 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         }
     }
     for o in crate::no_bag_view::stage(&mut rf, &pk.work.join("romfs"))? {
+        pk.write_romfs(&o.path, &o.z)?;
+        extra += 1;
+        if rst.is_none() {
+            rst = Some(rsizetable::load(&mut rf)?);
+        }
+        if let Some(t) = rst.as_mut() {
+            grown += crate::staging::grow_out(&mut rf, t, &o)?;
+        }
+    }
+    if p.fast {
+        let o: crate::staging::Out = crate::fast::reveal::stage_chest(&mut rf, &pk.work.join("romfs"))?;
         pk.write_romfs(&o.path, &o.z)?;
         extra += 1;
         if rst.is_none() {
