@@ -4,7 +4,7 @@
 //   GET  /api/lobbies                 public lobbies
 //   POST /api/lobbies                 host a lobby -> {code, hostKey}; raceFile: a race Seed.ootrr's text
 //   GET  /api/lobbies/CODE            what anyone may know before joining
-//   GET  /api/lobbies/CODE/ws         the lobby's websocket (see docs/protocol.md)
+//   GET  /api/lobbies/CODE/ws         the lobby's websocket
 //   POST /api/lobbies/CODE/progress   a tracker's progress report (Authorization: Bearer <feed key>)
 
 import { normalizeCode } from "./lobby.js";

@@ -2,7 +2,7 @@ name: race relay
 
 # Tests the race lobby relay (race/relay) and deploys it to Cloudflare.
 # Deploying needs the repository secrets CLOUDFLARE_API_TOKEN and
-# CLOUDFLARE_ACCOUNT_ID; without them only the tests run. See race/README.md.
+# CLOUDFLARE_ACCOUNT_ID; without them only the tests run.
 
 on:
   push:

@@ -62,7 +62,7 @@ jobs:
           node site/make.mjs
           echo "$GITHUB_SHA" > site/dist/built-from.txt
       # The race lobby page (race/page) at race/, pointed at the relay in the
-      # RACE_RELAY_URL repository variable (see race/README.md).
+      # RACE_RELAY_URL repository variable.
       - name: Race lobby page
         env:
           RACE_RELAY_URL: ${{ vars.RACE_RELAY_URL }}
