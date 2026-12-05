@@ -39,6 +39,11 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> bool {
     }
 }
 
+/// Whether the logic overrides ask for the No Logic world.
+pub fn wanted(over: &[(&str, &str)]) -> bool {
+    over.iter().any(|(k, _)| *k == LOGIC_KEY)
+}
+
 /// Every rule of the world's regions becomes True: location, exit and event rules alike. Takes
 /// region lists (a world file) and single regions (the shims) alike.
 pub fn open_all(regions: &mut [Json]) {

@@ -105,6 +105,10 @@ pub fn patch(s: &mut Spec, l: &Layout) -> Res<usize> {
 pub fn world(d: &Data, over: &[(&str, &str)], l: &Layout) -> Res<World> {
     let mut s: Spec = spec(d, over)?;
     patch(&mut s, l)?;
+    // The price, bottle and bomb rules come after spec() opened the No Logic world.
+    if crate::slice::no_logic::wanted(over) {
+        crate::slice::no_logic::open_all(&mut s.regions);
+    }
     world_from(s)
 }
 

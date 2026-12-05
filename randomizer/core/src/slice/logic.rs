@@ -111,7 +111,7 @@ pub fn spec(d: &Data, over: &[(&str, &str)]) -> Res<Spec> {
         crate::pot_slice::strict::apply(&mut files, d, &reach)?;
     }
     s.regions.extend(unique(files));
-    if over.iter().any(|(k, _)| *k == crate::slice::no_logic::LOGIC_KEY) {
+    if crate::slice::no_logic::wanted(over) {
         crate::slice::no_logic::open_all(&mut s.regions);
     }
     Ok(s)
@@ -126,6 +126,10 @@ pub fn world(d: &Data) -> Res<World> {
 pub fn world_with(d: &Data, over: &[(&str, &str)]) -> Res<World> {
     let mut s: Spec = spec(d, over)?;
     crate::shops::logic::patch(&mut s, &crate::shops::layout::home()?)?;
+    // The shop rules come after spec() opened the No Logic world, so open it again.
+    if crate::slice::no_logic::wanted(over) {
+        crate::slice::no_logic::open_all(&mut s.regions);
+    }
     world_from(s)
 }
 
