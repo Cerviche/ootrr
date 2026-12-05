@@ -36,8 +36,9 @@ jobs:
       - run: node race/relay/test.mjs
 
   deploy:
-    # One relay serves every copy of the page: it deploys from main, or by hand.
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    # One relay serves every copy of the page: it deploys on pushes to main or
+    # nightly that change it, or by hand (Run workflow needs this file on main).
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     needs: test
     runs-on: ubuntu-latest
     concurrency:

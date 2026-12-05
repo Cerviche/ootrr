@@ -45,11 +45,14 @@ get different names). Add `--lan` to open it to your network, for a LAN race.
 2. Create an API token with the **Edit Cloudflare Workers** template.
 3. In the GitHub repository, add the secrets `CLOUDFLARE_API_TOKEN` and
    `CLOUDFLARE_ACCOUNT_ID` (Settings > Secrets and variables > Actions).
-4. Run the **race relay** workflow (Actions > race relay > Run workflow). A
-   push to `main` that changes `race/relay/` also runs it. It tests, then
-   deploys with `wrangler deploy`. The log shows the address, like
+4. In the Cloudflare dashboard, open **Workers & Pages** once and pick a
+   workers.dev subdomain. Deploys fail until there is one.
+5. Push a change under `race/relay/` to `main` or `nightly`, or run the
+   **race relay** workflow by hand (Actions > race relay > Run workflow; GitHub
+   offers that only once the workflow is on `main`). It tests, then deploys
+   with `wrangler deploy`. The log shows the address, like
    `https://ootrr-race.<your-subdomain>.workers.dev`.
-5. Add that address as the repository **variable** `RACE_RELAY_URL`. The pages
+6. Add that address as the repository **variable** `RACE_RELAY_URL`. The pages
    workflow writes it into `config.js`, and the page appears at `/race/` (and
    `/nightly/race/`) on the GitHub Pages site.
 
