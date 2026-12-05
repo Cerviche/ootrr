@@ -96,6 +96,7 @@ pub mod mod_merge;
 pub mod mod_out;
 pub mod bean_text;
 pub mod prize_text;
+pub mod sage_order;
 pub mod scrub_prices;
 pub mod scrubs_a;
 pub mod scrubs_b;

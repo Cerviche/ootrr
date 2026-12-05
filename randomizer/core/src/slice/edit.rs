@@ -733,6 +733,8 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
             crate::story_skip::stage_late_file(&mut rf, &mut late, &work, pack, crate::no_knockback::patch_pack)?;
         }
     }
+    crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::story_skip::ENDING_FLOW, crate::sage_order::patch)?;
+    crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::sage_order::PRELUDE_FLOW, crate::sage_order::patch_prelude)?;
     let mut debug_missed: Vec<String> = Vec::new();
     let mut paths: BS<&str> = BS::new();
     if let Some(o) = late.iter().find(|o| !paths.insert(o.path.as_str())) {
