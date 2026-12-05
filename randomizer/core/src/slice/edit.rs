@@ -186,6 +186,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     let loaded = seed.settings()?;
     let p = plan(&loaded.settings)?;
     let d: Data = crate::slice::treasure::with(d, p.treasure);
+    let d: Data = crate::slice::tcg_keys::with(d, p.tcg_keys);
     let mut rf: Romfs = Romfs::open(romfs)?;
     let have: String = fingerprint(&rf, &d.scan.files)?;
     if have != seed.game {
@@ -515,7 +516,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
                 }
             }
         }
-        if o.path == crate::key_log::MENU_PACK && (crate::key_log::silver_on(seed) || p.souls.on()) {
+        if o.path == crate::key_log::MENU_PACK && (crate::key_log::silver_on(seed) || p.souls.on() || p.tcg_keys) {
             if rst.is_none() {
                 rst = Some(rsizetable::load(&mut rf)?);
             }
@@ -545,7 +546,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         if p.gates.zelda {
             outs.push(crate::start_state::stage_free_quest(&mut rf)?);
         }
-        crate::key_log::stage_table(&mut rf, &mut outs, &crate::quest_events::plan(&p), p.souls, crate::key_log::silver_on(seed))?;
+        crate::key_log::stage_table(&mut rf, &mut outs, &crate::quest_events::plan(&p), p.souls, crate::key_log::silver_on(seed), p.tcg_keys)?;
         for o in outs {
             pk.write_romfs(&o.path, &o.z)?;
             extra += 1;
@@ -687,10 +688,11 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     // The dungeons start past their story scenes (the new game half is in stages::start_defaults).
     crate::dungeon_scenes::stage(&mut rf, &mut late, &work)?;
     if p.short {
-        crate::short_get::stage(&mut rf, &mut late, &work)?;
+        let extra: &[u32] = if p.tcg_keys { &[crate::slice::tcg_keys::WINDOW_CASE] } else { &[] };
+        crate::short_get::stage(&mut rf, &mut late, &work, extra)?;
     }
     crate::entr::story::stage(&mut rf, seed, &mut late, &work)?;
-    crate::key_log::stage_flows(&mut rf, &mut late, &work, &crate::quest_events::plan(&p), p.souls, crate::key_log::silver_on(seed))?;
+    crate::key_log::stage_flows(&mut rf, &mut late, &work, &crate::quest_events::plan(&p), p.souls, crate::key_log::silver_on(seed), p.tcg_keys)?;
     crate::open_world::stage_last(&mut rf, &mut late, &work)?;
     // The forest exit's first-visit write is cleared on top of the castle flow as the build left it
     // (it holds Malon's gift, Saria's gift and the owl cuts): rewriting it from the game's file here

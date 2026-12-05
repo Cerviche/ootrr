@@ -76,6 +76,7 @@ pub struct Plan {
     pub bowl: crate::bombchu_open::Bowl,
     pub qol: crate::qol::Opts,
     pub treasure: bool,
+    pub tcg_keys: bool,
     pub day_skulls: bool,
     pub kit: crate::start_items::Kit,
     pub open: crate::open_world::Opts,
@@ -238,6 +239,9 @@ impl Plan {
         }
         out.extend(self.trials.logic());
         out.extend(self.arrows.logic());
+        if self.tcg_keys {
+            out.push(("shuffle_tcgkeys", "any"));
+        }
         if self.skulls != crate::slice::skulls::Mode::Off {
             out.push((crate::slice::skull_rules::KEY, crate::slice::skull_rules::ON));
         }
@@ -350,6 +354,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let qol: crate::qol::Opts = crate::qol::read(s, &mut bad);
     let npc: crate::npc_hints::Opts = crate::npc_hints::read(s, gates.zelda, &mut bad);
     let treasure: bool = crate::slice::treasure::mode(s, &mut bad);
+    let tcg_keys: bool = crate::slice::tcg_keys::mode(s, &mut bad);
     let day_skulls: bool = toggle(s, crate::slice::skull_day::SETTING, &mut bad);
     let open: crate::open_world::Opts = crate::open_world::read(s, &mut bad);
     let trials: crate::ganon_trials::Trials = crate::ganon_trials::read(s, &mut bad);
@@ -483,6 +488,9 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     if treasure {
         notes.push(crate::slice::treasure::NOTE.to_string());
     }
+    if tcg_keys {
+        notes.push(crate::slice::tcg_keys::NOTE.to_string());
+    }
     notes.extend(open.notes()?);
     notes.extend(difficulty.notes());
     if bridge {
@@ -531,7 +539,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(crate::medal_gate::LACS_NOTE.to_string());
     }
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
-    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, difficulty, trap_chests, arrows })
+    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, qol, treasure, tcg_keys, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, difficulty, trap_chests, arrows })
 }
 
 #[cfg(test)]

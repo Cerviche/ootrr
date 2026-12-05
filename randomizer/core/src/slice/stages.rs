@@ -27,7 +27,7 @@ pub struct Ctx<'a> {
 
 pub type Stage = fn(&mut Romfs, &Ctx, &mut Vec<Out>) -> Res<()>;
 
-pub const STAGES: [(&str, Stage); 37] = [
+pub const STAGES: [(&str, Stage); 38] = [
     ("boss heart chests", boss_hearts),
     ("trap chests", trap_chests),
     ("songs", songs),
@@ -41,6 +41,7 @@ pub const STAGES: [(&str, Stage); 37] = [
     ("potion keeper text", potion_text),
     ("silver rupee text", silver_text),
     ("boss souls", boss_souls),
+    ("treasure chest game keys", crate::slice::tcg_keys::stage),
     ("bean seller text", bean_seller_text),
     ("silver rupee rooms", silver_rooms),
     ("pouch", pouch),
@@ -70,6 +71,7 @@ pub const STAGES: [(&str, Stage); 37] = [
 fn key_log(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     let mut kp: crate::key_log::Plan = crate::key_log::plan(c.d, c.seed, c.p.souls)?;
     kp.events = crate::quest_events::plan(c.p);
+    kp.tcg = c.p.tcg_keys;
     crate::key_log::stage(rf, more, &kp)
 }
 

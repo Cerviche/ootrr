@@ -800,6 +800,7 @@ pub fn build() -> Schema {
         Setting::toggle(73, "shuffle_treasure_reward", "shuffle", "Treasure Chest Game reward", false)
             .tip("The Treasure Chest Game's Piece of Heart holds a random item. Only the first win gives it."),
     );
+    s.push(crate::slice::tcg_keys::setting());
     s.extend(crate::shops::plan::settings());
     s.push(
         Setting::choice(85, "shuffle_entrances", "shuffle", "Entrances", "off")

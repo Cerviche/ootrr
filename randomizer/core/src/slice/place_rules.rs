@@ -16,12 +16,13 @@ pub struct Spot<'a> {
 pub type Rule = fn(&Spot) -> Option<bool>;
 
 /// The rules the settings ask for: they stay when every item may go everywhere.
-pub const SETTING_RULES: [(&str, Rule); 8] = [
+pub const SETTING_RULES: [(&str, Rule); 9] = [
     ("ganon's boss key on the light arrows cutscene", lacs_key),
     ("dungeon rewards at the end of dungeons", end_of_dungeons),
     ("excluded locations", excluded),
     ("silver rupees", silver),
     ("boss souls", souls),
+    ("treasure chest game keys", crate::slice::tcg_keys::rule),
     ("adult trade items", adult_trade),
     ("skipped locations", skipped),
     ("song spots", songs),
