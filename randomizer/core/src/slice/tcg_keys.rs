@@ -25,7 +25,7 @@ pub const KEY_KIND: &str = "TCGSmallKey";
 
 pub const KEY_ACTOR: &str = "Obj_MiniGame_SmallKey";
 
-pub const NOTE: &str = "The Treasure Chest Game keys are shuffled. Each key found removes one more door of the game for good, in order from the entrance. The first paid game gives the salesman's item once. A key found inside the game opens its door the next time you enter. Untested in the game.";
+pub const NOTE: &str = "The Treasure Chest Game keys are shuffled. A key can sit in a chest, in a shop, at a scrub or Medigoron, in a pot or on the ground. Each key found opens one more door of the game for good, in order from the entrance. The first paid game gives the salesman's item once. A key found inside the game opens its door the next time you enter. Untested in the game.";
 
 pub const ROOMS: [u64; 10] = [
     1775586642693927992,
@@ -61,8 +61,15 @@ pub fn with(mut d: Data, on: bool) -> Data {
     d
 }
 
-fn windowless(d: &Data, name: &str) -> bool {
-    crate::start_state::KAKARIKO_LOCATIONS.contains(&name) || name == crate::flow_extra::MEDIGORON || d.flow.by_name(name).is_some_and(|l| crate::scrubs_a::is_a(l) || crate::scrubs_b::is_b(l))
+fn windowless(name: &str) -> bool {
+    crate::start_state::KAKARIKO_LOCATIONS.contains(&name)
+}
+
+pub fn once(d: &Data, name: &str) -> bool {
+    if crate::slice::copies::copies(d, name) < 2 {
+        return true;
+    }
+    !d.pots.has(name) && d.cat.by_name(name).is_some_and(|l| crate::slice::copies::plan(l).is_some())
 }
 
 pub fn rule(s: &Spot) -> Option<bool> {
@@ -70,7 +77,7 @@ pub fn rule(s: &Spot) -> Option<bool> {
         return None;
     }
     let i: &crate::slice::data::Item = s.d.item(s.item)?;
-    if i.kind == KEY_KIND && windowless(s.d, s.name) {
+    if i.kind == KEY_KIND && (windowless(s.name) || !once(s.d, s.name) || crate::slice::skulls::is_skull(s.d, s.name)) {
         return Some(false);
     }
     if s.name == SALESMAN && (BARRED.contains(&i.kind.as_str()) || !i.tiers.is_empty() || i.actor.is_none()) {
@@ -110,6 +117,25 @@ fn ask(name: String) -> Cont {
     Cont { items: vec![("GameDataName".to_string(), Val::Str(name)), ("Index".to_string(), Val::Int(-1))] }
 }
 
+pub const PACK_TAG: &str = "Market";
+
+pub const GET_TEXT: &str = "You found a Small Key for the Treasure Chest Game! One more door of the game stays open.";
+
+pub const SHELF_TEXT: &str = "A Small Key for the Treasure Chest Game. It opens one more door of the game for good.";
+
+pub fn doors(f: &mut Flow, end: u16) -> Res<u16> {
+    let (qa, qi): (u16, u16) = query_slot(f, HOLDER, ASK)?;
+    let (sa, si): (u16, u16) = action_slot(f, HOLDER, SET)?;
+    let (ia, ii): (u16, u16) = action_slot(f, HOLDER, crate::start_state::SET_INT)?;
+    let mut next: u16 = end;
+    for n in (1..=6).rev() {
+        let set: u16 = push(f, Kind::Action { next: end, actor: sa, act: si, params: Some(set_bool(door_flag(n))) })?;
+        let count: u16 = push(f, Kind::Action { next: set, actor: ia, act: ii, params: Some(set_count(n)) })?;
+        next = push(f, Kind::Switch { actor: qa, query: qi, cases: vec![Case { val: 0, ev: next }, Case { val: 1, ev: count }], params: Some(ask(door_flag(n))) })?;
+    }
+    Ok(next)
+}
+
 pub fn credit_window(b: &mut Bf) -> Res<()> {
     let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == GET_FLOW).ok_or(Error::Format("tcg keys: GetPouchContent has no flow, the game files differ"))?;
     if f.events.iter().any(|e| e.name == MARK) {
@@ -117,15 +143,7 @@ pub fn credit_window(b: &mut Bf) -> Res<()> {
     }
     let j: usize = f.entries.iter().position(|e| e.name == WINDOW_ENTRY).ok_or(Error::Format("tcg keys: GetPouchContent has no OpenGetWindow_MiniGame_SmallKey entry, the game files differ"))?;
     let old: u16 = f.entries[j].main;
-    let (qa, qi): (u16, u16) = query_slot(f, HOLDER, ASK)?;
-    let (sa, si): (u16, u16) = action_slot(f, HOLDER, SET)?;
-    let (ia, ii): (u16, u16) = action_slot(f, HOLDER, crate::start_state::SET_INT)?;
-    let mut next: u16 = old;
-    for n in (1..=6).rev() {
-        let set: u16 = push(f, Kind::Action { next: old, actor: sa, act: si, params: Some(set_bool(door_flag(n))) })?;
-        let count: u16 = push(f, Kind::Action { next: set, actor: ia, act: ii, params: Some(set_count(n)) })?;
-        next = push(f, Kind::Switch { actor: qa, query: qi, cases: vec![Case { val: 0, ev: next }, Case { val: 1, ev: count }], params: Some(ask(door_flag(n))) })?;
-    }
+    let next: u16 = doors(f, old)?;
     f.events[usize::from(next)].name = MARK.to_string();
     f.entries[j].main = next;
     Ok(())
@@ -364,9 +382,13 @@ pub fn stage(rf: &mut Romfs, c: &Ctx, outs: &mut Vec<Out>) -> Res<()> {
     crate::staging::edit_staged(rf, outs, c.work, SHUFFLE_GRAPH, false, graph_bytes)
 }
 
+pub fn medigoron(seed: &crate::settings::seed::SeedFile) -> bool {
+    seed.placements.get(crate::flow_extra::MEDIGORON).is_some_and(|i| i == KEY_ITEM)
+}
+
 pub fn setting() -> Setting {
     Setting::toggle(NUM, SETTING, "shuffle", "Treasure Chest Game keys", false)
-        .tip("The six Treasure Chest Game keys are shuffled into the item pool. Each key you find opens one more door in the game for good. Your first paid game gives a random item, and all ten room chests hold random items. Keys are not yet placed in shops, pots, on the ground or at Gold Skulltulas. Experimental. Untested in game.")
+        .tip("The six Treasure Chest Game keys are shuffled into the item pool. Each key you find opens one more door in the game for good. Your first paid game gives a random item, and all ten room chests hold random items. Keys are not placed at Gold Skulltulas. A key in a pot, crate, rock, grass tuft or beehive is lost if you do not pick it up, so save first. Experimental. Untested in game.")
 }
 
 pub fn mode(s: &Settings, bad: &mut Vec<String>) -> bool {
@@ -511,6 +533,7 @@ mod tests {
             (crate::scrubs_b::SETTING, Value::Bool(true)),
             ("skip_child_zelda", Value::Bool(true)),
             ("open_forest", Value::s("open")),
+            (crate::flow_extra::MERCHANTS_SETTING, Value::s("no_beans")),
         ])
     }
 
@@ -628,15 +651,18 @@ mod tests {
     }
 
     #[test]
-    fn the_rule_refuses_a_key_at_new_game_checks_scrubs_and_medigoron() {
+    fn the_rule_takes_a_key_at_scrubs_and_medigoron_and_still_refuses_it_at_new_game_checks() {
         let d: Data = Data::load().unwrap();
         let p: Plan = plan(&wide()).unwrap();
         let w: World = world_with(&d, &p.logic()).unwrap();
-        let a: &str = d.flow.locs.iter().find(|l| crate::scrubs_a::is_a(l) && w.loc(&l.name).is_some()).map(|l| l.name.as_str()).unwrap();
-        let b: &str = d.flow.locs.iter().find(|l| crate::scrubs_b::is_b(l) && w.loc(&l.name).is_some()).map(|l| l.name.as_str()).unwrap();
-        let mut spots: Vec<&str> = vec![a, b, crate::flow_extra::MEDIGORON];
-        spots.extend(crate::start_state::KAKARIKO_LOCATIONS);
-        for l in &spots {
+        assert!(d.flow.by_name(SCRUB_A).is_some_and(crate::scrubs_a::is_a));
+        assert!(d.flow.by_name(SCRUB_B).is_some_and(crate::scrubs_b::is_b));
+        for l in [SCRUB_A, SCRUB_B, crate::flow_extra::MEDIGORON] {
+            assert!(w.loc(l).is_some(), "{l} is not in the world");
+            assert_eq!(spot_rule(&d, &w, &p, KEY_ITEM, l), None, "{l}");
+            assert!(crate::slice::generate::allowed(&d, &w, &p, w.item(KEY_ITEM).unwrap(), w.loc(l).unwrap()), "{l}");
+        }
+        for l in crate::start_state::KAKARIKO_LOCATIONS {
             assert_eq!(spot_rule(&d, &w, &p, KEY_ITEM, l), Some(false), "{l}");
             assert!(!crate::slice::generate::allowed(&d, &w, &p, w.item(KEY_ITEM).unwrap(), w.loc(l).unwrap()), "{l}");
         }
@@ -673,17 +699,16 @@ mod tests {
         assert_eq!(keys.len(), 6, "seed {n}: {keys:?}");
         let mut away: bool = false;
         for k in &keys {
-            assert!(!crate::shops::is_loc(k), "seed {n}: key at shop {k}");
-            assert!(!d.flow.by_name(k).is_some_and(|l| crate::scrubs_a::is_a(l) || crate::scrubs_b::is_b(l)), "seed {n}: key at scrub {k}");
-            assert_ne!(k, crate::flow_extra::MEDIGORON, "seed {n}");
             assert!(!crate::start_state::KAKARIKO_LOCATIONS.contains(&k.as_str()), "seed {n}: key at {k}");
+            assert!(once(&d, k), "seed {n}: key at {k} where once is false");
+            assert!(!crate::slice::skulls::is_skull(&d, k), "seed {n}: key at Gold Skulltula {k}");
             away |= !d.cat.by_name(k).is_some_and(|l| l.kind == "chest");
         }
         away
     }
 
     #[test]
-    fn with_every_check_on_twenty_seeds_place_six_keys_only_where_a_window_shows_and_some_away_from_chests() {
+    fn with_every_check_on_twenty_seeds_place_six_keys_away_from_new_game_checks_and_unjoined_copies_and_some_away_from_chests() {
         let mut away: usize = 0;
         for n in 0..20 {
             away += usize::from(wide_seed(n));
@@ -2635,5 +2660,637 @@ mod tests {
         let (_, b): (Bf, Bf) = edited_tcg(&r, HAMMER);
         let mut s: Sim = tcg_sim(&r, &b);
         check_giveup_runs(&mut s);
+    }
+
+    fn door_walk(f: &Flow, base: usize, from: u16, open: usize) -> (BTreeSet<String>, u16) {
+        let mut at: u16 = from;
+        let mut out: BTreeSet<String> = BTreeSet::new();
+        for _ in 0..256 {
+            if usize::from(at) < base {
+                return (out, at);
+            }
+            let k: &Kind = &f.events[usize::from(at)].kind;
+            match k {
+                Kind::Switch { cases, .. } => {
+                    let n: String = text(k, "GameDataName").unwrap();
+                    let on: bool = (1..=open).any(|i| door(i) == n);
+                    at = cases.iter().find(|c| c.val == if on { 0 } else { 1 }).unwrap().ev;
+                }
+                Kind::Action { next, .. } => {
+                    let n: String = text(k, "GameDataName").unwrap();
+                    match k.params().and_then(|c| c.get("Value")) {
+                        Some(FVal::Int(v)) => out.insert(format!("{n}={v}")),
+                        _ => out.insert(n),
+                    };
+                    at = *next;
+                }
+                _ => panic!("unexpected event {k:?}"),
+            }
+        }
+        panic!("the door chain loops")
+    }
+
+    fn door_want(open: usize) -> BTreeSet<String> {
+        if open >= 6 {
+            return BTreeSet::new();
+        }
+        [door(open + 1), format!("{COUNT}={}", open + 1)].into_iter().collect()
+    }
+
+    #[test]
+    fn on_a_hand_built_flow_doors_sets_the_next_door_and_the_key_count_and_ends_at_the_given_event() {
+        let mut f: Flow = get_flow(&hand_with(true)).clone();
+        let base: usize = f.events.len();
+        let end: u16 = 1;
+        let first: u16 = doors(&mut f, end).unwrap();
+        assert!(usize::from(first) >= base, "doors returned an old event {first}");
+        for open in 0..=6 {
+            let (w, at): (BTreeSet<String>, u16) = door_walk(&f, base, first, open);
+            assert_eq!(w, door_want(open), "{open} doors open before");
+            assert_eq!(at, end, "{open} doors open before");
+        }
+    }
+
+    #[test]
+    fn on_a_hand_built_flow_doors_leaves_the_old_events_as_they_were() {
+        let old: Flow = get_flow(&hand_with(true)).clone();
+        let mut f: Flow = old.clone();
+        doors(&mut f, 0).unwrap();
+        assert_eq!(&f.events[..old.events.len()], &old.events[..]);
+        assert_eq!(f.entries, old.entries);
+    }
+
+    use crate::dungeon_packs::Pack as DPack;
+    use crate::slice::copies;
+    use crate::slice::key_spots;
+
+    const PACK_NAME: &str = "Obj_TCGKey_Market";
+    const POT: &str = "LLR Front Pot 3";
+    const GROUND: &str = "LLR Freestanding PoH";
+    const ONE_COPY: &str = "KF Kokiri Sword Chest";
+    const JOINED_POT: &str = "ZF Hidden Cave Pot 2";
+    const TWIN_POT: &str = "Spirit Temple Lobby Pot 1";
+    const JOINED_CHEST: &str = "KF West Ledge Chest";
+    const TWO_SCRUB: &str = "LW Deku Scrub Near Bridge";
+    const TWO_COW: &str = "DMT Cow Grotto Cow";
+    const SKULL: &str = "KF GS Know It All House";
+    const GET_FILES: [&str; 2] = ["Event/EventFlow/Dm_SY_Get.bfevfl.zs", "Event/EventFlow/Dm_SY_Get_WithoutPlayer.bfevfl.zs"];
+
+    fn holders() -> Settings {
+        on_with(&[("shuffle_pots", Value::s("all")), ("shuffle_crates", Value::s("all"))])
+    }
+
+    fn gen_with(s: &Settings, seed: &str, lines: &[String], spoiler: bool) -> crate::error::Res<Generated> {
+        let d: Data = Data::load().unwrap();
+        let o: GenOpts = GenOpts { plando: lines.iter().map(|p| crate::slice::plando::parse(p).unwrap()).collect(), spoiler, ..GenOpts::default() };
+        generate_data(&d, s, seed, &o)
+    }
+
+    fn key_at(loc: &str) -> String {
+        format!("{loc}={KEY_ITEM}")
+    }
+
+    fn tcg_pack() -> DPack {
+        DPack { kind: crate::dungeon_packs::Kind::Tcg, dungeon: PACK_TAG }
+    }
+
+    fn joined(d: &Data, name: &str) -> bool {
+        d.pots.get(name).or_else(|| d.cat.by_name(name)).and_then(copies::plan).is_some()
+    }
+
+    #[test]
+    fn a_key_may_lie_on_the_ground_and_in_a_pot_but_not_at_a_gold_skulltula_and_resolves_to_its_own_pack() {
+        let d: Data = Data::load().unwrap();
+        assert!(key_spots::placeable(&d, KEY_ITEM, key_spots::Spot::Free));
+        assert!(key_spots::placeable(&d, KEY_ITEM, key_spots::Spot::Pot));
+        assert!(!key_spots::placeable(&d, KEY_ITEM, key_spots::Spot::Skull));
+        let p: key_spots::Pick = key_spots::resolve(&d, KEY_ITEM, None).unwrap();
+        assert_eq!(p.pack, PACK_NAME);
+        assert_eq!(p.content, "Item_Dungeon_SmallKey");
+        assert!(p.args.iter().any(|a| a == "--own"), "{:?}", p.args);
+    }
+
+    #[test]
+    fn with_pots_and_crates_on_the_pot_rule_takes_a_key_at_a_pot() {
+        let d: Data = Data::load().unwrap();
+        assert!(d.pots.has(POT));
+        assert_eq!(crate::pot_slice::rules::at(&d, POT, KEY_ITEM), Some(true));
+    }
+
+    #[test]
+    fn the_examples_for_once_have_the_copies_they_stand_for_with_one_copy_pots_and_two_copy_pots() {
+        let d: Data = Data::load().unwrap();
+        assert_eq!(copies::copies(&d, ONE_COPY), 1);
+        assert_eq!(copies::copies(&d, POT), 1);
+        assert!(d.pots.has(POT));
+        for n in [JOINED_POT, JOINED_CHEST, TWIN_POT, TWO_SCRUB, TWO_COW] {
+            assert_eq!(copies::copies(&d, n), 2, "{n}");
+        }
+        assert!(joined(&d, JOINED_POT));
+        assert!(joined(&d, JOINED_CHEST));
+        assert!(d.pots.has(JOINED_POT));
+        assert!(d.pots.has(TWIN_POT));
+        assert!(!joined(&d, TWIN_POT));
+        assert!(!joined(&d, TWO_SCRUB));
+        assert!(!joined(&d, TWO_COW));
+        assert!(!d.pots.has(TWO_SCRUB) && !d.pots.has(TWO_COW));
+    }
+
+    #[test]
+    fn once_is_true_for_one_copy_a_one_copy_pot_and_a_joined_two_copy_chest_and_false_for_every_two_copy_pot_scrub_or_cow() {
+        let d: Data = Data::load().unwrap();
+        assert!(once(&d, ONE_COPY));
+        assert!(once(&d, GROUND));
+        assert!(once(&d, POT));
+        assert!(once(&d, JOINED_CHEST));
+        assert!(!once(&d, JOINED_POT));
+        assert!(!once(&d, TWIN_POT));
+        assert!(!once(&d, TWO_SCRUB));
+        assert!(!once(&d, TWO_COW));
+    }
+
+    fn every_spot() -> Settings {
+        on_with(&[
+            ("shuffle_chests", Value::s("all")),
+            ("shuffle_rewards", Value::s("supported")),
+            (crate::shops::plan::SETTING, Value::s("deals_4")),
+            (crate::scrubs_a::SETTING, Value::Bool(true)),
+            (crate::scrubs_b::SETTING, Value::Bool(true)),
+            (crate::slice::skulls::SETTING, Value::s(crate::slice::skulls::ALL)),
+            ("shuffle_pots", Value::s("all")),
+            ("shuffle_crates", Value::s("all")),
+            ("skip_child_zelda", Value::Bool(true)),
+            ("open_forest", Value::s("open")),
+        ])
+    }
+
+    #[test]
+    fn the_rule_refuses_a_key_wherever_once_is_false_and_at_every_gold_skulltula() {
+        let d: Data = Data::load().unwrap();
+        let p: Plan = plan(&every_spot()).unwrap();
+        let w: World = world_with(&d, &p.logic()).unwrap();
+        let names: Vec<String> = w.locs.iter().map(|l| l.name.clone()).collect();
+        let mut not_once: usize = 0;
+        let mut skulls: usize = 0;
+        for n in &names {
+            if !once(&d, n) {
+                not_once += 1;
+                assert_eq!(spot_rule(&d, &w, &p, KEY_ITEM, n), Some(false), "{n}: once is false");
+            }
+            if crate::slice::skulls::is_skull(&d, n) {
+                skulls += 1;
+                assert_eq!(spot_rule(&d, &w, &p, KEY_ITEM, n), Some(false), "{n}: a Gold Skulltula");
+            }
+        }
+        println!("{not_once} spots where once is false, {skulls} Gold Skulltulas");
+        assert!(names.iter().any(|n| n == TWO_SCRUB), "{TWO_SCRUB} is not in the world");
+        assert!(names.iter().any(|n| n == TWO_COW), "{TWO_COW} is not in the world");
+        assert!(not_once >= 2);
+        assert!(skulls > 0);
+        assert!(names.iter().any(|n| n == SKULL));
+        assert!(once(&d, JOINED_CHEST));
+        assert_eq!(spot_rule(&d, &w, &p, KEY_ITEM, JOINED_CHEST), None);
+    }
+
+    fn holder_seeds(start: usize) {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = holders();
+        let mut away: usize = 0;
+        for n in start..start + 5 {
+            let g: Generated = gen_with(&s, &format!("tcg holders {n}"), &[], false).unwrap_or_else(|e| panic!("seed {n}: {e}"));
+            let back: SeedFile = SeedFile::parse(&g.seed_file.to_text()).unwrap();
+            assert_eq!(back.placements, g.seed_file.placements, "seed {n}");
+            let keys: Vec<String> = keys_at(&g);
+            assert_eq!(keys.len(), 6, "seed {n}: {keys:?}");
+            for k in &keys {
+                assert!(once(&d, k), "seed {n}: key at {k} where once is false");
+                assert!(!crate::slice::skulls::is_skull(&d, k), "seed {n}: key at Gold Skulltula {k}");
+                if d.pots.has(k) || d.cat.by_name(k).is_some_and(crate::slice::pickups::on_ground) {
+                    away += 1;
+                }
+            }
+        }
+        println!("seeds {start} to {}: {away} keys in holders or on the ground", start + 4);
+        assert!(away > 0, "seeds {start} to {}: no key in a holder or on the ground", start + 4);
+    }
+
+    parts!(holder_seeds, holder_seeds_0_to_4 = 0, holder_seeds_5_to_9 = 5, holder_seeds_10_to_14 = 10, holder_seeds_15_to_19 = 15);
+
+    #[test]
+    fn a_plando_key_at_a_two_copy_pot_is_refused_and_at_a_one_copy_pot_is_placed() {
+        for p in [JOINED_POT, TWIN_POT] {
+            let r: crate::error::Res<Generated> = gen_with(&holders(), "tcg two copy pot", &[key_at(p)], false);
+            let e: String = match r {
+                Ok(g) => panic!("a key at {p} was not refused: {:?}", g.seed_file.placements.get(p)),
+                Err(e) => e.to_string(),
+            };
+            assert!(e.contains(&format!("cannot be placed at {p}")), "the error does not refuse the key at {p}: {e}");
+        }
+        let g: Generated = gen_with(&holders(), "tcg one copy pot", &[key_at(POT)], false).unwrap();
+        assert_eq!(g.seed_file.placements.get(POT).map(|s| s.as_str()), Some(KEY_ITEM));
+    }
+
+    fn pot_and_ground() -> Generated {
+        gen_with(&holders(), "tcg pot and ground", &[key_at(POT), key_at(GROUND)], true).unwrap()
+    }
+
+    #[test]
+    fn a_plando_key_in_a_pot_and_on_the_ground_puts_the_key_pack_in_placed_picked_up_and_credits() {
+        let d: Data = Data::load().unwrap();
+        let g: Generated = pot_and_ground();
+        assert_eq!(g.seed_file.placements.get(POT).map(|s| s.as_str()), Some(KEY_ITEM));
+        assert_eq!(g.seed_file.placements.get(GROUND).map(|s| s.as_str()), Some(KEY_ITEM));
+        assert!(crate::dungeon_packs::picked_up(&d, &g.seed_file).contains(&tcg_pack()));
+        assert!(crate::dungeon_packs::placed(&d, &g.seed_file).contains(&tcg_pack()));
+        let c: std::collections::BTreeMap<String, DPack> = crate::dungeon_packs::credits(&d, &g.seed_file);
+        assert_eq!(c.get(PACK_NAME), Some(&tcg_pack()));
+    }
+
+    #[test]
+    fn the_spoiler_lists_a_key_in_a_pot_and_on_the_ground_as_the_key_pack_with_the_lost_item_note() {
+        let g: Generated = pot_and_ground();
+        let t: String = g.spoiler.expect("no spoiler");
+        let at: usize = t.find("Key items at pickup spots").expect("no Key items at pickup spots section");
+        let part: &str = &t[at..];
+        let entry = |l: &str| -> String { part.lines().find(|x| x.starts_with(&format!("  {l}: "))).unwrap_or_else(|| panic!("{l} is not listed: {part}")).to_string() };
+        let pot: String = entry(POT);
+        let ground: String = entry(GROUND);
+        for line in [&pot, &ground] {
+            assert!(line.contains(&format!(" as {PACK_NAME} (")), "{line}");
+        }
+        assert!(pot.contains("lost if not picked up"), "{pot}");
+        assert!(!ground.contains("lost"), "{ground}");
+        assert!(part.contains(key_spots::LOST), "{part}");
+    }
+
+    #[test]
+    fn with_every_key_at_a_chest_placed_holds_no_key_pack() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = with(true);
+        let lines: Vec<String> = away_spots(&s).iter().map(|l| key_at(l)).collect();
+        let g: Generated = gen_with(&s, "tcg all chests", &lines, false).unwrap();
+        let keys: Vec<String> = keys_at(&g);
+        assert_eq!(keys.len(), 6, "{keys:?}");
+        for k in &keys {
+            assert!(d.cat.by_name(k).is_some_and(|l| l.kind == "chest"), "{k}");
+        }
+        assert!(!crate::dungeon_packs::placed(&d, &g.seed_file).contains(&tcg_pack()));
+        assert!(!crate::dungeon_packs::picked_up(&d, &g.seed_file).contains(&tcg_pack()));
+        assert!(!crate::dungeon_packs::credits(&d, &g.seed_file).contains_key(PACK_NAME));
+    }
+
+    #[test]
+    fn a_plando_key_at_a_gold_skulltula_is_refused_with_an_error_naming_it_and_the_same_settings_without_it_generate() {
+        let s: Settings = on_with(&[(crate::slice::skulls::SETTING, Value::s(crate::slice::skulls::ALL))]);
+        let r: crate::error::Res<Generated> = gen_with(&s, "tcg skull", &[key_at(SKULL)], false);
+        let e: String = match r {
+            Ok(g) => panic!("a key at {SKULL} was not refused: {:?}", g.seed_file.placements.get(SKULL)),
+            Err(e) => e.to_string(),
+        };
+        assert!(e.contains(&format!("cannot be placed at {SKULL}")), "the error does not refuse the key at {SKULL}: {e}");
+        let g: Generated = gen_with(&s, "tcg skull", &[], false).unwrap();
+        assert_eq!(keys_at(&g).len(), 6);
+        assert_ne!(g.seed_file.placements.get(SKULL).map(|x| x.as_str()), Some(KEY_ITEM));
+    }
+
+    fn holders_build() -> Option<(PathBuf, &'static Build)> {
+        let r: PathBuf = real()?;
+        static B: OnceLock<Build> = OnceLock::new();
+        let b: &'static Build = B.get_or_init(|| make(&r, &holders(), "tcg pot and ground", &[key_at(POT), key_at(GROUND)], "hold"));
+        Some((r, b))
+    }
+
+    fn mod_names(r: &PathBuf, b: &Built, needle: &[u8]) -> Vec<String> {
+        let mut rf: Romfs = Romfs::open(r).unwrap();
+        let mut all: Vec<PathBuf> = Vec::new();
+        files_under(&b.root, &mut all);
+        let mut out: Vec<String> = Vec::new();
+        for p in &all {
+            let z: Vec<u8> = std::fs::read(p).unwrap();
+            let raw: Vec<u8> = if p.extension().is_some_and(|e| e == "zs") { rf.zs.decompress(&z).unwrap() } else { z };
+            if raw.windows(needle.len()).any(|w| w == needle) || p.to_string_lossy().contains(std::str::from_utf8(needle).unwrap()) {
+                out.push(p.display().to_string());
+            }
+        }
+        out
+    }
+
+    fn asks_pack(k: &Kind) -> bool {
+        matches!(k, Kind::Switch { .. }) && text(k, "GameDataName").as_deref() == Some(crate::dungeon_packs::PICKED) && text(k, "Value").as_deref() == Some(PACK_NAME)
+    }
+
+    fn past_asks(f: &Flow, from: u16) -> u16 {
+        let mut at: u16 = from;
+        while let Some(Kind::Switch { cases, .. }) = f.events.get(usize::from(at)).map(|e| &e.kind) {
+            if text(&f.events[usize::from(at)].kind, "GameDataName").as_deref() != Some(crate::dungeon_packs::PICKED) {
+                break;
+            }
+            at = cases.iter().find(|c| c.val == 1).unwrap().ev;
+        }
+        at
+    }
+
+    fn is_door_data(n: &str) -> bool {
+        n.starts_with("OOTRR_TCG_Door_") || n == COUNT
+    }
+
+    fn door_steps(f: &Flow, base: usize, from: u16, open: usize) -> (BTreeSet<String>, u16) {
+        let mut at: u16 = from;
+        let mut out: BTreeSet<String> = BTreeSet::new();
+        for _ in 0..256 {
+            let k: &Kind = &f.events[usize::from(at)].kind;
+            let n: String = text(k, "GameDataName").unwrap_or_default();
+            if usize::from(at) < base || !is_door_data(&n) {
+                return (out, at);
+            }
+            match k {
+                Kind::Switch { cases, .. } => {
+                    let on: bool = (1..=open).any(|i| door(i) == n);
+                    at = cases.iter().find(|c| c.val == if on { 0 } else { 1 }).unwrap().ev;
+                }
+                Kind::Action { next, .. } => {
+                    match k.params().and_then(|c| c.get("Value")) {
+                        Some(FVal::Int(v)) => out.insert(format!("{n}={v}")),
+                        _ => out.insert(n),
+                    };
+                    at = *next;
+                }
+                _ => return (out, at),
+            }
+        }
+        panic!("the door chain loops")
+    }
+
+    #[test]
+    fn a_build_with_a_key_in_a_pot_and_on_the_ground_hooks_both_get_flows_for_the_key_pack() {
+        let Some((r, x)) = holders_build() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        for ((flow, i, _), file) in crate::dungeon_packs::GETS.iter().zip(GET_FILES) {
+            let van: Bf = Bf::parse(&rf.read_zs(file).unwrap()).unwrap();
+            let vf: &Flow = van.flows.iter().find(|f| f.name == *flow).unwrap();
+            let base: usize = vf.events.len();
+            let Kind::Action { .. } = vf.events[*i].kind else { panic!("{flow} event {i} is not an action") };
+            let bf: Bf = mod_flow(&r, &x.b, file);
+            let f: &Flow = bf.flows.iter().find(|f| f.name == *flow).unwrap();
+            let asks: Vec<usize> = (0..f.events.len()).filter(|&j| asks_pack(&f.events[j].kind)).collect();
+            assert_eq!(asks.len(), 1, "{flow}: switches on {PACK_NAME}: {asks:?}");
+            let Kind::Action { next: first, .. } = f.events[*i].kind else { panic!("{flow} event {i} is not an action in the mod") };
+            assert!(reach_from(f, first).contains(&(asks[0] as u16)), "{flow}: the pouch add does not reach the {PACK_NAME} switch");
+            let Kind::Switch { cases, .. } = &f.events[asks[0]].kind else { panic!() };
+            let yes: u16 = cases.iter().find(|c| c.val == 0).unwrap().ev;
+            let rest: u16 = past_asks(f, cases.iter().find(|c| c.val == 1).unwrap().ev);
+            for open in [0usize, 2, 6] {
+                assert_eq!(door_steps(f, base, yes, open), (door_want(open), rest), "{flow} {open} doors open before");
+            }
+        }
+        assert!(mod_rel(&x.b, "Pack/Actor/Obj_TCGKey_Market.pack.zs").is_file(), "the mod has no key pack");
+    }
+
+    #[test]
+    fn a_build_with_every_key_at_a_chest_writes_no_key_pack_no_text_and_no_get_chain_for_it() {
+        let Some((r, x)) = away() else { return };
+        let d: Data = Data::load().unwrap();
+        assert!(!x.seed.placements.iter().any(|(l, i)| i == KEY_ITEM && !d.cat.by_name(l).is_some_and(|c| c.kind == "chest")));
+        let named: Vec<String> = mod_names(&r, &x.b, PACK_NAME.as_bytes());
+        assert!(named.is_empty(), "files that name {PACK_NAME}: {named:?}");
+        assert!(!mod_rel(&x.b, "Pack/Actor/Obj_TCGKey_Market.pack.zs").exists());
+    }
+
+    const SHOP_KEY_SLOT: &str = "KF Shop Right Side Bottom Left";
+    const SHOP_FIRE_SLOT: &str = "KF Shop Right Side Top Left";
+    const FIRE_KEY: &str = "Small Key (Fire Temple)";
+    const FIRE_PACK: &str = "Obj_SmallKey_FireTemple";
+    const SHOP_GRANT: (&str, &str) = ("Npc_EventStarter", "EventTriggerGetItemAtShop");
+
+    fn deals() -> Settings {
+        on_with(&[(crate::shops::plan::SETTING, Value::s("deals_4")), ("shuffle_smallkeys", Value::s("keysanity"))])
+    }
+
+    fn shop_build() -> Option<(PathBuf, &'static Build)> {
+        let r: PathBuf = real()?;
+        static B: OnceLock<Build> = OnceLock::new();
+        let b: &'static Build = B.get_or_init(|| make(&r, &deals(), "tcg shop", &[key_at(SHOP_KEY_SLOT), format!("{SHOP_FIRE_SLOT}={FIRE_KEY}")], "shop"));
+        Some((r, b))
+    }
+
+    fn is_grant(f: &Flow, k: &Kind) -> bool {
+        match k {
+            Kind::Action { actor, act, .. } => f.actors.get(usize::from(*actor)).is_some_and(|a| a.name == SHOP_GRANT.0 && a.actions.get(usize::from(*act)).is_some_and(|x| x == SHOP_GRANT.1)),
+            _ => false,
+        }
+    }
+
+    fn sale_asks(f: &Flow, from: u16) -> (Vec<(String, u16)>, u16) {
+        let mut at: u16 = from;
+        let mut out: Vec<(String, u16)> = Vec::new();
+        for _ in 0..64 {
+            let k: &Kind = &f.events[usize::from(at)].kind;
+            let cases: &Vec<Case> = match k {
+                Kind::Switch { cases, .. } if text(k, "GameDataName").as_deref() == Some(crate::dungeon_packs::ON_SALE) => cases,
+                _ => return (out, at),
+            };
+            out.push((text(k, "Value").unwrap(), cases.iter().find(|c| c.val == 0).unwrap().ev));
+            at = cases.iter().find(|c| c.val == 1).unwrap().ev;
+        }
+        panic!("the sale chain loops")
+    }
+
+    fn sets_until(f: &Flow, from: u16, end: u16) -> BTreeSet<String> {
+        let mut at: u16 = from;
+        let mut out: BTreeSet<String> = BTreeSet::new();
+        for _ in 0..16 {
+            if at == end {
+                return out;
+            }
+            let k: &Kind = &f.events[usize::from(at)].kind;
+            let Kind::Action { next, .. } = k else { panic!("event {at} on the way to {end} is not an action: {k:?}") };
+            out.insert(text(k, "GameDataName").unwrap());
+            at = *next;
+        }
+        panic!("the credit from {from} never reaches {end}")
+    }
+
+    #[test]
+    fn a_shop_selling_a_dungeon_key_and_a_tcg_key_credits_both_in_one_chain_after_each_grant_and_rewrites_byte_for_byte() {
+        let Some((r, x)) = shop_build() else { return };
+        assert_eq!(x.seed.placements.get(SHOP_KEY_SLOT).map(|s| s.as_str()), Some(KEY_ITEM));
+        assert_eq!(x.seed.placements.get(SHOP_FIRE_SLOT).map(|s| s.as_str()), Some(FIRE_KEY));
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let raw: Vec<u8> = mod_raw(&mut rf, &x.b, crate::dungeon_packs::SHOP_FLOW).expect("the mod has no DisplayShop");
+        let b: Bf = Bf::parse(&raw).unwrap();
+        assert!(b.write().unwrap() == raw, "the mod's DisplayShop does not rewrite byte for byte");
+        let f: &Flow = &b.flows[0];
+        let grants: Vec<usize> = (0..f.events.len()).filter(|&i| is_grant(f, &f.events[i].kind)).collect();
+        assert_eq!(grants.len(), crate::dungeon_packs::SHOP_GRANTS, "{grants:?}");
+        let fire: BTreeSet<String> = ["DungeonInfo.FireTemple.SmallKeyNum", "DungeonInfo.FireTemple.SmallKeyTotalNum", "DungeonInfo.FireTemple.IsGetSmallKeyOnce"].iter().map(|s| s.to_string()).collect();
+        for g in grants {
+            let Kind::Action { next: first, .. } = f.events[g].kind else { panic!("grant {g} is not an action") };
+            let (asks, then): (Vec<(String, u16)>, u16) = sale_asks(f, first);
+            assert_eq!(asks.iter().filter(|a| a.0 == PACK_NAME).count(), 1, "grant {g}: {asks:?}");
+            assert_eq!(asks.iter().filter(|a| a.0 == FIRE_PACK).count(), 1, "grant {g}: {asks:?}");
+            let tcg_hit: u16 = asks.iter().find(|a| a.0 == PACK_NAME).unwrap().1;
+            for open in [0usize, 2, 6] {
+                assert_eq!(door_steps(f, 0, tcg_hit, open), (door_want(open), then), "grant {g}: {open} doors open before");
+            }
+            let fire_hit: u16 = asks.iter().find(|a| a.0 == FIRE_PACK).unwrap().1;
+            assert_eq!(sets_until(f, fire_hit, then), fire, "grant {g}");
+        }
+        let tcg_asks: usize = f.events.iter().filter(|e| matches!(e.kind, Kind::Switch { .. }) && text(&e.kind, "GameDataName").as_deref() == Some(crate::dungeon_packs::ON_SALE) && text(&e.kind, "Value").as_deref() == Some(PACK_NAME)).count();
+        assert_eq!(tcg_asks, crate::dungeon_packs::SHOP_GRANTS);
+    }
+
+    #[test]
+    fn a_key_on_a_kokiri_shop_shelf_builds_a_shelf_actor_from_the_key_pack() {
+        let Some((_, x)) = shop_build() else { return };
+        assert_eq!(x.seed.placements.get(SHOP_KEY_SLOT).map(|s| s.as_str()), Some(KEY_ITEM));
+        assert!(crate::shops::table().unwrap().shop("KF Shop").unwrap().keepers.len() > 1);
+        let stem: String = crate::shelf::shelf_name(PACK_NAME, 0);
+        let stem: &str = stem.strip_suffix('0').unwrap();
+        let shelves: Vec<String> = std::fs::read_dir(mod_rel(&x.b, "Pack/Actor")).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).filter(|n| n.starts_with(stem)).collect();
+        assert_eq!(shelves.len(), 1, "shelf actors for {PACK_NAME}: {shelves:?}");
+        assert!(mod_rel(&x.b, "Pack/Actor/Obj_TCGKey_Market.pack.zs").is_file(), "the mod has no key pack");
+    }
+
+    fn shop_seeds(start: usize) {
+        let s: Settings = on_with(&[(crate::shops::plan::SETTING, Value::s("deals_4"))]);
+        let mut sold: usize = 0;
+        for n in start..start + 5 {
+            let g: Generated = gen_with(&s, &format!("tcg shops {n}"), &[], false).unwrap_or_else(|e| panic!("seed {n}: {e}"));
+            let back: SeedFile = SeedFile::parse(&g.seed_file.to_text()).unwrap();
+            assert_eq!(back.placements, g.seed_file.placements, "seed {n}");
+            let keys: Vec<String> = keys_at(&g);
+            assert_eq!(keys.len(), 6, "seed {n}: {keys:?}");
+            sold += keys.iter().filter(|k| crate::shops::is_loc(k)).count();
+        }
+        println!("seeds {start} to {}: {sold} keys sold as shop deals", start + 4);
+        assert!(sold > 0, "seeds {start} to {}: no key is a shop deal", start + 4);
+    }
+
+    parts!(shop_seeds, shop_seeds_0_to_4 = 0, shop_seeds_5_to_9 = 5, shop_seeds_10_to_14 = 10, shop_seeds_15_to_19 = 15);
+
+    const SCRUB_A: &str = "DMC Deku Scrub";
+    const SCRUB_B: &str = "LW Deku Scrub Grotto Rear";
+    const CHU: &str = "Bombchus (10)";
+    const SHOP_FILE: &str = "Event/EventFlow/SimpleShop.bfevfl.zs";
+
+    fn sellers() -> Settings {
+        on_with(&[
+            (crate::scrubs_a::SETTING, Value::Bool(true)),
+            (crate::scrubs_b::SETTING, Value::Bool(true)),
+            ("shuffle_rewards", Value::s("supported")),
+            (crate::flow_extra::SETTING, Value::Bool(true)),
+            (crate::flow_extra::MERCHANTS_SETTING, Value::s("no_beans")),
+        ])
+    }
+
+    fn medi_only() -> Settings {
+        on_with(&[("shuffle_rewards", Value::s("supported")), (crate::flow_extra::SETTING, Value::Bool(true)), (crate::flow_extra::MERCHANTS_SETTING, Value::s("no_beans"))])
+    }
+
+    fn seed_at(s: &Settings, loc: &str, item: &str, seed: &str) -> SeedFile {
+        let g: Generated = gen_with(s, seed, &[format!("{loc}={item}")], false).unwrap_or_else(|e| panic!("{item} at {loc}: {e}"));
+        assert_eq!(g.seed_file.placements.get(loc).map(|x| x.as_str()), Some(item));
+        g.seed_file
+    }
+
+    #[test]
+    fn the_tip_says_no_key_at_gold_skulltulas_warns_that_a_key_in_a_holder_is_lost_and_ends_untested() {
+        let t: String = setting().tip.to_string();
+        let low: String = t.to_lowercase();
+        assert!(t.ends_with("Untested in game."), "{t}");
+        assert!(!t.contains(';'), "{t}");
+        assert!(!t.contains('\u{2014}'), "{t}");
+        let skull: &str = t.split(". ").find(|x| x.contains("Gold Skulltula")).unwrap_or_else(|| panic!("no sentence on Gold Skulltulas: {t}"));
+        assert!(skull.contains("not"), "{skull}");
+        for w in ["shop", "pot", "ground"] {
+            assert!(!skull.to_lowercase().contains(w), "the Gold Skulltula sentence still refuses {w}: {skull}");
+        }
+        for w in ["pot", "crate", "rock", "grass", "beehive", "lost", "pick", "save first"] {
+            assert!(low.contains(w), "the tip does not say {w}: {t}");
+        }
+    }
+
+    #[test]
+    fn the_note_says_a_key_can_sit_in_a_shop_at_a_scrub_in_a_pot_or_on_the_ground_and_opens_one_door() {
+        let low: String = NOTE.to_lowercase();
+        for w in ["shop", "scrub", "pot", "ground"] {
+            assert!(low.contains(w), "NOTE does not say {w}: {NOTE}");
+        }
+        assert!(low.split(". ").any(|x| x.contains("key") && x.contains("one") && x.contains("door")), "{NOTE}");
+    }
+
+    #[test]
+    fn a_plando_key_at_a_one_time_scrub_builds_and_its_sale_names_the_minigame_key() {
+        let d: Data = on_data();
+        let s: SeedFile = seed_at(&sellers(), SCRUB_A, KEY_ITEM, "tcg scrub a");
+        let (_, _, cs): (Vec<crate::slice::edit::Target>, usize, Vec<Choice>) = targets(&d, &s).unwrap();
+        let sold: Vec<&Choice> = cs.iter().filter(|c| c.location == SCRUB_A).collect();
+        assert_eq!(sold.len(), 1, "{:?}", cs.iter().map(|c| (&c.location, &c.item)).collect::<Vec<_>>());
+        assert_eq!(sold[0].item, KEY_ACTOR);
+    }
+
+    #[test]
+    fn a_plando_key_at_a_menu_scrub_builds_sells_the_minigame_key_and_adds_no_location_credit() {
+        let d: Data = on_data();
+        let s: SeedFile = seed_at(&sellers(), SCRUB_B, KEY_ITEM, "tcg scrub b");
+        let jobs: Vec<crate::scrubs_b::Job> = crate::scrubs_b::jobs(&d, &s).unwrap();
+        let mine: Vec<&crate::scrubs_b::Job> = jobs.iter().filter(|j| j.scrub.location == SCRUB_B).collect();
+        assert_eq!(mine.len(), 1, "{:?}", jobs.iter().map(|j| &j.scrub.location).collect::<Vec<_>>());
+        assert_eq!(mine[0].sale.actor, KEY_ACTOR);
+        assert_eq!(crate::gift_keys::credited(d.item(KEY_ITEM).unwrap()), None);
+    }
+
+    #[test]
+    fn a_plando_key_at_medigoron_builds() {
+        let s: SeedFile = seed_at(&medi_only(), crate::flow_extra::MEDIGORON, KEY_ITEM, "tcg medigoron");
+        let back: SeedFile = SeedFile::parse(&s.to_text()).unwrap();
+        assert_eq!(back.placements.get(crate::flow_extra::MEDIGORON).map(|x| x.as_str()), Some(KEY_ITEM));
+    }
+
+    #[test]
+    fn medigoron_is_true_only_when_the_key_is_placed_at_medigoron() {
+        let key: SeedFile = seed_at(&medi_only(), crate::flow_extra::MEDIGORON, KEY_ITEM, "tcg medigoron key");
+        assert!(medigoron(&key));
+        let chu: SeedFile = seed_at(&medi_only(), crate::flow_extra::MEDIGORON, CHU, "tcg medigoron chu");
+        assert!(!medigoron(&chu));
+        let away: SeedFile = seed_at(&medi_only(), SALESMAN, KEY_ITEM, "tcg medigoron away");
+        assert_ne!(away.placements.get(crate::flow_extra::MEDIGORON).map(|x| x.as_str()), Some(KEY_ITEM));
+        assert!(!medigoron(&away));
+    }
+
+    #[test]
+    fn a_build_with_a_key_at_medigoron_sends_every_pouch_room_answer_to_the_sale() {
+        let Some(r) = real() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let van: Bf = Bf::parse(&rf.read_zs(SHOP_FILE).unwrap()).unwrap();
+        let Kind::Switch { cases: vc, .. } = &van.flows[0].events[crate::ocarina_hold::ROOM.0].kind else { panic!("SimpleShop event 15 is not a switch in the game") };
+        let sell: u16 = vc.iter().find(|c| c.val == 0).unwrap().ev;
+        assert!(vc.iter().any(|c| c.ev != sell), "the game's pouch room question already sells on every answer");
+        let x: Build = make(&r, &medi_only(), "tcg medigoron key", &[format!("{}={KEY_ITEM}", crate::flow_extra::MEDIGORON)], "medi");
+        assert_eq!(x.seed.placements.get(crate::flow_extra::MEDIGORON).map(|s| s.as_str()), Some(KEY_ITEM));
+        let b: Bf = mod_flow(&r, &x.b, SHOP_FILE);
+        let e: &Event = &b.flows[0].events[crate::ocarina_hold::ROOM.0];
+        assert_eq!(e.name, crate::ocarina_hold::ROOM.1);
+        let Kind::Switch { cases, .. } = &e.kind else { panic!("SimpleShop event 15 is not a switch in the mod") };
+        assert_eq!(cases.len(), vc.len());
+        for c in cases {
+            assert_eq!(c.ev, sell, "case {} does not go to the sale", c.val);
+        }
+    }
+
+    #[test]
+    fn a_build_with_a_bombchu_at_medigoron_keeps_the_pouch_room_question() {
+        let Some(r) = real() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let van: Bf = Bf::parse(&rf.read_zs(SHOP_FILE).unwrap()).unwrap();
+        let Kind::Switch { cases: vc, .. } = &van.flows[0].events[crate::ocarina_hold::ROOM.0].kind else { panic!("SimpleShop event 15 is not a switch in the game") };
+        let want: Vec<(u32, u16)> = vc.iter().map(|c| (c.val, c.ev)).collect();
+        let x: Build = make(&r, &medi_only(), "tcg medigoron chu", &[format!("{}={CHU}", crate::flow_extra::MEDIGORON)], "chu");
+        assert_eq!(x.seed.placements.get(crate::flow_extra::MEDIGORON).map(|s| s.as_str()), Some(CHU));
+        let b: Bf = mod_flow(&r, &x.b, SHOP_FILE);
+        let e: &Event = &b.flows[0].events[crate::ocarina_hold::ROOM.0];
+        assert_eq!(e.name, crate::ocarina_hold::ROOM.1);
+        let Kind::Switch { cases, .. } = &e.kind else { panic!("SimpleShop event 15 is not a switch in the mod") };
+        assert_eq!(cases.iter().map(|c| (c.val, c.ev)).collect::<Vec<(u32, u16)>>(), want);
     }
 }
