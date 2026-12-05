@@ -244,21 +244,21 @@ fn zr_front_wall(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 }
 
 fn child_temple_walls(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    if c.p.temple_walls {
+    if c.p.blockages {
         crate::child_temple_walls::stage(rf, more, c.work)?;
     }
     Ok(())
 }
 
 fn adult_deku_tree(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    if c.p.no_logic {
+    if c.p.blockages {
         crate::adult_deku_tree::stage(rf, more, c.work)?;
     }
     Ok(())
 }
 
 fn adult_well(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    if c.p.no_logic {
+    if c.p.blockages {
         crate::adult_well::stage(rf, more, c.work)?;
     }
     Ok(())

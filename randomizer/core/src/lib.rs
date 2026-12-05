@@ -38,6 +38,7 @@ pub mod zr_front_wall;
 pub mod child_temple_walls;
 pub mod adult_deku_tree;
 pub mod adult_well;
+pub mod dungeon_blockages;
 pub mod door_open;
 pub mod dungeon_fixes;
 pub mod dungeon_scenes;
