@@ -651,7 +651,10 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     crate::ganon_door::stage(&mut rf, &mut late, &work, &crate::ganon_door::needs(p.master_sword, p.qol.skip_escape, p.souls.ganon()))?;
     if p.npc.has(crate::npc_hints::Kind::Skulltulas) {
-        crate::skull_dad::stage(&mut rf, &mut late, &work)?;
+        crate::skull_dad::stage(&mut rf, &mut late, &work, p.skull_repeat.map_or(100, |r| i32::from(r.tokens)))?;
+    }
+    if let Some(r) = p.skull_repeat.as_ref() {
+        crate::skull_repeat::stage(&mut rf, &mut late, &work, r)?;
     }
     if p.qol.free_scarecrow {
         crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::qol::scarecrow::FLOW, crate::qol::scarecrow::patch_flow)?;

@@ -23,6 +23,11 @@
 //!     placement GroupGUID at 0x40.
 //!   - the last section is a nested Phive file whose offsets count from its own start, so it can
 //!     move.
+//!   - section 0, a fixed-size block that counts the lists: the actors as a u32 at 0xc010, and,
+//!     where sections 18 and 19 are the water lists, the boxes and cylinders as u16s at 0xc03a and
+//!     0xc03e and again as u32s 16 and 12 bytes before its end. The game sizes the actor table
+//!     from that count, not from section 1, so a count left behind breaks every lookup by hash:
+//!     baked collision then never turns off (Kakariko's doors stayed shut as walls).
 
 use crate::error::{Error, Res};
 
@@ -44,6 +49,13 @@ pub const WATER_CYLINDER: usize = 112;
 pub const WATER_ACTOR: usize = 0x38;
 pub const WATER_GROUP: usize = 0x40;
 const NO_BODY: u32 = u32::MAX;
+/// Where section 0 counts the actors, and the water boxes and cylinders (u16).
+const ACTOR_COUNT: usize = 0xc010;
+const BOX_COUNT: usize = 0xc03a;
+const CYLINDER_COUNT: usize = 0xc03e;
+/// The u32 water counts, measured back from the end of section 0.
+const BOX_COUNT_END: usize = 16;
+const CYLINDER_COUNT_END: usize = 12;
 
 fn u32_at(b: &[u8], o: usize) -> Res<u32> {
     b.get(o..o + 4).map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]])).ok_or(Error::Format("static compound: the file ends early"))
@@ -181,6 +193,27 @@ impl Tile {
         Ok((0..s.len() / size).map(|i| &s[size * i..size * (i + 1)]).filter(|r| u64_at(r, WATER_ACTOR) == h).map(|r| r.to_vec()).collect())
     }
 
+    /// A count in section 0, `w` bytes wide.
+    fn count(&self, at: usize, w: usize) -> Res<usize> {
+        let b: &[u8] = self.secs[0].get(at..at + w).ok_or(Error::Format("static compound: section 0 is too short for its counts"))?;
+        Ok(if w == 2 { u16::from_le_bytes([b[0], b[1]]) as usize } else { u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize })
+    }
+
+    /// Raises a count in section 0 from `n`, the length of its list before one more is added.
+    fn bump(&mut self, at: usize, w: usize, n: usize) -> Res<()> {
+        if self.count(at, w)? != n {
+            return Err(Error::Format("static compound: section 0 does not count the list where expected"));
+        }
+        let m: u32 = u32::try_from(n + 1).map_err(|_| Error::Format("static compound: a list is too long"))?;
+        if w == 2 {
+            let x: u16 = u16::try_from(m).map_err(|_| Error::Format("static compound: a list is too long"))?;
+            self.secs[0][at..at + 2].copy_from_slice(&x.to_le_bytes());
+        } else {
+            self.secs[0][at..at + 4].copy_from_slice(&m.to_le_bytes());
+        }
+        Ok(())
+    }
+
     /// Adds an actor with no body, after the others, and rebuilds the hash table.
     pub fn add_actor(&mut self, h: u64, srt: u32) -> Res<()> {
         self.full()?;
@@ -194,6 +227,7 @@ impl Tile {
         e.extend_from_slice(&srt.to_le_bytes());
         e.resize(ACTOR, 0);
         let n: usize = self.secs[ACTORS].len() / ACTOR;
+        self.bump(ACTOR_COUNT, 4, n)?;
         self.secs[ACTORS].truncate(n * ACTOR);
         self.secs[ACTORS].extend_from_slice(&e);
         pad16(&mut self.secs[ACTORS]);
@@ -219,6 +253,13 @@ impl Tile {
             return Err(Error::Format("static compound: a water record names an actor the tile lacks"));
         }
         let n: usize = self.secs[sec].len() / size;
+        let end: usize = self.secs[0].len();
+        let (short, long) = if sec == WATER_BOXES { (BOX_COUNT, end - BOX_COUNT_END) } else { (CYLINDER_COUNT, end - CYLINDER_COUNT_END) };
+        if self.count(short, 2)? != n || self.count(long, 4)? != n {
+            return Err(Error::Format("static compound: the tile does not count its water where expected"));
+        }
+        self.bump(short, 2, n)?;
+        self.bump(long, 4, n)?;
         self.secs[sec].truncate(n * size);
         self.secs[sec].extend_from_slice(rec);
         pad16(&mut self.secs[sec]);

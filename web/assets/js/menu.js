@@ -13,10 +13,43 @@ import { tip_button, hide as hide_tip } from "./tooltip.js";
 import { ap_page } from "./ap.js";
 
 const TRACKER = "https://br00ty.github.io/ootrr_tracker/";
+const DISCORD = "https://discord.gg/jJ5V3NA2GM";
+const RELEASES = "https://github.com/ootrando/ootrr/releases";
+const WIDE = new Set(["seed", "archipelago"]);
+const OUT = "M4.5 2H2v8h8V7.5M7 2h3v3M10 2 5.5 6.5";
+const DISCORD_MARK =
+  "M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.38-.44.87-.61 1.25a18.3 18.3 0 0 0-5.49 0 12.6 12.6 0 0 0-.62-1.25.08.08 0 0 0-.08-.04 19.7 19.7 0 0 0-4.88 1.52.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.05 19.9 19.9 0 0 0 5.99 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.23-1.99a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.89.08.08 0 0 1 0-.13l.37-.29a.07.07 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.07.07 0 0 1 .08.01l.37.29a.08.08 0 0 1 0 .13c-.6.35-1.22.65-1.87.89a.08.08 0 0 0-.04.11c.36.7.77 1.36 1.22 1.99a.08.08 0 0 0 .08.03 19.8 19.8 0 0 0 6-3.03.08.08 0 0 0 .03-.06c.5-5.18-.84-9.67-3.55-13.66a.06.06 0 0 0-.03-.03ZM8.02 15.33c-1.18 0-2.16-1.09-2.16-2.42s.96-2.42 2.16-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.33-.96 2.42-2.16 2.42Zm7.97 0c-1.18 0-2.15-1.09-2.15-2.42s.95-2.42 2.15-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.33-.95 2.42-2.16 2.42Z";
 
 function tracker_link() {
   const v = (state.info && state.info.version) || "";
   return v.includes("nightly") ? `${TRACKER}nightly/` : TRACKER;
+}
+
+function version_text(v) {
+  const m = /^(\d+\.\d+\.\d+)-nightly\.\d+\.(\d+)$/.exec(v);
+  return m ? `v${m[1]} \u00b7 nightly ${m[2]}` : `v${v}`;
+}
+
+function version_link(v) {
+  return /^\d+\.\d+\.\d+$/.test(v) ? `${RELEASES}/tag/v${v}` : RELEASES;
+}
+
+function icon(box, d, filled) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  const look = filled ? { fill: "currentColor" } : { fill: "none", stroke: "currentColor", "stroke-width": "1.6" };
+  for (const [k, v] of Object.entries({ viewBox: box, "aria-hidden": "true", ...look })) svg.setAttribute(k, v);
+  const p = document.createElementNS(ns, "path");
+  p.setAttribute("d", d);
+  svg.append(p);
+  return svg;
+}
+
+function track_section() {
+  return section("Tracker", [
+    h("p", { class: "msub" }, "Follow this seed in the tracker while you play."),
+    h("div", { class: "row" }, h("a", { class: "btn primary", href: tracker_link(), target: "_blank", rel: "noopener" }, "Open the tracker")),
+  ]);
 }
 
 let pages = [];
@@ -386,8 +419,6 @@ function set_query(v) {
 
 function nav_items() {
   const out = [{ heading: "Configuration", id: "config", label: "Configuration" }];
-  if (state.result || busy()) out.push({ heading: "Configuration", id: "seed", label: "Seed" });
-  out.push({ heading: "Configuration", id: "archipelago", label: "Archipelago" });
   for (const p of pages) {
     if (p.id === "cosmetics") continue;
     out.push({ heading: p.heading, id: p.id, label: p.label });
@@ -464,7 +495,7 @@ function sidebar() {
     $("#side"),
     h("div", { class: "msearch" }, h("div", { class: "mfind" }, search_icon(), find)),
     h("nav", { class: "mnav", "aria-label": "Settings pages" }),
-    h("div", { class: "mfoot" }, reset, h("a", { class: "btn small", href: tracker_link(), target: "_blank", rel: "noopener" }, "Tracker")),
+    h("div", { class: "mfoot" }, reset),
   );
   document.addEventListener("keydown", (e) => {
     const t = document.activeElement && document.activeElement.tagName;
@@ -476,6 +507,38 @@ function sidebar() {
 }
 
 let top = {};
+let last_settings = "config";
+
+function to_tab(id) {
+  set_query("");
+  go(id);
+}
+
+function tabs() {
+  const tab = (id, label) => h("button", { type: "button", class: "mtab", "data-tab": id, onclick: () => to_tab(id === "settings" ? last_settings : id) }, label);
+  const dot = h("span", { class: "mdot", hidden: true, title: "A seed is ready" });
+  const seed = tab("seed", "Seed");
+  seed.append(dot);
+  const nav = h(
+    "nav",
+    { class: "mtabs", "aria-label": "Sections" },
+    tab("settings", "Settings"),
+    seed,
+    tab("archipelago", "Archipelago"),
+    h("a", { class: "mtab", href: tracker_link(), target: "_blank", rel: "noopener" }, "Tracker", icon("0 0 12 12", OUT, false)),
+  );
+  return { nav, dot };
+}
+
+function draw_tabs() {
+  const id = current_page();
+  if (!WIDE.has(id)) last_settings = id;
+  const on = WIDE.has(id) ? id : "settings";
+  for (const b of document.querySelectorAll(".mtab[data-tab]")) b.setAttribute("aria-current", b.dataset.tab === on ? "page" : "false");
+  top.dot.hidden = !state.result || busy();
+  const app = $(".app");
+  if (app) app.classList.toggle("wide", WIDE.has(id));
+}
 
 function topbar() {
   const schema = state.schema;
@@ -493,7 +556,7 @@ function topbar() {
   const imp_btn = h("button", { type: "button", class: "btn", "aria-expanded": "false" }, "Import");
   const gen = h("button", { type: "button", class: "btn primary", id: "m_generate" }, "Generate");
   gen.onclick = () => {
-    go("seed");
+    to_tab("seed");
     generate();
   };
 
@@ -536,15 +599,24 @@ function topbar() {
     }
   };
 
+  const v = (state.info && state.info.version) || "";
+  const ver = v ? h("a", { class: "mver", href: version_link(v), target: "_blank", rel: "noopener", title: `OOTRR ${v}. Open the release notes.` }, version_text(v)) : null;
+  const t = tabs();
+  const discord = h("a", { class: "btn", href: DISCORD, target: "_blank", rel: "noopener", title: "Talk, report bugs and share seeds", "aria-label": "Join the Discord" }, icon("0 0 24 24", DISCORD_MARK, true), h("span", null, "Join the Discord"));
   const box = $("#topbar");
-  box.append(
+  $(".mbrand", box).after(...[ver].filter(Boolean));
+  box.append(t.nav, h("span", { class: "msp" }), h("div", { class: "mact" }, discord, gen));
+  const tools = h(
+    "div",
+    { class: "mtools" },
     h("label", { class: "mfield", for: "m_preset" }, "Preset", preset),
     h("span", { id: "theme-slot" }),
     changed_n,
-    h("div", { class: "mstring" }, str, copy_btn, imp_btn, gen),
+    h("div", { class: "mstring" }, str, copy_btn, imp_btn),
   );
-  box.after(bar);
-  top = { preset, changed_n, str, copy_btn, gen };
+  box.after(tools);
+  tools.after(bar);
+  top = { preset, changed_n, str, copy_btn, gen, dot: t.dot };
 }
 
 const refresh_str = debounce(async () => {
@@ -588,7 +660,7 @@ export function start_menu() {
     const [top, grid] = config_page("mods", "Mods", "Merge the seed with the other mods you play with");
     return [top, h("p", { class: "notice warn mwarn" }, "Experimental. Merging the seed with other mods is new and only partly tested in the game. If a merged seed misbehaves, build it again with no mods folder and report it on the Discord."), grid];
   }));
-  register("seed", screen(() => [head("Seed", state.result ? `Seed ${state.result.seed}` : ""), ...render_seed(show)]));
+  register("seed", screen(() => [head("Seed", state.result ? `Seed ${state.result.seed}` : ""), ...render_seed(show, state.result ? track_section() : null)]));
   register("plando", screen(plando_page));
   register("archipelago", screen(() => [head("Archipelago", "Play your seed in a multiworld with other games"), ...ap_page()]));
   for (const p of pages) if (p.id !== "cosmetics") register(p.id, screen(() => settings_page(p)));
@@ -596,11 +668,13 @@ export function start_menu() {
   on_show(() => {
     draw_nav();
     draw_top();
+    draw_tabs();
   });
   on_change(() => draw_top());
   on_run(() => {
     draw_top();
     draw_nav();
+    draw_tabs();
     if (current_page() === "seed" && !query.trim()) show();
   });
 }
