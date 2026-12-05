@@ -31,6 +31,13 @@ const POUCH: &str = "PouchSystemActor";
 const EXISTS: &str = "EventQueryIsExistInPouch";
 const GAME: &str = "GameSystemActor";
 const WAITER: &str = "EventSystemActor";
+const PLAYER: &str = "Player_Event";
+const STATE: &str = "EventQueryCheckPlayerState";
+const CLIMBING: i32 = 3;
+const CLIMB_OFF: &str = "EventTriggerPlayerClimbOff";
+const ON_GROUND: &str = "EventPlayerWaitOnGround";
+const LANDING: i32 = 120;
+const PUT_AWAY: &str = "EventPlayerPutAway";
 const WAIT: &str = "EventWait";
 const SETTING_TEMPLATE: &str = "CrumblingGanonCastle_Arrive";
 const ANALYZED_TEMPLATE: &str = "NaviLockOnHint";
@@ -216,6 +223,24 @@ pub fn hook_shop(b: &mut Bf, names: &[String]) -> Res<usize> {
     Ok(sites.len())
 }
 
+fn waits() -> Cont {
+    Cont { items: vec![("IsWaitEnd".to_string(), Val::Bool(1))] }
+}
+
+pub fn settle(f: &mut Flow, then: u16) -> Res<u16> {
+    let (pl, away): (u16, u16) = action_slot(f, PLAYER, PUT_AWAY)?;
+    let (_, off): (u16, u16) = action_slot(f, PLAYER, CLIMB_OFF)?;
+    let (qp, state): (u16, u16) = crate::start_state::query_slot(f, PLAYER, STATE)?;
+    let (g, ground): (u16, u16) = action_slot(f, GAME, ON_GROUND)?;
+    let put: u16 = push(f, Kind::Action { next: then, actor: pl, act: away, params: Some(waits()) })?;
+    let mut land: Cont = waits();
+    land.items.push(("TimeOutFrame".to_string(), Val::Int(LANDING)));
+    let land: u16 = push(f, Kind::Action { next: put, actor: g, act: ground, params: Some(land) })?;
+    let drop: u16 = push(f, Kind::Action { next: land, actor: pl, act: off, params: None })?;
+    let ask: Cont = Cont { items: vec![("State".to_string(), Val::Int(CLIMBING))] };
+    push(f, Kind::Switch { actor: qp, query: state, cases: vec![Case { val: 0, ev: land }, Case { val: 1, ev: drop }], params: Some(ask) })
+}
+
 pub fn add_event(b: &mut Bf, fakes: &[String]) -> Res<()> {
     let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == GIVE_FLOW).ok_or(E::Format("the give flow has no flow of its name"))?;
     if f.entries.iter().any(|e| e.name == EVENT) {
@@ -228,7 +253,7 @@ pub fn add_event(b: &mut Bf, fakes: &[String]) -> Res<()> {
     let clear: u16 = idx(f.events.len())?;
     f.events.push(Event { name: format!("{EVENT}_Clear"), kind: Kind::Action { next: clear + 1, actor: g, act: rm, params: None } });
     f.events.push(Event { name: format!("{EVENT}_Make"), kind: Kind::Action { next: NONE, actor: g, act: mk, params: Some(Cont { items: vec![("ActorName".to_string(), Val::Str(crate::frost::sensor::NAME.to_string()))] }) } });
-    let mut next: u16 = clear;
+    let mut next: u16 = settle(f, clear)?;
     for n in fakes.iter().rev() {
         let out: Cont = Cont {
             items: vec![
