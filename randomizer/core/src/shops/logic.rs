@@ -62,6 +62,7 @@ pub fn rule_of(old: &str, more: &[&str]) -> String {
 
 pub fn patch(s: &mut Spec, l: &Layout) -> Res<usize> {
     let t: &Table = table()?;
+    let skull: Option<u8> = crate::skull_repeat::shop_wallets(&s.settings);
     let mut n: usize = 0;
     for f in s.regions.iter_mut() {
         let Json::Arr(regions) = f else {
@@ -85,7 +86,11 @@ pub fn patch(s: &mut Spec, l: &Layout) -> Res<usize> {
                     let Json::Str(old) = rule else {
                         return Err(E::Msg(format!("shops: the rule of {name} is not text")));
                     };
-                    *old = rule_of(old, &extra(t, p));
+                    let mut more: Vec<&'static str> = extra(t, p);
+                    if skull.is_some_and(|m| price::wallets(p.price) >= m) {
+                        more.push(crate::skull_repeat::shop_rule());
+                    }
+                    *old = rule_of(old, &more);
                     n += 1;
                 }
             }
