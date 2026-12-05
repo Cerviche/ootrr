@@ -62,9 +62,13 @@ pub fn sources() -> Vec<String> {
     vec![src_model(), pack_of(TEMPLATE), pack_of(ANIM_ACTOR), pack_of(RELIEF)]
 }
 
-fn q(d: &[u8], o: usize) -> Res<usize> {
+fn u64_at(d: &[u8], o: usize) -> Res<u64> {
     let b: [u8; 8] = d.get(o..o + 8).ok_or(E::Format("triforce model: read past the end"))?.try_into().map_err(|_| E::Format("triforce model: bad read"))?;
-    usize::try_from(u64::from_le_bytes(b)).map_err(|_| E::Format("triforce model: offset too large"))
+    Ok(u64::from_le_bytes(b))
+}
+
+fn q(d: &[u8], o: usize) -> Res<usize> {
+    usize::try_from(u64_at(d, o)?).map_err(|_| E::Format("triforce model: offset too large"))
 }
 
 fn u32_at(d: &[u8], o: usize) -> Res<u32> {
@@ -238,7 +242,7 @@ fn glow_offsets(d: &[u8]) -> Res<(usize, usize)> {
     let mut intensity: Option<usize> = None;
     let mut colour: Option<usize> = None;
     for i in 0..usize::from(u16_at(d, sa + 0x4A)?) {
-        let h: u64 = q(d, arr + 24 * i + 8)? as u64;
+        let h: u64 = u64_at(d, arr + 24 * i + 8)?;
         let off: usize = usize::from(u16_at(d, arr + 24 * i + 16)?);
         let ty: u16 = u16_at(d, arr + 24 * i + 18)?;
         if h == GLOW_INTENSITY_HASH && ty == 12 {
