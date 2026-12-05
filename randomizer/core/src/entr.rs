@@ -199,7 +199,7 @@ mod tests {
             ("child", "b", 0x68ad_41cf_7b62_3b42),
             ("child", "c", 0xccf4_1c10_5ca3_0cd6),
             ("adult", "a", 0xa3de_f0a4_bd10_4a50),
-            ("adult", "b", 0xa3f5_c045_1014_b981),
+            ("adult", "b", 0xa9e4_0672_5bf0_ed11),
             ("adult", "c", 0xeccd_2648_7eba_a460),
         ];
         let mut got: Vec<(&str, &str, u64)> = Vec::new();

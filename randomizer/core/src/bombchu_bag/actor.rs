@@ -186,7 +186,7 @@ mod tests {
     use super::*;
 
     fn romfs() -> Option<Romfs> {
-        let root: std::path::PathBuf = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from).filter(|p| p.join("Pack").is_dir())?;
+        let root: std::path::PathBuf = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from).filter(|p| p.join("Pack").is_dir())?;
         Romfs::open(&root).ok()
     }
 

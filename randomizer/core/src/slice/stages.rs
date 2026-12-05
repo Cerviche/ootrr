@@ -27,7 +27,7 @@ pub struct Ctx<'a> {
 
 pub type Stage = fn(&mut Romfs, &Ctx, &mut Vec<Out>) -> Res<()>;
 
-pub const STAGES: [(&str, Stage); 37] = [
+pub const STAGES: [(&str, Stage); 43] = [
     ("boss heart chests", boss_hearts),
     ("trap chests", trap_chests),
     ("songs", songs),
@@ -39,6 +39,7 @@ pub const STAGES: [(&str, Stage); 37] = [
     ("fishing pond text", fishing_text),
     ("minigame prize text", prize_text),
     ("potion keeper text", potion_text),
+    ("potion bug replay", potion_replay),
     ("silver rupee text", silver_text),
     ("boss souls", boss_souls),
     ("bean seller text", bean_seller_text),
@@ -55,17 +56,29 @@ pub const STAGES: [(&str, Stage); 37] = [
     ("water temple gate", water_gate),
     ("lake hylia tree wall", lake_tree_wall),
     ("zora river front wall", zr_front_wall),
+    ("child temple walls", child_temple_walls),
+    ("adult deku tree mouth", adult_deku_tree),
+    ("adult bottom of the well", adult_well),
+    ("water temple exit", water_temple_exit),
     ("medallion gate", medal_gate),
     ("fire temple gorons", fire_gorons),
     ("start reward and flags", start_reward),
     ("starting items", start_items),
     ("dpad items", dpad),
     ("pot rows", pot_rows),
+    ("triforce hunt", triforce),
     ("start defaults", start_defaults),
     ("scrub rows", scrub_rows),
     ("debug location names", debug_names),
     ("threads of time keys", key_log),
 ];
+
+fn triforce(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
+    match c.p.triforce {
+        Some(h) => crate::triforce::stage(rf, h, c.work, more),
+        None => Ok(()),
+    }
+}
 
 fn key_log(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     let mut kp: crate::key_log::Plan = crate::key_log::plan(c.d, c.seed, c.p.souls)?;
@@ -136,6 +149,14 @@ fn prize_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 }
 fn potion_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     crate::flow_extra::potion_line::stage_text(rf, c.work, more)
+}
+
+/// After the potion keeper text: both edit the keeper's texts, chained through `more`.
+fn potion_replay(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
+    if c.p.no_logic {
+        crate::flow_extra::potion_replay::stage(rf, c.work, more)?;
+    }
+    Ok(())
 }
 
 fn boss_souls(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
@@ -220,6 +241,34 @@ fn lake_tree_wall(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 
 fn zr_front_wall(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     crate::zr_front_wall::stage(rf, more, c.work)
+}
+
+fn child_temple_walls(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
+    if c.p.temple_walls {
+        crate::child_temple_walls::stage(rf, more, c.work)?;
+    }
+    Ok(())
+}
+
+fn adult_deku_tree(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
+    if c.p.no_logic {
+        crate::adult_deku_tree::stage(rf, more, c.work)?;
+    }
+    Ok(())
+}
+
+fn adult_well(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
+    if c.p.no_logic {
+        crate::adult_well::stage(rf, more, c.work)?;
+    }
+    Ok(())
+}
+
+fn water_temple_exit(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
+    if c.p.no_logic {
+        crate::water_temple_exit::stage(rf, more, c.work)?;
+    }
+    Ok(())
 }
 
 fn pedestal(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
@@ -309,6 +358,7 @@ fn start_defaults(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
         edits.extend(crate::qol::skull_kid_session::defaults());
     }
     edits.push(crate::always::exp());
+    edits.extend(c.p.skull_repeat.map(|r| r.exp()));
     edits.extend(c.p.bowl.exp());
     edits.extend(crate::trap_rooms::edits());
     edits.extend(crate::dungeon_scenes::edits());

@@ -20,6 +20,7 @@ pub mod item;
 pub mod mailbox;
 pub mod markers;
 pub mod medal;
+pub mod pack;
 pub mod patch;
 pub mod pickup;
 pub mod saved;

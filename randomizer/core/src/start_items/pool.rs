@@ -19,7 +19,7 @@ fn gone_kinds(p: &Plan) -> Vec<&'static str> {
     if p.keys.boss == Keep::Start {
         out.push("BossKey");
     }
-    if p.keys.ganon == Keep::Start {
+    if p.keys.ganon == Keep::Start || p.keys.ganon == Keep::Triforce {
         out.push("GanonBossKey");
     }
     out

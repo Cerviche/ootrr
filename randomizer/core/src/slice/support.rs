@@ -23,6 +23,7 @@ pub enum Keep {
     Start,
     /// Ganon's Boss Key only: given by the Light Arrows cutscene (crate::lacs_key).
     Lacs,
+    Triforce,
 }
 
 impl Keep {
@@ -95,6 +96,7 @@ pub struct Plan {
     pub lacs: Option<crate::medal_gate::Goal>,
     /// crate::rainbow_bridge: Some(n) when the bridge waits for n dungeon rewards.
     pub rainbow: Option<crate::medal_gate::Goal>,
+    pub triforce: Option<crate::triforce::Hunt>,
     pub trials: crate::ganon_trials::Trials,
     pub door: crate::door_gate::Opts,
     pub nocturne: bool,
@@ -111,6 +113,14 @@ pub struct Plan {
     pub trap_chests: bool,
     pub arrows: crate::arrow_gimmicks::Opts,
     pub age: crate::start_age::Age,
+    /// logic_rules = no_logic: the fill ignores the logic (crate::slice::no_logic).
+    pub no_logic: bool,
+    /// crate::slice::no_logic::GUARD: with No Logic, reroll fills that lock an item behind itself.
+    pub lockout_guard: bool,
+    /// crate::child_temple_walls: No Logic with entrances shuffled.
+    pub temple_walls: bool,
+    pub places: crate::progression_places::Opts,
+    pub skull_repeat: Option<crate::skull_repeat::Repeat>,
 }
 
 pub use crate::slice::unsupported::not_yet;
@@ -235,6 +245,9 @@ impl Plan {
         if self.gates.zelda {
             out.push((crate::open_world::zelda::SKIP, "true"));
         }
+        if self.no_logic {
+            out.push((crate::slice::no_logic::LOGIC_KEY, "true"));
+        }
         out.extend(self.qol.logic());
         out.extend(self.open.logic());
         out.extend(crate::open_world::trade::LOGIC);
@@ -279,12 +292,18 @@ impl Plan {
         if let Some(n) = self.rainbow {
             out.extend(crate::rainbow_bridge::logic(n));
         }
+        if let Some(h) = self.triforce {
+            out.extend(h.logic());
+        }
         out.extend(self.door.logic());
         if self.rewards.potion {
             out.push((crate::flow_extra::potion::KEY, crate::flow_extra::potion::ON));
         }
         if self.day_skulls {
             out.push((crate::slice::skull_day::KEY, crate::slice::skull_day::ON));
+        }
+        if let Some(r) = self.skull_repeat {
+            out.extend(r.logic());
         }
         out
     }
@@ -322,7 +341,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let chests: Mode = chest_mode(s, &mut bad);
     let world: pu::Free = pu::mode(s, &mut bad);
     let drops: crate::pot_slice::Drops = crate::pot_slice::plan::read(s, &mut bad);
-    let keys: di::Keys = di::Keys::read(s, &mut bad);
+    let mut keys: di::Keys = di::Keys::read(s, &mut bad);
     di::chest_guard(s, chests, [keys.small, keys.boss, keys.ganon, keys.map], &mut bad);
     let mut rewards: crate::flow_extra::Rewards = crate::flow_extra::Rewards::read(s, &mut bad);
     let hearts: bool = toggle(s, "shuffle_boss_hearts", &mut bad);
@@ -378,6 +397,11 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let souls: crate::boss_souls::Mode = crate::boss_souls::mode(s, qol.navi, &mut bad);
     let lacs: Option<crate::medal_gate::Goal> = crate::medal_gate::read_lacs(s, keys.ganon, &mut bad);
     let rainbow: Option<crate::medal_gate::Goal> = crate::rainbow_bridge::read(s, &mut bad);
+    let mut triforce: Option<crate::triforce::Hunt> = crate::triforce::read(s, &mut bad);
+    match triforce.as_mut() {
+        Some(h) => crate::triforce::settle(h, &mut keys.ganon, rainbow, lacs, &mut bad),
+        None => crate::triforce::needs_hunt(rainbow, lacs, &mut bad),
+    }
     let mut door: crate::door_gate::Opts = crate::door_gate::read(s, gates.door, &mut bad);
     let adult_door: bool = crate::start_age::adjust(age, &mut door, rewards.dungeon_rewards);
     let nocturne: bool = crate::nocturne_gate::read(s, &mut bad);
@@ -403,8 +427,14 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let master_sword: bool = toggle(s, crate::master_sword::SETTING, &mut bad);
     let trap_chests: bool = toggle(s, crate::frost::SETTING, &mut bad);
     let arrows: crate::arrow_gimmicks::Opts = crate::arrow_gimmicks::Opts { blue: toggle(s, crate::arrow_gimmicks::BLUE, &mut bad), sun: toggle(s, crate::arrow_gimmicks::SUN, &mut bad) };
+    let no_logic: bool = crate::slice::no_logic::read(s, &mut bad);
+    let lockout_guard: bool = no_logic && toggle(s, crate::slice::no_logic::GUARD, &mut bad);
+    // An unbuildable entrance mode is refused where the entrances are chosen (crate::entr::choose).
+    let temple_walls: bool = no_logic && crate::entr::mode::read(s).is_ok_and(|m| m != crate::entr::mode::Mode::Off);
     let given: Vec<&'static str> = crate::start_age::gifts(age, &door, songs != Songs::Off, ocarinas && rewards.on, &mut kit);
     let excluded: Vec<String> = s.items("disabled_locations").map(|v| v.to_vec()).unwrap_or_default();
+    let places: crate::progression_places::Opts = crate::progression_places::read(s, &mut bad);
+    let skull_repeat: Option<crate::skull_repeat::Repeat> = crate::skull_repeat::read(s, &mut bad);
     if !bad.is_empty() {
         let lines: Vec<String> = bad.iter().map(|b| format!("  {b}")).collect();
         return Err(E::Msg(format!(
@@ -427,6 +457,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         (true, crate::fire_gorons::NOTE),
         (true, crate::dungeon_scenes::NOTE),
         (true, crate::open_world::trade::NOTE),
+        (true, crate::open_world::cucco_reset::NOTE),
         (intro, "The new game intro is skipped. The opening movie and the wake up scene are bypassed, and the harmless first-visit scenes of the areas are marked as played."),
         (start.reward != Reward::Off, "You start the game with one random Stone or Medallion."),
         (!start.pouch.is_empty(), "The ticked Kokiri Sword, Deku Shield or Slingshot is added to the pouch when a new game starts. A ticked Big or Biggest Bullet Bag brings the Slingshot with it."),
@@ -510,6 +541,9 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     if souls.ganon() {
         notes.push(crate::boss_souls::GANON_NOTE.to_string());
     }
+    if let Some(h) = triforce {
+        notes.push(h.note());
+    }
     if rainbow.is_some() {
         notes.push(crate::rainbow_bridge::NOTE.to_string());
     }
@@ -520,6 +554,19 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     notes.push(crate::water_gate::NOTE.to_string());
     notes.push(crate::lake_tree_wall::NOTE.to_string());
     notes.push(crate::zr_front_wall::NOTE.to_string());
+    if no_logic {
+        notes.push(crate::slice::no_logic::NOTE.to_string());
+        notes.push(crate::flow_extra::potion_replay::NOTE.to_string());
+        notes.push(crate::adult_deku_tree::NOTE.to_string());
+        notes.push(crate::adult_well::NOTE.to_string());
+        notes.push(crate::water_temple_exit::NOTE.to_string());
+    }
+    if lockout_guard {
+        notes.push(crate::slice::no_logic::GUARD_NOTE.to_string());
+    }
+    if temple_walls {
+        notes.push(crate::child_temple_walls::NOTE.to_string());
+    }
     if short {
         notes.push(crate::short_get::NOTE.to_string());
     }
@@ -534,6 +581,9 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     }
     if master_sword {
         notes.push(crate::master_sword::NOTE.to_string());
+    }
+    if skull_repeat.is_some() {
+        notes.push(crate::skull_repeat::NOTE.to_string());
     }
     if lacs.is_some() {
         notes.push(crate::lacs_key::NOTE.to_string());
@@ -550,7 +600,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     }
     notes.extend(given.iter().map(|n| n.to_string()));
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
-    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, difficulty, trap_chests, arrows, age })
+    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, temple_walls, skull_repeat, age })
 }
 
 #[cfg(test)]
@@ -565,7 +615,7 @@ mod tests {
         assert_eq!(p.keys.map, Keep::Dungeon);
         assert!(p.intro);
         assert!(p.story && p.endings);
-        assert_eq!(p.notes.len(), 32);
+        assert_eq!(p.notes.len(), 33);
         assert!(p.notes.iter().any(|n| n == crate::chu_drops::NOTE), "Bombchu drops are always on");
         assert!(p.notes.iter().any(|n| n == crate::lake_tree_wall::NOTE));
         assert!(p.notes.iter().any(|n| n == crate::zr_front_wall::NOTE));
@@ -641,7 +691,7 @@ mod tests {
         let p: Plan = plan(&s).unwrap();
         assert!(!p.gates.kakariko);
         assert_eq!(p.logic(), [&[("open_forest", "open")][..], &OWN_KEYS, &[(crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
-        assert!(!p.notes.iter().any(|n| n.contains("Kakariko")));
+        assert!(!p.notes.iter().any(|n| n.contains("Kakariko") && n != crate::open_world::cucco_reset::NOTE), "only the always-on Cucco note may name Kakariko");
     }
 
     #[test]
@@ -1112,7 +1162,7 @@ mod tests {
                 Opts { need: Need::Vanilla, song: true, only: false, open: false, moat: false },
                 base.to_vec(),
                 flags.clone(),
-                32,
+                33,
                 vec![crate::door_gate::ALTAR_NOTE, crate::door_gate::VANILLA_NOTE, crate::door_gate::ESCAPE_DUNGEONS_NOTE],
             ),
             (
@@ -1120,7 +1170,7 @@ mod tests {
                 Opts { need: Need::Stones, song: true, only: false, open: false, moat: false },
                 [&base[..], &[("door_of_time_condition", "stones")]].concat(),
                 flags.clone(),
-                32,
+                33,
                 vec![crate::door_gate::ALTAR_NOTE, crate::door_gate::NOTE, crate::door_gate::ESCAPE_NOTE],
             ),
             (
@@ -1128,7 +1178,7 @@ mod tests {
                 Opts { need: Need::Vanilla, song: true, only: true, open: false, moat: true },
                 [&base[..], &[("door_of_time_escape", "moat"), ("open_door_of_time", "sot")]].concat(),
                 flags.clone(),
-                32,
+                33,
                 vec![crate::door_gate::MOAT_NOTE, crate::door_gate::ALTAR_NOTE, crate::door_gate::SONG_ONLY_NOTE],
             ),
             (
@@ -1136,7 +1186,7 @@ mod tests {
                 Opts { need: Need::Vanilla, song: true, only: false, open: true, moat: true },
                 [&[("open_door_of_time", "open")][..], &base[..], &[("door_of_time_escape", "moat")]].concat(),
                 [&[(DOOR_OPENED.to_string(), true)][..], &flags[..]].concat(),
-                31,
+                32,
                 vec![crate::door_gate::MOAT_NOTE],
             ),
         ];
@@ -1251,7 +1301,7 @@ mod tests {
     #[test]
     fn a_child_start_keeps_its_kit_notes_and_pool_for_the_same_settings() {
         let mut cases: Vec<(String, Settings, usize, bool)> = Vec::new();
-        for (door, n) in [(crate::door_gate::SONG_ONLY, 32), (crate::door_gate::VANILLA, 32), (crate::door_gate::STONES, 32), (crate::door_gate::OPEN, 31)] {
+        for (door, n) in [(crate::door_gate::SONG_ONLY, 33), (crate::door_gate::VANILLA, 33), (crate::door_gate::STONES, 33), (crate::door_gate::OPEN, 32)] {
             for (songs, extra) in [("off", 0), ("anywhere", 1), ("own", 1)] {
                 let mut s: Settings = aged("child", door);
                 s.set("shuffle_songs", Value::s(songs)).unwrap();
@@ -1260,7 +1310,7 @@ mod tests {
         }
         let mut oc: Settings = aged("child", crate::door_gate::STONES);
         oc.set(crate::slice::pick::OCARINAS, Value::Bool(true)).unwrap();
-        cases.push(("stones ocarinas".to_string(), oc, 32, true));
+        cases.push(("stones ocarinas".to_string(), oc, 33, true));
         for (tag, s, n, active) in cases {
             let p: Plan = plan(&s).unwrap_or_else(|e| panic!("{tag}: {e}"));
             assert_eq!(p.kit, crate::start_items::Kit::default(), "{tag}");

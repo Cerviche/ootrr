@@ -79,9 +79,6 @@ const fn gray_pick(label: &'static str, opts: &'static [&'static str], at: usize
     Entry::Stub(label, Widget::Pick(opts, at), tip)
 }
 
-const fn gray_slider(label: &'static str, min: i64, max: i64, at: i64, tip: &'static str) -> Entry {
-    Entry::Stub(label, Widget::Slider(min, max, at), tip)
-}
 
 
 
@@ -90,7 +87,7 @@ const NO_LOGIC: View = View {
     label: "No Logic",
     tip: "Items are placed with no logic check. The seed may be impossible to beat.",
     kind: Kind::Check,
-    opts: &[yes("Off", "glitchless"), broken("On", "no_logic")],
+    opts: &[yes("Off", "glitchless"), yes("On", "no_logic")],
 };
 
 const STARTING_AGE: View = View {
@@ -138,7 +135,7 @@ const RAINBOW_BRIDGE: View = View {
         yes("Dungeon rewards", "dungeons"),
         missing("Dungeons"),
         broken("Tokens", "tokens"),
-        missing("Triforce Pieces"),
+        yes("Triforce Pieces", "triforce"),
         missing("Greg"),
     ],
 };
@@ -157,6 +154,7 @@ const GANON_BK: View = View {
         yes("Anywhere", "keysanity"),
         yes("LACS - Dungeon Rewards", "lacs_dungeons"),
         yes("LACS - Medallions", "lacs_medallions"),
+        yes("LACS - Triforce Pieces", "lacs_triforce"),
         broken("Trigger-Stones", "stones"),
         broken("Trigger-Medallions", "medallions"),
         broken("Trigger-Rewards", "dungeons"),
@@ -321,6 +319,7 @@ const GERUDO_KEYS: View = View {
 
 pub struct PortSection {
     pub label: &'static str,
+    pub sub: &'static str,
     pub entries: &'static [Entry],
 }
 
@@ -331,7 +330,11 @@ pub struct PortPage {
 }
 
 const fn port(label: &'static str, entries: &'static [Entry]) -> PortSection {
-    PortSection { label, entries }
+    PortSection { label, sub: "", entries }
+}
+
+const fn port_sub(label: &'static str, sub: &'static str, entries: &'static [Entry]) -> PortSection {
+    PortSection { label, sub, entries }
 }
 
 pub const SOH_PORT: &str = "SOH Port";
@@ -363,6 +366,7 @@ const LOGIC: PortSection = port(
                 "Logic",
                 &[
                     Entry::View(&NO_LOGIC),
+                    Entry::Plain(crate::slice::no_logic::GUARD),
                     Entry::View(&STARTING_AGE),
                     Entry::Plain(crate::arrow_gimmicks::BLUE),
                     Entry::Plain(crate::arrow_gimmicks::SUN),
@@ -379,16 +383,6 @@ const LOGIC: PortSection = port(
 const WIN_CONDITION: PortSection = port(
                 "Goal",
                 &[
-                    gray_slider(
-                        "Triforce Hunt Total Pieces",
-                        0,
-                        100,
-                        0,
-                        "How many Triforce Pieces are placed. 0 turns Triforce Hunt off.",
-                    ),
-                    Entry::Hidden("triforce_hunt"),
-                    Entry::Hidden("triforce_count_per_world"),
-                    Entry::Hidden("triforce_goal_per_world"),
                     gray_pick(
                         "Triforce Hunt Pieces Location",
                         &["Any Dungeon", "Overworld", "Anywhere"],
@@ -676,18 +670,21 @@ const LOCATIONS_TAB: &[PortSection] = &[
     ),
 ];
 
-const EXPERIMENTAL_TAB: &[PortSection] = &[port(
-    "Sanities",
-    &[
-        Entry::Plain("shuffle_pots"),
-        Entry::Plain("shuffle_crates"),
-        Entry::Plain("shuffle_rocks"),
-        Entry::Plain("shuffle_grass"),
-        Entry::Plain("shuffle_beehives"),
-        Entry::View(&FREESTANDING),
-        Entry::Plain(crate::pot_slice::strict::SETTING),
-    ],
-)];
+const EXPERIMENTAL_TAB: &[PortSection] = &[
+    port(
+        "Sanities",
+        &[
+            Entry::Plain("shuffle_pots"),
+            Entry::Plain("shuffle_crates"),
+            Entry::Plain("shuffle_rocks"),
+            Entry::Plain("shuffle_grass"),
+            Entry::Plain("shuffle_beehives"),
+            Entry::View(&FREESTANDING),
+            Entry::Plain(crate::pot_slice::strict::SETTING),
+        ],
+    ),
+    port_sub("Key Item Locations", "Items required to beat the game will only appear in the selected locations. Junk will fill the un-checked locations.", &[Entry::Plain("progression_places")]),
+];
 
 pub const RANDOMIZER: &str = "Randomizer";
 pub const GAMEPLAY: &str = "Gameplay";
@@ -771,6 +768,18 @@ pub const MENU: &[Page] = &[
     Page { id: "prizes", label: "Minigame prizes", heading: IN_DEV, sections: &[sec("Prize text", &["prize_text", "prize_reveal"])] },
     Page { id: "sleeping_waterfall", label: "Sleeping Waterfall", heading: IN_DEV, sections: &[sec("Area Access", &["sleeping_waterfall"])] },
     Page { id: "boss_souls", label: "Boss Souls", heading: IN_DEV, sections: &[sec("Boss Souls", &[crate::boss_souls::SETTING, crate::boss_souls::GANON_SETTING])] },
+    Page {
+        id: "triforce_hunt",
+        label: "Triforce Hunt",
+        heading: IN_DEV,
+        sections: &[sec("Triforce Hunt", &["triforce_hunt", "triforce_count_per_world", "triforce_goal_per_world", crate::triforce::GANON_SETTING, crate::triforce::BRIDGE_COUNT, crate::triforce::LACS_COUNT])],
+    },
+    Page {
+        id: "skull_repeat",
+        label: "Skulltula Repeat Reward",
+        heading: IN_DEV,
+        sections: &[sec("Skulltula Repeat Reward", &[crate::skull_repeat::SETTING, crate::skull_repeat::TOKENS, crate::skull_repeat::SHOPS])],
+    },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names", crate::difficulty::ONE_HIT]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];
 
@@ -818,6 +827,22 @@ pub fn problems(sch: &Schema) -> Vec<String> {
         }
     }
     out
+}
+
+pub struct Control {
+    pub page: &'static Page,
+    pub view: Option<&'static View>,
+}
+
+pub fn control(id: &str) -> Option<Control> {
+    MENU.iter().find_map(|page| {
+        let moved: Option<Control> = MOVED.iter().filter(|(p, _)| *p == page.id).flat_map(|(_, tab)| tab.iter()).flat_map(|s| s.entries.iter()).find_map(|e| match e {
+            Entry::View(v) if v.id == id => Some(Control { page, view: Some(v) }),
+            Entry::Plain(x) if *x == id => Some(Control { page, view: None }),
+            _ => None,
+        });
+        moved.or_else(|| page.sections.iter().flat_map(|s| s.ids.iter()).find(|x| **x == id && !HIDDEN.contains(x)).map(|_| Control { page, view: None }))
+    })
 }
 
 pub fn menu_json(sch: &Schema) -> Json {
@@ -875,13 +900,15 @@ fn port_secs<'a>(sections: &'a [PortSection], have: &Set<&str>, placed: &mut Set
             }
         }
         if !items.is_empty() || !hidden.is_empty() {
-            secs.push(
-                Json::obj()
-                    .with("label", s.label.into())
-                    .with("ids", Json::strs(ids.into_iter()))
-                    .with("hidden", Json::strs(hidden.into_iter()))
-                    .with("items", Json::Arr(items)),
-            );
+            let mut sec: Json = Json::obj()
+                .with("label", s.label.into())
+                .with("ids", Json::strs(ids.into_iter()))
+                .with("hidden", Json::strs(hidden.into_iter()))
+                .with("items", Json::Arr(items));
+            if !s.sub.is_empty() {
+                sec = sec.with("sub", s.sub.into());
+            }
+            secs.push(sec);
         }
     }
     secs
@@ -951,12 +978,17 @@ mod tests {
     }
 
     #[test]
-    fn the_sanities_sit_on_the_experimental_page_under_its_warning() {
+    fn the_sanities_and_key_items_sit_on_the_experimental_page_under_its_warning() {
         let j: Json = menu_json(schema());
         let p: &Json = j.as_arr().unwrap().iter().find(|p| p.get("id").and_then(|x| x.as_str()) == Some("experimental")).unwrap();
         assert!(p.get("warning").and_then(|x| x.as_str()).unwrap().contains("unbeatable"));
         let ids: Vec<&str> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().flat_map(|s| s.get("ids").and_then(|x| x.as_arr()).unwrap().iter().map(|i| i.as_str().unwrap())).collect();
-        assert_eq!(ids, vec!["shuffle_pots", "shuffle_crates", "shuffle_rocks", "shuffle_grass", "shuffle_beehives", "shuffle_freestanding_items", "sanity_logic_fix"]);
+        assert_eq!(ids, vec!["shuffle_pots", "shuffle_crates", "shuffle_rocks", "shuffle_grass", "shuffle_beehives", "shuffle_freestanding_items", "sanity_logic_fix", "progression_places"]);
+        let labels: Vec<&str> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().map(|s| s.get("label").and_then(|x| x.as_str()).unwrap()).collect();
+        assert_eq!(labels, vec!["Sanities", "Key Item Locations"]);
+        let subs: Vec<Option<&str>> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().map(|s| s.get("sub").and_then(|x| x.as_str())).collect();
+        assert_eq!(subs, vec![None, Some("Items required to beat the game will only appear in the selected locations. Junk will fill the un-checked locations.")]);
+        assert!(!j.as_arr().unwrap().iter().any(|p| p.get("id").and_then(|x| x.as_str()) == Some("progression")));
     }
 
     #[test]
