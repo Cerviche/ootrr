@@ -94,6 +94,9 @@ pub fn spec(d: &Data, over: &[(&str, &str)]) -> Res<Spec> {
     if crate::flow_extra::potion::wanted(over) {
         crate::flow_extra::potion::apply(&mut files)?;
     }
+    if crate::scrubs_b::logic::wanted(over) {
+        crate::scrubs_b::logic::apply(&mut files)?;
+    }
     if let Some(n) = crate::skull_repeat::tokens_of(over) {
         crate::skull_repeat::apply(&mut files, n)?;
     }

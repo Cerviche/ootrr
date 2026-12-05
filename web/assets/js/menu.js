@@ -190,6 +190,7 @@ function view_row(s, v) {
   if (v.kind === "check") return check_row(s, v, val);
   if (v.kind === "steps") return steps_row(s, v, val);
   if (v.kind === "number") return number_row(s, v);
+  if (v.opts.some((o) => o.also)) return also_row(s, v, val);
   const shown = { ...s, label: v.label, tip: v.tip, kind: "choice", choices: v.opts.map((o, i) => ({ id: o.ours || `soh_${i}`, label: o.label })) };
   const vctx = { set: (id, x) => ctx.set(id, typeof x === "string" ? val(x) : x) };
   const r = make_row(state.schema, shown, vctx);
@@ -203,6 +204,42 @@ function view_row(s, v) {
       const n = v.opts[i].needs;
       o.disabled = !v.opts[i].live || (n !== "" && !needs_met(n, eff));
     });
+  };
+  return r;
+}
+
+function also_row(s, v, val) {
+  const by_id = (k) => state.schema.settings.find((x) => x.id === k);
+  const raw = (k, x) => (by_id(k).kind === "toggle" ? x === "true" : x);
+  const pairs = (o) => (o.also ? o.also.split(",").map((p) => p.split("=")) : []);
+  const ids = [...new Set(v.opts.flatMap((o) => pairs(o).map(([k]) => k)))];
+  const shown = { ...s, label: v.label, tip: v.tip, kind: "choice", choices: v.opts.map((o, i) => ({ id: `pick_${i}`, label: o.label })) };
+  const vctx = {
+    set: (id, x) => {
+      const o = id === s.id && typeof x === "string" && x.startsWith("pick_") ? v.opts[Number(x.slice(5))] : null;
+      if (!o) {
+        ctx.set(id, x);
+        for (const k of ids) ctx.set(k, clone(by_id(k).default));
+        return;
+      }
+      ctx.set(s.id, val(o.ours));
+      for (const [k, y] of pairs(o)) ctx.set(k, raw(k, y));
+    },
+  };
+  const r = make_row(state.schema, shown, vctx);
+  const opts = r.el.querySelectorAll("select option");
+  const dot = r.el.querySelector("button.dot");
+  const fits = (o, eff) => same(eff[s.id], val(o.ours)) && pairs(o).every(([k, y]) => same(eff[k], raw(k, y)));
+  const sync = r.sync;
+  r.sync = (eff, ok) => {
+    let i = v.opts.findIndex((o) => o.live && fits(o, eff));
+    if (i < 0) i = Math.max(0, v.opts.findIndex((o) => same(eff[s.id], val(o.ours))));
+    sync({ ...eff, [s.id]: `pick_${i}` }, ok);
+    opts.forEach((o, j) => {
+      const n = v.opts[j].needs;
+      o.disabled = !v.opts[j].live || (n !== "" && !needs_met(n, eff));
+    });
+    dot.hidden = !ok || [s.id, ...ids].every((k) => same(eff[k], by_id(k).default));
   };
   return r;
 }

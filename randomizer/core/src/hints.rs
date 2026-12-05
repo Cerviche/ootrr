@@ -109,6 +109,9 @@ fn place_name(a: &str) -> String {
 }
 
 pub fn area_of(d: &Data, loc: &str) -> Option<String> {
+    if let Some(a) = crate::scrubs_b::logic::area(loc) {
+        return Some(place_name(a));
+    }
     if let Some(l) = d.cat.by_name(loc) {
         return Some(place_name(&l.area));
     }
@@ -393,5 +396,37 @@ mod tests {
         assert_eq!(item_text("Progressive Hookshot"), "a Progressive Hookshot");
         assert_eq!(item_text("Rupees (Treasure Chest Game) (20)"), "the Rupees (20)");
         assert_eq!(item_text("Piece of Heart (Out of Logic)"), "the Piece of Heart");
+    }
+
+    #[test]
+    fn the_new_menu_scrubs_hint_their_dungeon_or_area_like_their_neighbours() {
+        let d: Data = Data::load().unwrap();
+        for (n, near) in [
+            ("Dodongos Cavern Business Scrub", "Dodongos Cavern Map Chest"),
+            ("Bottom of the Well Business Scrub", "Bottom of the Well Map Chest"),
+            ("Shadow Temple Business Scrub", "Shadow Temple Map Chest"),
+            ("HF Grotto South of LLR Wall Business Scrub Seeds", "HF Cow Grotto Cow"),
+            ("HF Grotto South of LLR Wall Business Scrub Nuts", "HF Cow Grotto Cow"),
+            ("HF Grotto South of LLR Wall Business Scrub Bombs", "HF Cow Grotto Cow"),
+            ("LW Theater Business Scrub Potion", "LW Deku Scrub Near Bridge"),
+            ("LW Theater Business Scrub Bug", "LW Deku Scrub Near Bridge"),
+        ] {
+            let want: Option<String> = area_of(&d, near);
+            assert!(want.is_some(), "{near}");
+            assert_eq!(area_of(&d, n), want, "{n}");
+        }
+    }
+
+    #[test]
+    fn other_locations_keep_their_hint_area() {
+        let d: Data = Data::load().unwrap();
+        for l in &d.cat.locs {
+            assert_eq!(area_of(&d, &l.name), Some(place_name(&l.area)), "{}", l.name);
+        }
+        assert_eq!(area_of(&d, "HF Made Up Spot").as_deref(), Some("Hyrule Field"));
+        assert_eq!(area_of(&d, "LW Made Up Spot").as_deref(), Some("the Lost Woods"));
+        for n in ["Dodongos Cavern Made Up Spot", "Bottom of the Well Made Up Spot", "Shadow Temple Made Up Spot", "Nowhere", "Business Scrub"] {
+            assert_eq!(area_of(&d, n), None, "{n}");
+        }
     }
 }
