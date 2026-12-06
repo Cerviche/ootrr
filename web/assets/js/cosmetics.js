@@ -2,7 +2,7 @@ import { h, fill, toast } from "./dom.js";
 import { post } from "./api.js";
 import { state, touch, color_groups } from "./store.js";
 import { open_picker, close_picker } from "./color_pop.js";
-import { colors_bar } from "./colors_string.js";
+import { export_colors, import_colors } from "./colors_string.js";
 
 const SWATCH = {
   kokiri: "#2f8f3a", kokiri_pants: "#3d7a33", kokiri_shirt: "#d8d1bd", kokiri_belt: "#6b4a2b", feathers: "#e6dfcf",
@@ -181,7 +181,7 @@ export function colour_editor() {
     return d;
   };
 
-  let draw = () => {
+  const draw = () => {
     const ps = groups.flatMap(([, x]) => x);
     const n = ps.filter((p) => cos.locks[p.id]).length;
     const style = h("select", { "aria-label": "Colors drawn at each build", disabled: !cos.reroll },
@@ -211,7 +211,9 @@ export function colour_editor() {
           if (n === ps.length) cos.locks = {};
           else for (const p of ps) cos.locks[p.id] = true;
           changed();
-        } }, n === ps.length ? "Unlock all" : "Lock all")),
+        } }, n === ps.length ? "Unlock all" : "Lock all"),
+        h("button", { type: "button", class: "btn", onclick: () => import_colors(cos, changed) }, "Import"),
+        h("button", { type: "button", class: "btn", onclick: () => export_colors(cos) }, "Export")),
       h("div", { class: "cfolds" }, groups.map(fold)),
       h("div", { class: "cedbar" },
         h("label", { class: "chk", for: "f_reroll" }, re, h("span", null, "Re-roll unlocked parts on every build")),
@@ -220,13 +222,7 @@ export function colour_editor() {
         ? "Locked parts keep the color shown. Every other part gets a new color at each build."
         : "The mod gets exactly the colors shown. Parts marked original keep the game's own color."));
   };
-  const bar = colors_bar(changed);
-  const redraw = draw;
-  draw = () => {
-    redraw();
-    bar.update();
-  };
-  box.append(body, bar.el);
+  box.append(body);
   draw();
   return box;
 }

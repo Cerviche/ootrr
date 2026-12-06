@@ -1,9 +1,31 @@
-// The colors string: every part color, lock and re-roll choice of the Colors page in one line
-// that can be shared and loaded again, like the settings string.
-import { h, fill, notice, copy } from "./dom.js";
+// The colors string: every part color, lock and re-roll choice of the Colors page in one short
+// line that can be shared and loaded again, like the settings string.
+//
+// After the tag it is base64url of: one header byte (bit 0 re-roll, bit 1 shades of one color,
+// bit 2 the rest is deflated), then the count of parts that follow, then 3 bits per part in the
+// order of PARTS (2 bits: 0 unset, 1 random, 2 a color; 1 bit: locked), then 3 bytes of red,
+// green and blue for each part that has a color. Parts after the last one set or locked are left
+// out.
+import { h, fill, notice, copy, toast } from "./dom.js";
 import { state, restore_colors } from "./store.js";
 
 const TAG = "OOTRRC1-";
+
+// The order parts are written in. Add new parts at the end only: strings already shared keep
+// their meaning that way.
+const PARTS = [
+  "kokiri", "kokiri_cloth", "kokiri_ropes", "kokiri_pants", "kokiri_shirt", "kokiri_belt", "feathers",
+  "goron", "goron_trim", "goron_belt", "goron_beads",
+  "zora", "zora_pattern", "zora_ropes", "zora_belt", "zora_shirt", "zora_scales", "zora_feather",
+  "boots", "gloves", "leather_trim", "kokiri_sword", "master_sword", "master_blade", "biggoron_sword", "biggoron_gold", "biggoron_blade",
+  "deku_shield", "hylian_shield", "hylian_trim", "mirror_shield", "mirror_face", "boomerang", "gauntlets", "silver_gauntlets", "golden_gauntlets",
+  "goron_bracelet", "bracelet_gem", "hair", "eyebrows", "eyes", "navi", "hearts",
+];
+
+const REROLL = 1;
+const SHARED = 2;
+const DEFLATED = 4;
+const HEX = /^#[0-9a-f]{6}$/;
 
 function b64url(bytes) {
   let s = "";
@@ -22,81 +44,145 @@ async function through(bytes, stream) {
 
 /// The colors string of the colors `cos` holds.
 export async function encode(cos) {
-  const o = {
-    parts: { ...(cos.parts || {}) },
-    locks: Object.keys(cos.locks || {}).filter((k) => cos.locks[k]),
-    reroll: !!cos.reroll,
-    style: cos.style === "shared" ? "shared" : "random",
-  };
-  const raw = new TextEncoder().encode(JSON.stringify(o));
-  return TAG + b64url(await through(raw, new CompressionStream("deflate-raw")));
+  const parts = cos.parts || {};
+  const locks = cos.locks || {};
+  const kind = (id) => (parts[id] === "random" ? 1 : HEX.test(parts[id] || "") ? 2 : 0);
+  let n = PARTS.length;
+  while (n > 0 && !kind(PARTS[n - 1]) && !locks[PARTS[n - 1]]) n--;
+  const bits = new Uint8Array(Math.ceil((3 * n) / 8));
+  const rgb = [];
+  for (let i = 0; i < n; i++) {
+    const id = PARTS[i];
+    const v = kind(id) | (locks[id] ? 4 : 0);
+    for (let b = 0; b < 3; b++) if (v & (1 << b)) bits[(3 * i + b) >> 3] |= 1 << ((3 * i + b) & 7);
+    if (kind(id) === 2) for (let c = 0; c < 3; c++) rgb.push(parseInt(parts[id].slice(1 + 2 * c, 3 + 2 * c), 16));
+  }
+  const body = Uint8Array.from([n, ...bits, ...rgb]);
+  let head = (cos.reroll ? REROLL : 0) | (cos.style === "shared" ? SHARED : 0);
+  let tail = body;
+  const packed = await through(body, new CompressionStream("deflate-raw"));
+  if (packed.length < body.length) {
+    head |= DEFLATED;
+    tail = packed;
+  }
+  return TAG + b64url(Uint8Array.from([head, ...tail]));
 }
 
+const DAMAGED = "That colors string is damaged. Copy it again, all of it.";
+
 /// Replaces every color in `cos` with the ones in the colors string `text`. Returns how many parts
-/// the string named that this version does not know.
+/// the string set that this version does not know.
 export async function load(cos, text) {
   const t = text.trim().replace(/\s+/g, "");
   if (!t.startsWith(TAG)) throw new Error("That is not a colors string. A colors string starts with OOTRRC1-.");
-  let o;
+  let b;
   try {
-    const raw = await through(unb64url(t.slice(TAG.length)), new DecompressionStream("deflate-raw"));
-    o = JSON.parse(new TextDecoder().decode(raw));
+    b = unb64url(t.slice(TAG.length));
   } catch {
-    throw new Error("That colors string is damaged. Copy it again, all of it.");
+    throw new Error(DAMAGED);
   }
-  if (!o || typeof o !== "object" || typeof o.parts !== "object" || !Array.isArray(o.locks)) throw new Error("That colors string is damaged. Copy it again, all of it.");
-  const locks = {};
-  for (const k of o.locks.slice(0, 64)) if (typeof k === "string") locks[k] = true;
-  cos.parts = {};
-  cos.locks = {};
-  restore_colors({ parts: o.parts, locks, reroll: o.reroll === true, style: o.style });
-  const known = new Set(((state.info && state.info.color_parts) || []).map((p) => p.id));
-  return [...new Set([...Object.keys(o.parts), ...Object.keys(locks)])].filter((k) => !known.has(k)).length;
-}
-
-/// The colors string bar: the current string with a Copy button, and a box to load one.
-/// `loaded` runs after a string is loaded. Call `update` after any color changes.
-export function colors_bar(loaded) {
-  const cos = state.cosmetic;
-  const out = h("input", { type: "text", readonly: true, "aria-label": "Colors string", class: "mono", spellcheck: "false" });
-  const copy_btn = h("button", { type: "button", class: "btn", onclick: () => out.value && copy(out.value) }, "Copy");
-  const imp = h("textarea", { "aria-label": "Colors string to import", placeholder: "Paste a colors string here", spellcheck: "false", rows: "2" });
-  const imp_out = h("div", { "aria-live": "polite" });
-  let ticket = 0;
-
-  async function update() {
-    const mine = ++ticket;
-    const s = await encode(cos);
-    if (mine !== ticket) return;
-    out.value = s;
-    copy_btn.disabled = !s;
-  }
-
-  async function take() {
-    const t = imp.value.trim();
-    if (!t) return fill(imp_out, notice("warn", "Paste a colors string first."));
+  if (!b.length) throw new Error(DAMAGED);
+  const head = b[0];
+  let body = b.subarray(1);
+  if (head & DEFLATED) {
     try {
-      const unknown = await load(cos, t);
-      imp.value = "";
-      loaded();
-      fill(imp_out, notice("ok", "Colors loaded."), unknown ? notice("warn", `${unknown} part${unknown === 1 ? "" : "s"} in that string are not in this version of OOTRR, so they were skipped.`) : null);
-    } catch (e) {
-      fill(imp_out, notice("error", e.message));
+      body = await through(body, new DecompressionStream("deflate-raw"));
+    } catch {
+      throw new Error(DAMAGED);
     }
   }
+  if (!body.length) throw new Error(DAMAGED);
+  const n = body[0];
+  const nb = Math.ceil((3 * n) / 8);
+  if (body.length < 1 + nb) throw new Error(DAMAGED);
+  const out = {};
+  const locks = {};
+  let at = 1 + nb;
+  let unknown = 0;
+  for (let i = 0; i < n; i++) {
+    let v = 0;
+    for (let bit = 0; bit < 3; bit++) if (body[1 + ((3 * i + bit) >> 3)] & (1 << ((3 * i + bit) & 7))) v |= 1 << bit;
+    const k = v & 3;
+    if (k === 3) throw new Error(DAMAGED);
+    let pick = null;
+    if (k === 1) pick = "random";
+    if (k === 2) {
+      if (at + 3 > body.length) throw new Error(DAMAGED);
+      pick = "#" + [...body.subarray(at, at + 3)].map((x) => x.toString(16).padStart(2, "0")).join("");
+      at += 3;
+    }
+    const id = PARTS[i];
+    if (!id) {
+      if (pick || v & 4) unknown++;
+      continue;
+    }
+    if (pick) out[id] = pick;
+    if (v & 4) locks[id] = true;
+  }
+  if (at !== body.length) throw new Error(DAMAGED);
+  cos.parts = {};
+  cos.locks = {};
+  restore_colors({ parts: out, locks, reroll: !!(head & REROLL), style: head & SHARED ? "shared" : "random" });
+  return unknown;
+}
 
-  const el = h(
-    "section",
-    { class: "stringbar" },
-    h("label", { class: "lbl" }, "Colors string"),
-    h("div", { class: "stringbox" }, out, copy_btn),
+function modal(title, body, foot, focus) {
+  const close = () => {
+    document.removeEventListener("keydown", key, true);
+    overlay.remove();
+  };
+  const key = (e) => {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      close();
+    }
+  };
+  const overlay = h(
+    "div",
+    { class: "overlay", onclick: (e) => e.target === overlay && close() },
     h(
-      "details",
-      null,
-      h("summary", null, "Import a colors string"),
-      h("div", { class: "stack" }, imp, h("div", { class: "row" }, h("button", { type: "button", class: "btn", onclick: take }, "Load colors")), imp_out),
+      "div",
+      { class: "dialog", role: "dialog", "aria-modal": "true", "aria-label": title },
+      h("header", null, h("h2", null, title)),
+      h("div", { class: "body stack" }, body),
+      h("footer", null, ...foot, h("button", { type: "button", class: "btn", onclick: close }, "Close")),
     ),
   );
-  update();
-  return { el, update };
+  document.addEventListener("keydown", key, true);
+  document.body.append(overlay);
+  if (focus) focus.focus();
+  return close;
+}
+
+/// Opens the Export dialog: the colors string of `cos`, with a Copy button.
+export async function export_colors(cos) {
+  const s = await encode(cos);
+  const out = h("textarea", { readonly: true, rows: "3", class: "mono", "aria-label": "Colors string", spellcheck: "false" }, s);
+  const said = h("div", { "aria-live": "polite" });
+  const cp = h("button", { type: "button", class: "btn primary", onclick: async () => {
+    await copy(s);
+    fill(said, notice("ok", "Copied."));
+  } }, "Copy");
+  modal("Export colors", [h("p", { class: "hint" }, "Share this colors string. Anyone who imports it gets every part color, lock and re-roll choice shown here."), out, said], [cp], cp);
+  out.select();
+}
+
+/// Opens the Import dialog. `loaded` runs after a string replaced the colors in `cos`.
+export function import_colors(cos, loaded) {
+  const imp = h("textarea", { rows: "3", class: "mono", "aria-label": "Colors string to import", placeholder: "Paste a colors string here", spellcheck: "false" });
+  const said = h("div", { "aria-live": "polite" });
+  let close = null;
+  const take = async () => {
+    const t = imp.value.trim();
+    if (!t) return fill(said, notice("warn", "Paste a colors string first."));
+    try {
+      const unknown = await load(cos, t);
+      loaded();
+      close();
+      if (unknown) toast(`${unknown} part${unknown === 1 ? "" : "s"} in that colors string ${unknown === 1 ? "is" : "are"} not in this version of OOTRR, so ${unknown === 1 ? "it was" : "they were"} skipped.`);
+    } catch (e) {
+      fill(said, notice("error", e.message));
+    }
+  };
+  close = modal("Import colors", [h("p", { class: "hint" }, "Loading a colors string replaces every part color, lock and re-roll choice."), imp, said], [h("button", { type: "button", class: "btn primary", onclick: take }, "Load colors")], imp);
 }
