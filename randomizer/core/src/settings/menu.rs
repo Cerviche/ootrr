@@ -656,7 +656,6 @@ const LOCATIONS_TAB: &[PortSection] = &[
     port(
         "Rewards",
         &[
-            Entry::Plain("shuffle_treasure_reward"),
             Entry::Plain("shuffle_potion_shop"),
             Entry::Plain("shuffle_weird_egg"),
             Entry::Plain("adult_trade_shuffle"),
@@ -763,7 +762,7 @@ pub const MENU: &[Page] = &[
     Page { id: "prizes", label: "Minigame prizes", heading: IN_DEV, sections: &[sec("Prize text", &["prize_text", "prize_reveal"])] },
     Page { id: "sleeping_waterfall", label: "Sleeping Waterfall", heading: IN_DEV, sections: &[sec("Area Access", &["sleeping_waterfall"])] },
     Page { id: "boss_souls", label: "Boss Souls", heading: IN_DEV, sections: &[sec("Boss Souls", &[crate::boss_souls::SETTING, crate::boss_souls::GANON_SETTING])] },
-    Page { id: "tcg_keys", label: "Treasure Chest Game keys", heading: IN_DEV, sections: &[sec("Treasure Chest Game", &[crate::slice::tcg_keys::SETTING])] },
+    Page { id: "treasure_chest_game", label: "Treasure Chest Game", heading: IN_DEV, sections: &[sec("Treasure Chest Game", &[crate::slice::treasure::SETTING])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names", crate::difficulty::ONE_HIT]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];
 

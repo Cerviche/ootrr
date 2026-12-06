@@ -285,7 +285,7 @@ mod tests {
 
     fn settings(tcg: bool) -> Settings {
         let mut s: Settings = Settings::default();
-        s.set(crate::slice::tcg_keys::SETTING, Value::Bool(tcg)).unwrap();
+        s.set(crate::slice::treasure::SETTING, Value::s(if tcg { crate::slice::treasure::KEYS } else { crate::slice::treasure::OFF })).unwrap();
         s.set(crate::scrubs_b::SETTING, Value::Bool(true)).unwrap();
         s.set("shuffle_rewards", Value::s("supported")).unwrap();
         s.finish().unwrap()

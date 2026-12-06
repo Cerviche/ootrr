@@ -353,8 +353,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let chest_sizes: bool = crate::chest_size::mode(s, &mut bad);
     let qol: crate::qol::Opts = crate::qol::read(s, &mut bad);
     let npc: crate::npc_hints::Opts = crate::npc_hints::read(s, gates.zelda, &mut bad);
-    let treasure: bool = crate::slice::treasure::mode(s, &mut bad);
-    let tcg_keys: bool = crate::slice::tcg_keys::mode(s, &mut bad);
+    let (treasure, tcg_keys): (bool, bool) = crate::slice::treasure::mode(s, &mut bad);
     let day_skulls: bool = toggle(s, crate::slice::skull_day::SETTING, &mut bad);
     let open: crate::open_world::Opts = crate::open_world::read(s, &mut bad);
     let trials: crate::ganon_trials::Trials = crate::ganon_trials::read(s, &mut bad);

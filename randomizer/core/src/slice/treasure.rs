@@ -34,11 +34,30 @@ const VIEWS: [(&str, &str); 4] = [
     ("TBox_Rupee_Red", "Obj_OrnamentalRupee_Red_MiniGame"),
 ];
 
-pub fn mode(s: &Settings, bad: &mut Vec<String>) -> bool {
-    s.flag(SETTING).unwrap_or_else(|e| {
-        bad.push(e.to_string());
-        false
-    })
+pub const OFF: &str = "off";
+
+pub const REWARD: &str = "reward";
+
+pub const KEYS: &str = "keys";
+
+pub fn mode(s: &Settings, bad: &mut Vec<String>) -> (bool, bool) {
+    match s.text(SETTING) {
+        Ok(OFF) => (false, false),
+        Ok(REWARD) => (true, false),
+        Ok(KEYS) => (true, true),
+        Ok(v) => {
+            bad.push(format!("{SETTING} is {v}, which is not a known choice"));
+            (false, false)
+        }
+        Err(e) => {
+            bad.push(e.to_string());
+            (false, false)
+        }
+    }
+}
+
+pub fn old_value(b: bool) -> &'static str {
+    if b { REWARD } else { OFF }
 }
 
 pub fn opens(on: bool, name: &str) -> bool {
@@ -174,7 +193,7 @@ mod tests {
 
     fn on() -> Settings {
         let mut s: Settings = Settings::default();
-        s.set(SETTING, Value::Bool(true)).unwrap();
+        s.set(SETTING, Value::s(REWARD)).unwrap();
         s
     }
 

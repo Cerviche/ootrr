@@ -6,16 +6,10 @@ use crate::byml::{Byml, Node};
 use crate::error::{Error, Res};
 use crate::placement::hash_of;
 use crate::romfs::Romfs;
-use crate::settings::model::Setting;
-use crate::settings::Settings;
 use crate::slice::data::Data;
 use crate::slice::place_rules::Spot;
 use crate::slice::stages::Ctx;
 use crate::staging::Out;
-
-pub const SETTING: &str = "shuffle_tcg_keys";
-
-pub const NUM: u16 = 216;
 
 pub const SALESMAN: &str = "Market Treasure Chest Game Salesman";
 
@@ -445,18 +439,6 @@ pub fn medigoron(seed: &crate::settings::seed::SeedFile) -> bool {
     seed.placements.get(crate::flow_extra::MEDIGORON).is_some_and(|i| i == KEY_ITEM)
 }
 
-pub fn setting() -> Setting {
-    Setting::toggle(NUM, SETTING, "shuffle", "Treasure Chest Game keys", false)
-        .tip("The six Treasure Chest Game keys are shuffled into the item pool. Each key you find opens one more door in the game for good. Your first paid game gives a random item, and all ten room chests hold random items. Keys are not placed at Gold Skulltulas. A key in a pot, crate, rock, grass tuft or beehive is lost if you do not pick it up, so save first. Experimental. Untested in game.")
-}
-
-pub fn mode(s: &Settings, bad: &mut Vec<String>) -> bool {
-    s.flag(SETTING).unwrap_or_else(|e| {
-        bad.push(e.to_string());
-        false
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -476,10 +458,17 @@ mod tests {
 
     const DEFAULT_STRING: &str = "OOTRR1-EYAQCJYBAEZQCAKOAEBGSAIAQ4AQCAFTPI";
 
+    use crate::settings::Settings;
+    use crate::slice::treasure::{KEYS, OFF, REWARD, SETTING};
+
     fn with(b: bool) -> Settings {
+        with_value(if b { KEYS } else { OFF })
+    }
+
+    fn with_value(v: &str) -> Settings {
         let mut s: Settings = Settings::default();
-        let r: crate::error::Res<()> = s.set(SETTING, Value::Bool(b));
-        assert!(r.is_ok(), "setting {SETTING} is not in the schema: {r:?}");
+        let r: crate::error::Res<()> = s.set(SETTING, Value::s(v));
+        assert!(r.is_ok(), "setting {SETTING} does not take {v}: {r:?}");
         s
     }
 
@@ -493,16 +482,29 @@ mod tests {
     fn default_settings_leave_the_tcg_keys_off_with_no_logic_pair_and_no_note() {
         let p: Plan = plan(&Settings::default()).unwrap();
         assert!(!p.tcg_keys);
+        assert!(!p.treasure);
         assert!(!p.logic().iter().any(|(k, _)| *k == "shuffle_tcgkeys"));
         assert!(!p.notes.iter().any(|n| n == NOTE));
     }
 
     #[test]
-    fn the_setting_on_turns_the_tcg_keys_on_with_the_logic_pair_and_the_note() {
+    fn reward_only_shuffles_the_reward_and_leaves_the_keys_off() {
+        let p: Plan = plan(&with_value(REWARD)).unwrap();
+        assert!(p.treasure);
+        assert!(!p.tcg_keys);
+        assert!(!p.logic().iter().any(|(k, _)| *k == "shuffle_tcgkeys"));
+        assert!(!p.notes.iter().any(|n| n == NOTE));
+        assert!(p.notes.iter().any(|n| n == crate::slice::treasure::NOTE));
+    }
+
+    #[test]
+    fn keys_and_chests_turns_the_tcg_keys_and_the_reward_on_with_the_logic_pair_and_both_notes() {
         let p: Plan = plan(&with(true)).unwrap();
         assert!(p.tcg_keys);
+        assert!(p.treasure);
         assert!(p.logic().contains(&("shuffle_tcgkeys", "any")));
         assert!(p.notes.iter().any(|n| n == NOTE));
+        assert!(p.notes.iter().any(|n| n == crate::slice::treasure::NOTE));
     }
 
     #[test]
@@ -516,17 +518,19 @@ mod tests {
     }
 
     #[test]
-    fn the_setting_round_trips_through_the_settings_string_off_and_on() {
-        for b in [false, true] {
-            let s: Settings = with(b);
+    fn every_choice_round_trips_through_the_settings_string() {
+        let mut seen: Vec<String> = Vec::new();
+        for v in [OFF, REWARD, KEYS] {
+            let s: Settings = with_value(v);
             let t: String = s.encode().unwrap();
             let l: Loaded = Settings::decode(&t).unwrap();
-            assert!(l.warnings.is_empty(), "{b}: {:?}", l.warnings);
-            assert_eq!(l.settings.flag(SETTING).ok(), Some(b));
+            assert!(l.warnings.is_empty(), "{v}: {:?}", l.warnings);
+            assert_eq!(l.settings.text(SETTING).ok(), Some(v));
             assert_eq!(l.settings, s);
             assert_eq!(l.settings.encode().unwrap(), t);
+            assert!(!seen.contains(&t), "{v}");
+            seen.push(t);
         }
-        assert_ne!(with(true).encode().unwrap(), with(false).encode().unwrap());
     }
 
     #[test]
@@ -536,8 +540,18 @@ mod tests {
         for t in [DEFAULT_STRING, "OOTRR1-BEAQGGABAUOACZBEAMBAABWEOQ", "OOTRR1-XZLA"] {
             let l: Loaded = Settings::decode(t).unwrap();
             assert!(l.warnings.is_empty(), "{t}");
-            assert_eq!(l.settings.flag(SETTING).ok(), Some(false), "{t}");
+            assert_eq!(l.settings.text(SETTING).ok(), Some(OFF), "{t}");
             assert_eq!(l.settings.encode().unwrap(), t);
+        }
+    }
+
+    #[test]
+    fn an_old_settings_json_with_the_reward_toggle_reads_as_reward_only_or_off() {
+        for (b, want) in [(true, REWARD), (false, OFF)] {
+            let j: Json = crate::json::parse(&format!("{{\"{SETTING}\": {b}}}")).unwrap();
+            let (v, w) = schema().from_json(&j).unwrap();
+            assert!(w.is_empty(), "{b}: {w:?}");
+            assert_eq!(v.get(SETTING), Some(&Value::s(want)), "{b}");
         }
     }
 
@@ -559,18 +573,23 @@ mod tests {
             }
         }
         assert_eq!(homes, vec![IN_DEV.to_string()]);
+        assert!(!schema().settings.iter().any(|s| s.id == "shuffle_tcg_keys" || s.num == 216));
     }
 
     #[test]
-    fn setting_216_is_the_tcg_keys_toggle_with_a_plain_untested_tip() {
-        let found: Vec<&crate::settings::Setting> = schema().settings.iter().filter(|s| s.num == NUM).collect();
-        assert_eq!(found.len(), 1, "setting {NUM} is not in the schema exactly once");
+    fn setting_73_is_a_dropdown_of_off_reward_only_and_keys_and_chests_with_plain_tips() {
+        let found: Vec<&crate::settings::Setting> = schema().settings.iter().filter(|s| s.num == 73).collect();
+        assert_eq!(found.len(), 1);
         let s: &crate::settings::Setting = found[0];
         assert_eq!(s.id, SETTING);
-        assert_eq!(s.default, Value::Bool(false));
-        assert!(s.tip.ends_with("Untested in game."), "{}", s.tip);
-        assert!(!s.tip.contains(';'), "{}", s.tip);
-        assert!(!s.tip.contains('\u{2014}'), "{}", s.tip);
+        assert_eq!(s.default, Value::s(OFF));
+        let ids: Vec<&str> = s.choices.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, vec![OFF, REWARD, KEYS]);
+        assert!(s.choices[2].tip.ends_with("Untested in game."), "{}", s.choices[2].tip);
+        for t in std::iter::once(&s.tip).chain(s.choices.iter().map(|c| &c.tip)) {
+            assert!(!t.contains(';'), "{t}");
+            assert!(!t.contains('\u{2014}'), "{t}");
+        }
     }
 
     const BANNED: [&str; 7] = ["SmallKey", "BossKey", "GanonBossKey", "Map", "Compass", "HideoutSmallKey", "Song"];
@@ -1404,7 +1423,7 @@ mod tests {
     }
 
     fn on_data() -> Data {
-        super::with(Data::load().unwrap(), true)
+        super::with(crate::slice::treasure::with(Data::load().unwrap(), true), true)
     }
 
     fn plando_seed(item: &str, name: &str) -> SeedFile {
@@ -1986,7 +2005,7 @@ mod tests {
     }
 
     fn mix_settings() -> Settings {
-        on_with(&[(crate::slice::treasure::SETTING, Value::Bool(true)), ("shuffle_smallkeys", Value::s("keysanity"))])
+        on_with(&[("shuffle_smallkeys", Value::s("keysanity"))])
     }
 
     fn mix_plando() -> Vec<String> {
@@ -3273,7 +3292,8 @@ mod tests {
 
     #[test]
     fn the_tip_says_no_key_at_gold_skulltulas_warns_that_a_key_in_a_holder_is_lost_and_ends_untested() {
-        let t: String = setting().tip.to_string();
+        let s: &crate::settings::Setting = schema().get(SETTING).unwrap();
+        let t: String = s.choices.iter().find(|c| c.id == KEYS).unwrap().tip.clone();
         let low: String = t.to_lowercase();
         assert!(t.ends_with("Untested in game."), "{t}");
         assert!(!t.contains(';'), "{t}");
