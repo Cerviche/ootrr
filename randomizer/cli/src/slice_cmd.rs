@@ -149,6 +149,11 @@ pub fn build(a: &[String]) -> Res<()> {
             i += 1;
             continue;
         }
+        if a[i] == "--no-hud-icon" {
+            cos.icon = false;
+            i += 1;
+            continue;
+        }
         if a[i] == "--color-part" {
             let v: &str = a.get(i + 1).map(|s| s.as_str()).ok_or(Error::Format("missing part=colour after --color-part"))?;
             let (k, c): (&str, &str) = v.split_once('=').ok_or(Error::Format("--color-part takes part=colour, as boots=#804020, used with --colors custom"))?;
@@ -212,11 +217,26 @@ pub fn build(a: &[String]) -> Res<()> {
             cos.title = false;
         }
     }
+    if cos.icon {
+        let target: std::path::PathBuf = if host.no_title() { P::new(load).join(name) } else { P::new(load).join(ootrr_core::TITLE_ID).join(name) };
+        let taken: Vec<String> = ootrr_core::mod_merge::icon_taken(P::new(load), name)?;
+        if taken.is_empty() {
+            ootrr_core::hud_icon::preflight(&target, romfs)?;
+        } else {
+            println!("Item button: menu textures kept from {}, so the OOTRR icon is not drawn.", taken.join(", "));
+            cos.icon = false;
+        }
+    }
     let b: Built = slice::build_for(&seed, romfs, P::new(load), name, host)?;
     let c: &BuildCounts = &b.counts;
     print!("{}", b.report);
     if cos.title {
         for n in ootrr_core::title_logo::apply_with(&b.root, P::new(romfs), hash.as_deref())? {
+            println!("{n}");
+        }
+    }
+    if cos.icon {
+        for n in ootrr_core::hud_icon::apply(&b.root, P::new(romfs))? {
             println!("{n}");
         }
     }

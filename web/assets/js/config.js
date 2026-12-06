@@ -74,6 +74,8 @@ export const FIELDS = [
   { id: "sfx", page: COSMETICS, section: "Music and sound", label: "Sound effect shuffle", choices: SHUFFLE("sounds"), tip: "Shuffle the sound effects." },
   { id: "title_logo", page: COSMETICS, section: "Title screen", label: "Randomizer line under the logo",
     tip: "Show a Randomizer line under the title logo. Turn it off if another mod changes the title screen." },
+  { id: "hud_icon", page: COSMETICS, section: "Buttons", label: "OOTRR icon on the item button",
+    tip: "Show an OOTRR icon in place of the amiibo icon on the item button. Turn it off if another mod changes the menus. Untested in game." },
   { id: "colors", page: COSMETICS, section: "Colours", label: "Part colours",
     tip: "Recolour the tunics, swords, shields, Navi, hair and more. Pick a colour or roll one, and lock the parts you want to keep." },
   { id: "cosseed", page: COSMETICS, section: "Colours", label: "Cosmetic seed", tip: "Leave it empty for new random music, sounds and colours each build. Type a cosmetic seed from the build notes to repeat them." },
@@ -352,6 +354,14 @@ export function field_el(f, terms = []) {
     const box = h("input", { type: "checkbox", id: "f_title_logo", checked: cos.title !== false });
     box.addEventListener("change", () => {
       cos.title = box.checked;
+      touch();
+    });
+    return row(f, terms, box);
+  }
+  if (f.id === "hud_icon") {
+    const box = h("input", { type: "checkbox", id: "f_hud_icon", checked: cos.icon !== false });
+    box.addEventListener("change", () => {
+      cos.icon = box.checked;
       touch();
     });
     return row(f, terms, box);

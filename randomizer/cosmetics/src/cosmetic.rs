@@ -61,13 +61,15 @@ pub struct Cosmetics {
     pub colors: Colors,
     pub seed: String,
     pub title: bool,
+    /// The OOTRR icon on the item button, in place of the amiibo icon.
+    pub icon: bool,
     /// Colour picks for single parts, by part id. A part not listed follows `colors`.
     pub parts: colors::Picks,
 }
 
 impl Default for Cosmetics {
     fn default() -> Cosmetics {
-        Cosmetics { music: Music::Off, sfx: Sfx::Off, colors: Colors::Off, seed: String::new(), title: true, parts: colors::Picks::new() }
+        Cosmetics { music: Music::Off, sfx: Sfx::Off, colors: Colors::Off, seed: String::new(), title: true, icon: true, parts: colors::Picks::new() }
     }
 }
 

@@ -93,7 +93,7 @@ fn note(s: &Summary) -> String {
     )
 }
 
-/// `POST /api/ap/build {patch_b64 | patch_text, game_dir, update_dir, include_update, mod_dir, mod_name, host, delete_others, title_logo, music, sfx, colors, color_parts, cosmetic_seed}`.
+/// `POST /api/ap/build {patch_b64 | patch_text, game_dir, update_dir, include_update, mod_dir, mod_name, host, delete_others, title_logo, hud_icon, music, sfx, colors, color_parts, cosmetic_seed}`.
 pub fn build(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
     let p: Patch = patch_of(b)?;
     let pl: Place = api_build::place(b)?;
@@ -102,6 +102,7 @@ pub fn build(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
     }
     let cos: Cosmetics = api_build::cosmetics(b)?;
     let title: bool = cos.title;
+    let icon: bool = cos.icon;
     let target: String = pathsafe::text(&pl.target);
     let n: usize = p.placements.len();
     let id: u64 = jobs.start(move |c: &Ctl| {
@@ -123,12 +124,29 @@ pub fn build(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
             }
             c.ok(10);
         }
+        if icon {
+            c.begin("Check that no other mod changes the menu textures");
+            if let Err(e) = ootrr_core::hud_icon::preflight(&pl.target, &romfs) {
+                return fail(c, &e.to_string());
+            }
+        }
         c.begin("Check the world with OOTRR's logic and build the mod");
         let (mut built, s) = match ap_build::build(&p, &romfs, &pl.load, &pl.name, pl.host) {
             Ok(x) => x,
             Err(e) => return fail(c, &e.to_string()),
         };
         c.ok(80);
+        if icon {
+            c.begin("Draw the OOTRR icon on the item button");
+            match ootrr_core::hud_icon::apply(&built.root, &romfs) {
+                Ok(notes) => {
+                    for n in notes {
+                        built.report.push_str(&format!("{n}\n"));
+                    }
+                }
+                Err(e) => return fail(c, &e.to_string()),
+            }
+        }
         if title {
             c.begin("Draw the Randomizer line under the title logo");
             match ootrr_core::title_logo::apply(&built.root, &romfs) {
