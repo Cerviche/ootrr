@@ -70,17 +70,16 @@ export async function encode(cos) {
 
 const DAMAGED = "That colors string is damaged. Copy it again, all of it.";
 
-// Typed into Import instead of a colors string: a black and gold skin.
+// Typed into Import instead of a colors string: Link in the colors of the Link to the Past art,
+// with pink hair (locked), green tunic, brown sleeves and boots, and a blue shield.
 const ONTICO = {
-  kokiri: "#1c1c24", kokiri_cloth: "#22222c", kokiri_ropes: "#d4a83a", kokiri_pants: "#2a2a33", kokiri_shirt: "#e8dcc0",
-  kokiri_belt: "#8a6d22", feathers: "#d4a83a", goron: "#3a0d12", goron_trim: "#d4a83a", goron_belt: "#8a6d22", goron_beads: "#f0d58a",
-  zora: "#0f1e3d", zora_pattern: "#d4a83a", zora_ropes: "#8a6d22", zora_belt: "#d4a83a", zora_shirt: "#e8dcc0", zora_scales: "#2f5d8c",
-  zora_feather: "#f0d58a", boots: "#1a1410", gloves: "#2a2018", leather_trim: "#d4a83a", kokiri_sword: "#d4a83a", kokiri_hilt: "#1c1c24",
-  kokiri_sheath: "#1c1c24", master_sword: "#1c1c24", master_blade: "#f5e7b8", master_sheath: "#1c1c24", master_sheath_gold: "#d4a83a",
-  biggoron_sword: "#1c1c24", biggoron_gold: "#f0d58a", biggoron_sheath: "#1c1c24", deku_shield: "#3a2a1a", hylian_shield: "#1c1c24",
-  mirror_shield: "#1c1c24", mirror_face: "#f5e7b8", golden_gauntlets: "#f0d58a", goron_bracelet: "#d4a83a", bracelet_gem: "#2f5d8c",
-  hair: "#f0d58a", eyes: "#d4a83a", navi: "#ffe9a8", hearts: "#d4a83a", echo_gem: "#d4a83a", echo_gem_frame: "#1c1c24",
+  kokiri: "#40c868", kokiri_ropes: "#2e8a5c", kokiri_pants: "#7a4a24", kokiri_shirt: "#8a5528", kokiri_belt: "#3a2824",
+  goron: "#d03028", goron_trim: "#f0c040", zora: "#4058d8", zora_pattern: "#6888f0",
+  boots: "#4a2c28", gloves: "#8a5528", leather_trim: "#6a3a1c",
+  kokiri_sword: "#6a8ac0", kokiri_hilt: "#6a8ac0", master_sword: "#4a6a9a", master_blade: "#d8d8d8",
+  hylian_shield: "#4a50c0", hair: "#c84090",
 };
+const ONTICO_LOCKS = { hair: true };
 
 /// Replaces every color in `cos` with the ones in the colors string `text`. Returns how many parts
 /// the string set that this version does not know.
@@ -89,7 +88,7 @@ export async function load(cos, text) {
   if (t.toLowerCase() === "ontico") {
     cos.parts = {};
     cos.locks = {};
-    restore_colors({ parts: ONTICO, locks: {}, reroll: false, style: "random" });
+    restore_colors({ parts: ONTICO, locks: ONTICO_LOCKS, reroll: false, style: "random" });
     return 0;
   }
   if (!t.startsWith(TAG)) throw new Error("That is not a colors string. A colors string starts with OOTRRC1-.");
