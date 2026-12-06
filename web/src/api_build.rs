@@ -287,7 +287,7 @@ pub fn place_with(b: &Json, seed: Option<&str>) -> Hr<Place> {
         }
     }
     let target: PB = if install || host.no_title() { md.join(name) } else { md.join(TITLE_ID).join(name) };
-    let delete_others: bool = install || (!zip_only && b.get("delete_others").and_then(|x| x.as_bool()) == Some(true));
+    let delete_others: bool = !zip_only && b.get("delete_others").and_then(|x| x.as_bool()) == Some(true);
     Ok(Place { load: md, name: name.to_string(), target, host, source, with_update, delete_others, zip_only, install })
 }
 
@@ -436,7 +436,7 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
                         built.report.push_str(&format!("Developer mode: deleted {zips} old seed zips.
 "));
                     }
-                    match crate::dev::register(&built.root) {
+                    match crate::dev::register(&built.root, !p.delete_others) {
                         Ok(Some(line)) => built.report.push_str(&line),
                         Ok(None) => built.report.push_str("No Longshot profile.json next to the install folder, so no profile was changed.
 "),

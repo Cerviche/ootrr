@@ -64,9 +64,11 @@ export const FIELDS = [
   { id: "game", page: CONFIG, section: "Folders", label: "Extracted game folder (v1.1.1)",
     tip: "Your extracted game, version 1.1.1, or the game as a .nup or .nx. The game is only read, never changed." },
   { id: "install", page: CONFIG, section: "Folders", label: "Install directly to a folder",
-    tip: "Build the seed straight into your mods folder instead of downloading a zip. Other OOTRR seeds in that folder are deleted, so only the new one is on." },
+    tip: "Build the seed straight into your mods folder instead of downloading a zip." },
   { id: "dev", page: CONFIG, section: "Folders", label: "Install folder",
     tip: "The folder your mods go in. For Longshot, the profile's mods folder: the seed is added to that profile and switched on. For Lichii or Eden, right click the game and choose Open Mod Data Location." },
+  { id: "delete_others", page: CONFIG, section: "Folders", label: "Delete other OOTRR seeds",
+    tip: "Delete the other OOTRR seeds in the install folder after each build. Other mods are left alone. When off, they stay, and Longshot switches them off so only the new seed is on." },
   { id: "merge", page: MODS, section: "Mods", label: "Mods folder to merge with",
     tip: "Optional. The folder your other mods are in. The seed is merged with the mods that are on, so model, voice and text mods keep working. Keep them on, and build again if you change them. Experimental." },
   { id: "seed", page: CONFIG, section: "Seed", label: "Seed",
@@ -282,7 +284,7 @@ export function field_el(f, terms = []) {
     const box = h("input", { type: "checkbox", id: "f_install", checked: install_on(), disabled: dev, title: dev ? "Always on in developer mode" : null });
     box.addEventListener("change", () => {
       state.install_folder = box.checked;
-      for (const el of document.querySelectorAll('.w[data-id="dev"]')) el.hidden = !box.checked;
+      for (const el of document.querySelectorAll('.w[data-id="dev"], .w[data-id="delete_others"]')) el.hidden = !box.checked;
       touch();
     });
     return row(f, terms, box);
@@ -351,7 +353,10 @@ export function field_el(f, terms = []) {
       state.delete_others = box.checked;
       touch();
     });
-    return row(f, terms, box);
+    const el = row(f, terms, box);
+    el.classList.add("sub");
+    el.hidden = !install_on();
+    return el;
   }
   if (f.id === "spoiler_log") {
     const box = h("input", { type: "checkbox", id: "f_spoiler_log", checked: state.spoiler_log });
