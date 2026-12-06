@@ -48,6 +48,7 @@ pub const WATER_CYLINDER: usize = 112;
 /// Where a water record names its actor, and that actor's placement group.
 pub const WATER_ACTOR: usize = 0x38;
 pub const WATER_GROUP: usize = 0x40;
+pub const WATER_GROUP_ID: usize = 0;
 const NO_BODY: u32 = u32::MAX;
 /// Where section 0 counts the actors, and the water boxes and cylinders (u16).
 const ACTOR_COUNT: usize = 0xc010;
@@ -199,6 +200,11 @@ impl Tile {
         Ok(if w == 2 { u16::from_le_bytes([b[0], b[1]]) as usize } else { u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize })
     }
 
+    pub fn counts(&self) -> Res<[usize; 3]> {
+        self.full()?;
+        Ok([self.count(ACTOR_COUNT, 4)?, self.count(BOX_COUNT, 2)?, self.count(CYLINDER_COUNT, 2)?])
+    }
+
     /// Raises a count in section 0 from `n`, the length of its list before one more is added.
     fn bump(&mut self, at: usize, w: usize, n: usize) -> Res<()> {
         if self.count(at, w)? != n {
@@ -297,6 +303,7 @@ pub fn water_for(rec: &[u8], h: u64) -> Vec<u8> {
     let mut r: Vec<u8> = rec.to_vec();
     r[WATER_ACTOR..WATER_ACTOR + 8].copy_from_slice(&h.to_le_bytes());
     r[WATER_GROUP..WATER_GROUP + 8].copy_from_slice(&0u64.to_le_bytes());
+    r[WATER_GROUP_ID..WATER_GROUP_ID + 4].copy_from_slice(&0u32.to_le_bytes());
     r
 }
 
@@ -372,11 +379,42 @@ mod tests {
         assert_eq!(w.len(), 1);
         assert_eq!(w[0][..WATER_ACTOR], corridor[0][..WATER_ACTOR], "same box, same place");
         for (i, (x, y)) in before.secs.iter().zip(back.secs.iter()).enumerate() {
-            if ![ACTORS, SLOTS, INDEX, WATER_BOXES].contains(&i) {
+            if ![0, ACTORS, SLOTS, INDEX, WATER_BOXES].contains(&i) {
                 assert!(x == y, "section {i} is untouched");
             }
         }
+        let was: [usize; 3] = before.counts().unwrap();
+        assert_eq!(back.counts().unwrap(), [was[0] + 1, was[1] + 1, was[2]]);
+        assert_eq!(before.secs[0].len(), back.secs[0].len());
+        assert_eq!(before.secs[0].iter().zip(back.secs[0].iter()).filter(|(x, y)| x != y).count(), 3, "section 0 changes in its counts only");
         assert_eq!(back.secs[WATER_BOXES][..before.secs[WATER_BOXES].len()], before.secs[WATER_BOXES][..]);
+    }
+
+    #[test]
+    fn a_copied_record_leaves_its_placement_group() {
+        let Some(mut rf) = rom() else { return };
+        let child: Tile = Tile::parse(&rf.read_zs(&tile(&format!("{KAK}Child_X3_Z4"))).unwrap()).unwrap();
+        let adult: Tile = Tile::parse(&rf.read_zs(&tile(&format!("{KAK}Adult_X3_Z4"))).unwrap()).unwrap();
+        let id = |r: &[u8]| -> u32 { u32::from_le_bytes([r[WATER_GROUP_ID], r[WATER_GROUP_ID + 1], r[WATER_GROUP_ID + 2], r[WATER_GROUP_ID + 3]]) };
+        let shaft: Vec<Vec<u8>> = child.water(WATER_CYLINDERS, 12433620015886161611).unwrap();
+        assert_eq!(shaft.len(), 1);
+        assert_eq!(id(&shaft[0]), 8930);
+        assert_ne!(u64_at(&shaft[0], WATER_GROUP), 0);
+        let all: Vec<&[u8]> = child.secs[WATER_CYLINDERS].chunks_exact(WATER_CYLINDER).collect();
+        let loose: usize = all.iter().filter(|r| id(r) == 0).count();
+        assert_eq!((all.len(), loose), (7, 6));
+        assert_eq!(child.counts().unwrap()[2], loose, "the short count leaves the grouped water out");
+        assert_eq!(id(all[all.len() - 1]), 8930, "grouped water comes last");
+        let theirs: Vec<&[u8]> = adult.secs[WATER_CYLINDERS].chunks_exact(WATER_CYLINDER).collect();
+        assert!(theirs.iter().all(|r| id(r) == 0) && adult.counts().unwrap()[2] == theirs.len());
+        let h: u64 = 0x1234_5678_9abc_def1;
+        let mine: Vec<u8> = water_for(&shaft[0], h);
+        assert_eq!((id(&mine), u64_at(&mine, WATER_GROUP), u64_at(&mine, WATER_ACTOR)), (0, 0, h));
+        assert_eq!(mine[4..WATER_ACTOR], shaft[0][4..WATER_ACTOR]);
+        assert_eq!(mine[WATER_GROUP + 8..], shaft[0][WATER_GROUP + 8..]);
+        let free: Vec<Vec<u8>> = child.water(WATER_CYLINDERS, 9611928493478378772).unwrap();
+        assert_eq!(free.len(), 1);
+        assert_eq!(mine[WATER_GROUP..], free[0][WATER_GROUP..], "the same tail as the game's own loose cylinders");
     }
 
     #[test]

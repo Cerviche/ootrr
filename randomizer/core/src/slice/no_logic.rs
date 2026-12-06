@@ -39,6 +39,11 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> bool {
     }
 }
 
+/// Whether the logic overrides ask for the No Logic world.
+pub fn wanted(over: &[(&str, &str)]) -> bool {
+    over.iter().any(|(k, _)| *k == LOGIC_KEY)
+}
+
 /// Every rule of the world's regions becomes True: location, exit and event rules alike. Takes
 /// region lists (a world file) and single regions (the shims) alike.
 pub fn open_all(regions: &mut [Json]) {
@@ -263,23 +268,6 @@ mod tests {
         assert!(p.no_logic && p.lockout_guard);
         assert!(p.logic().iter().any(|(k, _)| *k == LOGIC_KEY));
         assert!(p.notes.iter().any(|n| n == NOTE) && p.notes.iter().any(|n| n == GUARD_NOTE));
-    }
-
-    #[test]
-    fn the_child_temple_walls_go_only_with_no_logic_and_shuffled_entrances() {
-        let walls = |s: &Settings| {
-            let p: Plan = crate::slice::support::plan(s).unwrap();
-            assert_eq!(p.temple_walls, p.notes.iter().any(|n| n == crate::child_temple_walls::NOTE));
-            p.temple_walls
-        };
-        let shuffled = |base: &Settings| {
-            let mut s: Settings = base.clone();
-            s.set(crate::entr::mode::SETTING, Value::s("dungeons")).unwrap();
-            s.finish().unwrap()
-        };
-        assert!(!walls(&preset()), "the preset leaves the entrances alone");
-        assert!(walls(&shuffled(&preset())));
-        assert!(!walls(&shuffled(&Settings::default())), "glitchless keeps the walls");
     }
 
     #[test]

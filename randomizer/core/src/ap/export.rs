@@ -340,6 +340,7 @@ fn groups(d: &Data, items: &BS<String>) -> Json {
 pub fn names(d: &Data) -> Res<Json> {
     let mut over: Vec<(&str, &str)> = crate::spots::FULL.to_vec();
     over.push((crate::flow_extra::potion::KEY, crate::flow_extra::potion::ON));
+    over.push((crate::scrubs_b::logic::KEY, crate::scrubs_b::logic::ON));
     over.push((crate::slice::skull_rules::KEY, crate::slice::skull_rules::ON));
     let w: World = crate::slice::logic::world_with(d, &over)?;
     let mut locs: BS<String> = w.real.iter().map(|l| w.locs[*l].name.clone()).collect();
@@ -919,6 +920,25 @@ mod tests {
         for boss in crate::boss_souls::Mode::All.bosses() {
             assert!(items.contains(boss.item), "{} is not in the names list", boss.item);
             assert!(local(&b, boss.item), "{}", boss.item);
+        }
+    }
+
+    #[test]
+    fn the_names_list_the_eight_new_menu_scrubs() {
+        let d: Data = Data::load().unwrap();
+        let n: Json = names(&d).unwrap();
+        let locs: BS<&str> = arr(&n, "locations").iter().filter_map(|x| x.as_str()).collect();
+        for x in [
+            "Dodongos Cavern Business Scrub",
+            "Bottom of the Well Business Scrub",
+            "Shadow Temple Business Scrub",
+            "HF Grotto South of LLR Wall Business Scrub Seeds",
+            "HF Grotto South of LLR Wall Business Scrub Nuts",
+            "HF Grotto South of LLR Wall Business Scrub Bombs",
+            "LW Theater Business Scrub Potion",
+            "LW Theater Business Scrub Bug",
+        ] {
+            assert!(locs.contains(x), "{x}");
         }
     }
 }

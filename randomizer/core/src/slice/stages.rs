@@ -131,7 +131,7 @@ fn dungeon_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 }
 
 fn scrub_hints(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    crate::scrub_prices::stage_text(rf, c.d, c.seed, c.p.rewards.scrub_hint, more)
+    crate::scrub_prices::stage_text(rf, c.d, c.seed, c.p.rewards.scrub_hint, c.scrub_jobs, more)
 }
 
 fn fairy_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
@@ -244,31 +244,28 @@ fn zr_front_wall(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 }
 
 fn child_temple_walls(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    if c.p.temple_walls {
+    if c.p.blockages {
         crate::child_temple_walls::stage(rf, more, c.work)?;
     }
     Ok(())
 }
 
 fn adult_deku_tree(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    if c.p.no_logic {
+    if c.p.blockages {
         crate::adult_deku_tree::stage(rf, more, c.work)?;
     }
     Ok(())
 }
 
 fn adult_well(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    if c.p.no_logic {
+    if c.p.blockages {
         crate::adult_well::stage(rf, more, c.work)?;
     }
     Ok(())
 }
 
 fn water_temple_exit(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    if c.p.no_logic {
-        crate::water_temple_exit::stage(rf, more, c.work)?;
-    }
-    Ok(())
+    crate::water_temple_exit::stage(rf, more, c.work)
 }
 
 fn pedestal(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {

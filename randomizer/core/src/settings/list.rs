@@ -305,6 +305,7 @@ pub fn build() -> Schema {
             .tip("With No Logic, a fill that puts an item behind itself is rolled again: the Song of Storms in a Song of Storms grotto, the last Strength upgrade behind a silver boulder, Epona's Song at a cow that needs it, and every other item whose own spot needs it under the normal logic.")
             .when("logic_rules", "no_logic")
             .disabled_as(Value::Bool(false)),
+        Setting::toggle(crate::dungeon_blockages::NUM, crate::dungeon_blockages::SETTING, "world", crate::dungeon_blockages::LABEL, false).tip(crate::dungeon_blockages::TIP),
     ];
     s.push(
         Setting::choice(2, "starting_age", "world", "Starting age", "child")
@@ -688,7 +689,7 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::toggle(56, "shuffle_scrubs_b", "shuffle", "Menu scrubs as one time sales", false)
-            .tip("Also shuffle the Business Scrubs in the Lost Woods scrub grotto and in Jabu Jabu's Belly. A scrub that holds another item sells it once for 20 or 30 rupees instead of its menu, and its sale text still names a heart piece.")
+            .tip("Every Business Scrub with a shop menu sells one random item once. Untested in game.")
             .when("shuffle_rewards", "supported"),
     );
     s.push(
@@ -937,5 +938,13 @@ mod tests {
         let t: &str = s.tip.as_str();
         says_no_sword_on_an_adult_start("shuffle_master_sword", t);
         assert!(t.to_lowercase().contains("adult start"), "{t}");
+    }
+
+    #[test]
+    fn the_menu_scrub_tip_covers_every_menu_scrub_without_names_or_prices() {
+        let s: &Setting = schema().get("shuffle_scrubs_b").unwrap();
+        assert!(!s.tip.contains("Lost Woods") && !s.tip.contains("Jabu"), "{}", s.tip);
+        assert!(!s.tip.contains("rupees") && !s.tip.contains("20") && !s.tip.contains("30"), "{}", s.tip);
+        assert!(s.tip.ends_with("Untested in game."), "{}", s.tip);
     }
 }
