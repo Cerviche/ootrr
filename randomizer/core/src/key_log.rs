@@ -288,7 +288,7 @@ fn quests(p: &Plan) -> Res<Vec<Quest>> {
         texts: vec![
             ("Name".to_string(), "Dungeon Keys".to_string()),
             ("Ready".to_string(), SUMMARY.to_string()),
-            (STEP.to_string(), SUMMARY.to_string()),
+            (STEP.to_string(), format!("{SUMMARY}{}", "\n".repeat(PARENT_PAD))),
             ("Complete".to_string(), format!("{SUMMARY}{}", "\n".repeat(PARENT_PAD))),
         ],
     });
@@ -783,12 +783,12 @@ pub fn add_update(b: &mut Bf, evs: &[Ev], souls: Mode, silver: bool, tri: bool) 
         for e in evs.iter().rev() {
             next = add_event(f, e, a, x, next)?;
         }
-        next = push(f, Kind::Action { next, actor: a, act: x, params: Some(ask_step_ui(PARENT, DONE, card)) })?;
+        next = push(f, Kind::Action { next, actor: a, act: x, params: Some(ask_step_ui(PARENT, STEP, card)) })?;
         for q in child_ids(souls, silver).iter().rev() {
             next = push(f, Kind::Action { next, actor: a, act: x, params: Some(ask_step(q, STEP)) })?;
         }
         if tri {
-            next = push(f, Kind::Action { next, actor: a, act: x, params: Some(ask_step(TRI, DONE)) })?;
+            next = push(f, Kind::Action { next, actor: a, act: x, params: Some(ask_step(TRI, STEP)) })?;
         }
         f.entries.push(Entry { name: name.to_string(), subs: Vec::new(), vars: Vec::new(), main: next, pad });
         main = next;
