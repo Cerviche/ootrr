@@ -123,7 +123,7 @@
         "region_name": "Gerudo Training Ground Heavy Block Room",
         "dungeon": "Gerudo Training Ground",
         "locations": {
-            "Gerudo Training Ground Before Heavy Block Chest": "True"
+            "Gerudo Training Ground Before Heavy Block Chest": "armed_any"
         },
         "exits": {
             # A Hookshot target pulls Link through a fake wall to the hallway above. The Lens is
@@ -155,10 +155,10 @@
             # Falls when the eye switch is hit (Longshot in the video).
             "Gerudo Training Ground Heavy Block First Chest": "
                 can_use(Bow) or can_use(Slingshot) or can_use(Hookshot)",
-            "Gerudo Training Ground Heavy Block Second Chest": "True",
+            "Gerudo Training Ground Heavy Block Second Chest": "armed_any",
             # Invisible chest (Obj_TBox_GlassTruth).
             "Gerudo Training Ground Heavy Block Third Chest": "logic_lens_gtg or can_use(Lens_of_Truth)",
-            "Gerudo Training Ground Heavy Block Fourth Chest": "True",
+            "Gerudo Training Ground Heavy Block Fourth Chest": "armed_any",
             # Behind a cracked wall.
             "Gerudo Training Ground Heavy Block Fifth Chest": "can_blast_or_smash"
         }

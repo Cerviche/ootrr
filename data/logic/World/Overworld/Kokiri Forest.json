@@ -18,7 +18,7 @@
                 can_plant_bugs and can_child_attack",
             "KF GS House of Twins": "
                 is_adult and can_get_night_gs and
-                (Hookshot or (logic_adult_kokiri_gs_hovers and Hover_Boots) or logic_adult_kokiri_gs_nothing)",
+                (Hookshot or ((logic_adult_kokiri_gs_hovers and Hover_Boots) and armed_melee) or (logic_adult_kokiri_gs_nothing and armed_melee))",
             "KF Near LW Entrance Gossip Stone": "True",
             "KF Near LW Entrance Gossip Stone Fairy": "can_summon_gossip_fairy and has_bottle",
             "KF Bean Plant Fairy": "is_child and can_plant_bean and can_play(Song_of_Storms) and has_bottle",

@@ -63,7 +63,7 @@
             "Shadow Temple Huge Pit Silver Rupee Center": "True",
             "Shadow Temple Huge Pit Silver Rupee Center Front": "True",
             "Shadow Temple Huge Pit Silver Rupee Center Back": "True",
-            "Shadow Temple GS Invisible Blades Room": "True"
+            "Shadow Temple GS Invisible Blades Room": "armed_any"
         },
         "exits": {
             "Shadow Temple Falling Spikes": "(Silver_Rupee_Shadow_Temple_Huge_Pit, 5)",
@@ -112,7 +112,7 @@
             # The invisible chest past the barred door. The gap after it needs no song.
             "Shadow Temple Wind Hint Chest": "True",
             # The remake skulltula sits in the wind turbine hallways.
-            "Shadow Temple GS Single Giant Pot": "True"
+            "Shadow Temple GS Single Giant Pot": "armed_any"
         },
         "exits": {
             "Shadow Temple After Wind": "True",
@@ -155,7 +155,7 @@
         "region_name": "Shadow Temple Ship Ledge",
         "dungeon": "Shadow Temple",
         "locations": {
-            "Shadow Temple GS Near Ship": "True"
+            "Shadow Temple GS Near Ship": "armed_any"
         }
     },
     {

@@ -12,7 +12,7 @@
         },
         "exits": {
             "KF Outside Deku Tree": "True",
-            "Deku Tree Slingshot Room": "Slingshot or Boomerang or (Deku_Shield and Nuts) or Bombs",
+            "Deku Tree Slingshot Room": "child_only(Slingshot) or child_only(Boomerang) or (child_only(Deku_Shield) and Nuts) or Bombs",
             "Deku Tree Basement": "can_use(Dins_Fire) or (can_use(Slingshot) or can_use(Boomerang))",
             "Farores Wind Warp": "can_use(Farores_Wind)"
         }

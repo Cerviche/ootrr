@@ -844,7 +844,7 @@ pub fn build() -> Schema {
     s.extend(difficulty());
     s.push(
         Setting::toggle(crate::master_sword::NUM, crate::master_sword::SETTING, "shuffle", "Master Sword Shuffle", false)
-            .tip("The Master Sword is somewhere in the world. Pulling the pedestal as a child gives a random item and still sends you through time. Adult Link has no sword until he finds it, and only the Master Sword can finish Ganon. With Master Sword Shuffle on, an adult start has no sword until you find it. Untested in game."),
+            .tip("The Master Sword is somewhere in the world. Pulling the pedestal as a child gives a random item and still sends you through time. With Master Sword Shuffle on, an adult has no sword until you find it, also on an adult start. Until the adult has the Master Sword or the Biggoron Sword, the logic only expects fights the Megaton Hammer, Bombs, Bow or Din's Fire can win. Only the Master Sword can finish Ganon. Untested in game."),
     );
     s.extend(crate::progression_places::settings());
     s.push(Setting::toggle(crate::full_wallet::NUM, crate::full_wallet::SETTING, "world", "Full Wallets", false).tip("Wallets start full, and every wallet upgrade comes full."));
@@ -938,6 +938,7 @@ mod tests {
         let t: &str = s.tip.as_str();
         says_no_sword_on_an_adult_start("shuffle_master_sword", t);
         assert!(t.to_lowercase().contains("adult start"), "{t}");
+        assert!(t.contains("Biggoron Sword"), "{t}");
     }
 
     #[test]

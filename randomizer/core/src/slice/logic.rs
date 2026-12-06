@@ -786,19 +786,179 @@ mod tests {
     or
     is_adult\", \"B\": \"is_adult or Sticks\", \"C\": \"Kokiri_Sword\"";
         assert_eq!(adult_for_sword(tail), vec!["A".to_string()]);
+        let probe: &str = "\"region_name\": \"Deku Tree Slingshot Room\", \"A\": \"is_child and (Sticks or Slingshot)\",
+    \"B\": \"child_only(Kokiri_Sword) or can_use(Boomerang) or (is_adult and can_use(Sticks))\",
+    \"C\": \"Buy_Deku_Shield or Deku_Stick_Drop or has_projectile(child) or at('Deku Tree Slingshot Room', True)\",
+    \"D\": \"(is_child and Sticks) or Boomerang\", \"E\": \"is_child and Nuts or Deku_Shield\",
+    \"F\": \"Bombs or (is_adult and (Hookshot or Kokiri_Sword))\", \"G\": \"(is_child and (Bombs or (Nuts and Slingshot)))\"";
+        assert_eq!(bare_child_gear(probe), vec!["D".to_string(), "E".to_string(), "F".to_string()]);
         let mut bad: Vec<String> = Vec::new();
+        let mut bare: Vec<String> = Vec::new();
+        let world_dir: PathBuf = dir.join("logic/World");
         for f in files {
             let name: String = f.file_name().unwrap().to_string_lossy().to_string();
-            for k in adult_for_sword(&std::fs::read_to_string(&f).unwrap()) {
+            let text: String = std::fs::read_to_string(&f).unwrap();
+            for k in adult_for_sword(&text) {
                 if !KEPT_HELPERS.contains(&(name.as_str(), k.as_str())) {
                     bad.push(format!("{name}: {k}"));
                 }
             }
+            if f.starts_with(&world_dir) {
+                for k in bare_child_gear(&text) {
+                    if !KEPT_BARE.contains(&k.as_str()) {
+                        bare.push(format!("{name}: {k}"));
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+        assert!(bare.is_empty(), "bare child gear: {bare:#?}");
+    }
+
+    const KEPT_HELPERS: [(&str, &str); 2] = [("LogicHelpers.json", "can_oi_with_item"), ("LogicHelpers.json", "can_leave_forest")];
+    const KEPT_BARE: [&str; 4] = [
+        "Showed Mido Sword & Shield",
+        "Spirit Temple GS Hall After Sun Block Room",
+        "Spirit Temple Map Chest",
+        "Spirit Temple Sun Block Room Chest",
+    ];
+    const BARE_GEAR: [&str; 5] = ["Kokiri_Sword", "Sticks", "Slingshot", "Boomerang", "Deku_Shield"];
+    const NOT_RULES: [&str; 7] = ["region_name", "scene", "dungeon", "hint", "alt_hint", "savewarp", "provides_time"];
+
+    fn bare_child_gear(text: &str) -> Vec<String> {
+        let parts: Vec<&str> = text.split('"').collect();
+        assert_eq!(parts.len() % 2, 1);
+        let mut out: Vec<String> = Vec::new();
+        for i in (1..parts.len().saturating_sub(2)).step_by(2) {
+            if parts[i + 1].trim() == ":" && !NOT_RULES.contains(&parts[i]) && has_bare_gear(parts[i + 2]) {
+                out.push(parts[i].to_string());
+            }
+        }
+        out
+    }
+
+    fn rule_tokens(r: &str) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let mut cur: String = String::new();
+        let mut quoted: bool = false;
+        for c in r.chars() {
+            if c == '\'' {
+                quoted = !quoted;
+            }
+            if !quoted && (c.is_ascii_alphanumeric() || c == '_') {
+                cur.push(c);
+                continue;
+            }
+            if !cur.is_empty() {
+                out.push(std::mem::take(&mut cur));
+            }
+            if !quoted && (c == '(' || c == ')') {
+                out.push(c.to_string());
+            }
+        }
+        if !cur.is_empty() {
+            out.push(cur);
+        }
+        out
+    }
+
+    fn has_bare_gear(r: &str) -> bool {
+        let t: Vec<String> = rule_tokens(r);
+        let mut stack: Vec<(bool, bool)> = vec![(false, false)];
+        for (i, k) in t.iter().enumerate() {
+            let top: (bool, bool) = *stack.last().unwrap();
+            match k.as_str() {
+                "(" => {
+                    let call: bool = i > 0 && (t[i - 1] == "child_only" || t[i - 1] == "can_use");
+                    let g: bool = top.1 || call;
+                    stack.push((g, g));
+                }
+                ")" => {
+                    if stack.len() > 1 {
+                        stack.pop();
+                    }
+                }
+                "or" => stack.last_mut().unwrap().1 = top.0,
+                "is_child" => {
+                    if t.get(i + 1).is_some_and(|n| n == "and") {
+                        stack.last_mut().unwrap().1 = true;
+                    }
+                }
+                _ => {
+                    if BARE_GEAR.contains(&k.as_str()) && !top.1 {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    #[test]
+    fn child_items_do_not_carry_an_adult_through_the_child_rules_when_the_master_sword_is_shuffled() {
+        let d: Data = Data::load().unwrap();
+        let glitch: (&str, &str) = ("glitch_equip_swap", "true");
+        let off: World = world_with(&d, &[]).unwrap();
+        let on: World = world_with(&d, &SWORD_ON).unwrap();
+        let off_g: World = world_with(&d, &[glitch]).unwrap();
+        let on_g: World = world_with(&d, &[SWORD_ON[0], glitch]).unwrap();
+        let stick: &str = "Buy Deku Stick (1)";
+        let rows: [(bool, &str, bool, &[&str], &[&str], bool); 12] = [
+            (true, "Deku Tree Slingshot Room", false, &["Buy Deku Nut (5)"], &["Slingshot", "Boomerang", "Deku Shield"], false),
+            (true, "Jabu Jabus Belly Past Big Octo", false, &[], &[stick, "Kokiri Sword"], false),
+            (false, "Defeat Phantom Ganon from Phantom Ganon Boss Room", true, &["Bow", "Dins Fire"], &["Slingshot", "Kokiri Sword"], true),
+            (false, "Hideout Break Room Pot 1", true, &["Dins Fire"], &["Boomerang", stick, "Kokiri Sword"], false),
+            (false, "Bottom of the Well Freestanding Key", false, &["Progressive Scale", "Progressive Scale"], &[stick], false),
+            (false, "Bottom of the Well GS Like Like Cage", false, &[], &["Boomerang"], false),
+            (false, "Bottom of the Well Lens of Truth Chest", false, &[], &["Kokiri Sword"], false),
+            (false, "Bottom of the Well GS West Inner Room", false, &[], &["Boomerang"], false),
+            (false, "Bottom of the Well GS East Inner Room", false, &[], &["Boomerang"], false),
+            (false, "Spirit Temple Child Early Torches Chest", false, &[], &[stick], false),
+            (false, "Spirit Temple GS Metal Fence", false, &[], &["Boomerang", "Kokiri Sword", stick, "Slingshot"], false),
+            (false, "Spirit Temple GS Sun on Floor Room", false, &[], &[stick, "Kokiri Sword"], false),
+        ];
+        let mut bad: Vec<String> = Vec::new();
+        for (exit, n, g, base, kid) in rows.iter().map(|r| (r.0, r.1, r.2, r.3, r.4)) {
+            let (w_off, w_on): (&World, &World) = if g { (&off_g, &on_g) } else { (&off, &on) };
+            let all: Vec<&str> = plus(base, kid);
+            let at = |w: &World, a: Age, items: &[&str]| -> bool { if exit { exit_at(w, n, a, items) } else { rule_at(w, n, a, 0, items) } };
+            note(&mut bad, &format!("{n}: adult, shuffle on"), at(w_on, Age::Adult, &all), false);
+            note(&mut bad, &format!("{n}: adult, shuffle off"), at(w_off, Age::Adult, &all), true);
+            note(&mut bad, &format!("{n}: child, shuffle on"), at(w_on, Age::Child, &all), true);
+            note(&mut bad, &format!("{n}: child, shuffle off"), at(w_off, Age::Child, &all), true);
+        }
+        for (exit, n, g, base, lone) in rows.iter().map(|r| (r.0, r.1, r.2, r.3, r.5)) {
+            let w: &World = if g { &off_g } else { &off };
+            let got: bool = if exit { exit_at(w, n, Age::Adult, base) } else { rule_at(w, n, Age::Adult, 0, base) };
+            note(&mut bad, &format!("{n}: adult with the base set only, shuffle off"), got, lone);
         }
         assert!(bad.is_empty(), "{bad:#?}");
     }
 
-    const KEPT_HELPERS: [(&str, &str); 2] = [("LogicHelpers.json", "can_oi_with_item"), ("LogicHelpers.json", "can_leave_forest")];
+    #[test]
+    fn an_adult_sword_opens_big_octo_and_the_lens_of_truth_chest_when_the_master_sword_is_shuffled() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world_with(&d, &SWORD_ON).unwrap();
+        let octo: &str = "Jabu Jabus Belly Past Big Octo";
+        let lens: &str = "Bottom of the Well Lens of Truth Chest";
+        let mut bad: Vec<String> = Vec::new();
+        note(&mut bad, &format!("{octo}: no sword"), exit_at(&w, octo, Age::Adult, &[]), false);
+        note(&mut bad, &format!("{lens}: no sword"), rule_at(&w, lens, Age::Adult, 0, &[]), false);
+        for sword in SWORDS {
+            note(&mut bad, &format!("{octo}: {sword}"), exit_at(&w, octo, Age::Adult, &[sword]), true);
+            note(&mut bad, &format!("{lens}: {sword}"), rule_at(&w, lens, Age::Adult, 0, &[sword]), true);
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    #[test]
+    fn bombs_open_the_deku_tree_slingshot_room_for_an_adult_when_the_master_sword_is_shuffled() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world_with(&d, &SWORD_ON).unwrap();
+        let n: &str = "Deku Tree Slingshot Room";
+        assert!(!exit_at(&w, n, Age::Adult, &[]));
+        assert!(exit_at(&w, n, Age::Adult, &["Bomb Bag"]));
+    }
 
     fn adult_for_sword(text: &str) -> Vec<String> {
         let parts: Vec<&str> = text.split('"').collect();
@@ -863,6 +1023,59 @@ mod tests {
         assert!(bad.is_empty(), "{bad:#?}");
     }
 
+    const SONG_OF_TIME: [&str; 2] = ["Ocarina", "Song of Time"];
+    const FIGHT_ROWS: [(&str, &str, u8, &[&str], &str, &[&str]); 14] = [
+        ("", "Gerudo Training Ground Before Heavy Block Chest", 0, &[], "Bomb Bag", &[]),
+        ("", "Gerudo Training Ground Heavy Block Second Chest", 0, &[], "Bomb Bag", &[]),
+        ("", "Gerudo Training Ground Heavy Block Fourth Chest", 0, &[], "Bomb Bag", &[]),
+        ("", "Water Temple GS Falling Platform Room", 0, &[], "Bomb Bag", &[]),
+        ("", "Water Temple GS River", 0, &[], "Bomb Bag", &[]),
+        ("", "Water Temple GS Near Boss Key Chest", 0, &[], "Bomb Bag", &[]),
+        ("", "Shadow Temple GS Invisible Blades Room", 0, &[], "Bomb Bag", &[]),
+        ("", "Shadow Temple GS Single Giant Pot", 0, &[], "Bomb Bag", &[]),
+        ("", "Shadow Temple GS Near Ship", 0, &[], "Bomb Bag", &[]),
+        ("", "Spirit Temple GS Boulder Room", 0, &SONG_OF_TIME, "Bomb Bag", &[]),
+        ("logic_adult_kokiri_gs_hovers", "KF GS House of Twins", crate::rules::DAMPE, &["Hover Boots"], "Megaton Hammer", &["Bomb Bag"]),
+        ("logic_adult_kokiri_gs_nothing", "KF GS House of Twins", crate::rules::DAMPE, &[], "Megaton Hammer", &["Bomb Bag"]),
+        ("logic_domain_gs", "ZD GS Frozen Waterfall", 0, &[], "Megaton Hammer", &["Bomb Bag"]),
+        ("", "ZD GS Frozen Waterfall", 0, &["Magic Meter"], "Master Sword", &["Megaton Hammer", "Bomb Bag"]),
+    ];
+
+    #[test]
+    fn fight_rooms_and_adult_skulltulas_need_an_adult_weapon_when_the_master_sword_is_shuffled() {
+        let d: Data = Data::load().unwrap();
+        let mut bad: Vec<String> = Vec::new();
+        for trick in ["", "logic_adult_kokiri_gs_hovers", "logic_adult_kokiri_gs_nothing", "logic_domain_gs"] {
+            let mut on_over: Vec<(&str, &str)> = SWORD_ON.to_vec();
+            let mut off_over: Vec<(&str, &str)> = Vec::new();
+            if !trick.is_empty() {
+                on_over.push((trick, "true"));
+                off_over.push((trick, "true"));
+            }
+            let on: World = world_with(&d, &on_over).unwrap();
+            let off: World = world_with(&d, &off_over).unwrap();
+            for (t, n, tod, base, arm, short) in FIGHT_ROWS.iter().filter(|r| r.0 == trick) {
+                let what: String = format!("{n} [{t}] {base:?}");
+                note(&mut bad, &format!("{what} off"), rule_at(&off, n, Age::Adult, *tod, base), true);
+                note(&mut bad, &format!("{what} on, no weapon"), rule_at(&on, n, Age::Adult, *tod, base), false);
+                note(&mut bad, &format!("{what} on, {arm}"), rule_at(&on, n, Age::Adult, *tod, &plus(base, &[arm])), true);
+                for s in short.iter() {
+                    note(&mut bad, &format!("{what} on, {s}"), rule_at(&on, n, Age::Adult, *tod, &plus(base, &[s])), false);
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    #[test]
+    fn the_hookshot_takes_the_adult_kokiri_and_domain_skulltulas_with_no_weapon_when_the_master_sword_is_shuffled() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world_with(&d, &SWORD_ON).unwrap();
+        let hook: [&str; 1] = ["Progressive Hookshot"];
+        assert!(rule_at(&w, "KF GS House of Twins", Age::Adult, crate::rules::DAMPE, &hook));
+        assert!(rule_at(&w, "ZD GS Frozen Waterfall", Age::Adult, 0, &hook));
+    }
+
     #[test]
     fn the_shuffled_fortress_top_floor_skulltula_needs_the_bow_when_the_master_sword_is_shuffled() {
         let d: Data = Data::load().unwrap();
@@ -899,6 +1112,17 @@ mod tests {
         let p: Placement = vanilla_place(&w, &d).unwrap();
         assert_eq!(p.get(w.loc("ToT Master Sword").unwrap()), w.item("Master Sword"));
         let (_, won): (Vec<bool>, bool) = reach(&d, &SWORD_ON, &[], &[], &[]);
+        assert!(won);
+    }
+
+    #[test]
+    fn the_vanilla_world_is_won_on_an_adult_start_with_the_master_sword_on_its_pedestal_when_it_is_shuffled() {
+        let d: Data = Data::load().unwrap();
+        let over: [(&str, &str); 4] = [(crate::master_sword::SETTING, "true"), ("starting_age", "adult"), ("skip_reward_from_rauru", "free"), ("open_door_of_time", "open")];
+        let w: World = world_with(&d, &over).unwrap();
+        let p: Placement = vanilla_place(&w, &d).unwrap();
+        assert_eq!(p.get(w.loc("ToT Master Sword").unwrap()), w.item("Master Sword"));
+        let (_, won): (Vec<bool>, bool) = reach(&d, &over, &[], &[], &[]);
         assert!(won);
     }
 

@@ -90,7 +90,7 @@
         "is_boss_room": true,
         "events": {
             "Defeat Phantom Ganon": "
-                (can_use(Hookshot) and has_adult_sword) or (can_use(Bow) and has_adult_sword) or (can_use(Slingshot) and Kokiri_Sword)"
+                (can_use(Hookshot) and has_adult_sword) or (can_use(Bow) and has_adult_sword) or (can_use(Slingshot) and child_only(Kokiri_Sword))"
         },
         "locations": {
             "Forest Temple Phantom Ganon Heart": "'Defeat Phantom Ganon'",
