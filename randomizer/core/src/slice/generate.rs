@@ -262,6 +262,14 @@ pub struct Prep {
     pub base: Placement,
 }
 
+pub fn seed_data(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>) -> Res<Option<Data>> {
+    let owned: Option<Data> = lay.map(|l| crate::shops::logic::data_with(d, l)).transpose()?;
+    if p.bag.on() {
+        return Ok(owned);
+    }
+    Ok(Some(crate::bombchu_bag::pool::with(owned.unwrap_or_else(|| d.clone()), p.bag)))
+}
+
 pub fn prepare(d: &Data, s: &Settings, seed: &str, plando: &[Entry]) -> Res<Prep> {
     if d.scan.rows.is_empty() {
         return Err(E::Format("the chest list in data/slice.json is empty, run slice-scan first"));
@@ -272,7 +280,7 @@ pub fn prepare(d: &Data, s: &Settings, seed: &str, plando: &[Entry]) -> Res<Prep
     let forced: Vec<String> = plando.iter().map(|e| e.location.clone()).collect();
     let lay: Option<crate::shops::Layout> = crate::shops::layout::of_with(&p.shops, seed, room, &forced)?;
     p.notes.extend(lay.as_ref().and_then(|l| crate::shops::rules::cut_note(l.cut, room)));
-    let owned: Option<Data> = lay.as_ref().map(|l| crate::shops::logic::data_with(d, l)).transpose()?;
+    let owned: Option<Data> = seed_data(d, &p, lay.as_ref())?;
     let d: &Data = owned.as_ref().unwrap_or(d);
     let (mut w, vanilla, pk): (World, Placement, Pick) = shuffled(d, &mut p, lay.as_ref(), seed)?;
     if p.world.on() && !pk.free.iter().any(|l| pu::listed(d, &w.locs[*l].name)) {
@@ -325,7 +333,7 @@ pub fn shuffled(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>, seed
 
 pub fn pooled(d: &Data, w: &World, p: &mut Plan, vanilla: &Placement, free: &[LocId], seed: &str) -> Res<Placement> {
     let kept: Placement = restore_upgrades(w, d, vanilla, free, &|it: ItemId, l: LocId| allowed(d, w, p, it, l));
-    p.notes.push(crate::bombchu_bag::NOTE.to_string());
+    p.notes.push(p.bag.note().to_string());
     let (mut base, gone): (Placement, Vec<String>) = crate::start_items::pool::base(d, w, p, &kept, free)?;
     p.notes.extend(gone);
     if p.souls.on() {
@@ -1294,10 +1302,10 @@ mod tests {
         for l in crate::start_state::KAKARIKO_LOCATIONS {
             bare.placements.remove(l);
         }
-        let vanilla: Vec<String> = crate::slice::edit::skipped_items(&d, &bare, &crate::start_state::KAKARIKO_LOCATIONS).unwrap();
+        let vanilla: Vec<String> = crate::slice::edit::skipped_items(&d, &bare, &crate::start_state::KAKARIKO_LOCATIONS, crate::bombchu_bag::Bag::One).unwrap();
         assert_eq!(vanilla, vec!["Item_ZeldaLetter", "Item_Melody_ZeldaLullaby"]);
         bare.placements.insert("HC Zeldas Letter".to_string(), "Boomerang".to_string());
-        let moved: Vec<String> = crate::slice::edit::skipped_items(&d, &bare, &crate::start_state::KAKARIKO_LOCATIONS).unwrap();
+        let moved: Vec<String> = crate::slice::edit::skipped_items(&d, &bare, &crate::start_state::KAKARIKO_LOCATIONS, crate::bombchu_bag::Bag::One).unwrap();
         assert_eq!(moved, vec!["Item_Boomerang", "Item_Melody_ZeldaLullaby"]);
     }
 
@@ -1307,7 +1315,7 @@ mod tests {
         let mut g: Generated = generate_data(&d, &Settings::default(), "tiers", &GenOpts::default()).unwrap();
         g.seed_file.placements.insert("LW Gift from Saria".to_string(), "Ocarina".to_string());
         g.seed_file.placements.insert("HF Ocarina of Time Item".to_string(), "Ocarina".to_string());
-        let given: Vec<String> = crate::slice::edit::skipped_items(&d, &g.seed_file, &["LW Gift from Saria", "HF Ocarina of Time Item"]).unwrap();
+        let given: Vec<String> = crate::slice::edit::skipped_items(&d, &g.seed_file, &["LW Gift from Saria", "HF Ocarina of Time Item"], crate::bombchu_bag::Bag::One).unwrap();
         assert_eq!(given, vec!["Item_Ocarina_Fairy", "Item_Ocarina_Time"]);
     }
 

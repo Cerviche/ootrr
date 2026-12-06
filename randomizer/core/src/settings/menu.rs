@@ -430,7 +430,7 @@ const AREA_ACCESS: PortSection = port(
                     Entry::Hidden("time_always_passes"),
                     Entry::View(&ZORAS_FOUNTAIN),
                     Entry::View(&JABU),
-                    Entry::Plain(crate::bombchu_open::SETTING),
+                    Entry::View(&BOMBCHU_BOWLING),
                     gray_check("Lock Overworld Doors", "Wooden overworld doors are locked and need small keys."),
                     Entry::View(&CARPENTERS),
                     Entry::View(&GV_BRIDGE),
@@ -603,6 +603,34 @@ const SHOPSANITY: View = View {
     ],
 };
 
+const BOMBCHU_BAG: View = View {
+    id: crate::bombchu_bag::SETTING,
+    label: "Bombchu Bag",
+    tip: "Whether Bombchus need their own bag.
+
+None - Bombchus use your Bomb Bag, as in the original game.
+
+One Bag - Adds a Bombchu Bag that holds 40 Bombchus. Bombchus found before it turn into rupees. Untested in game.
+
+Progressive Bag - Not available yet.",
+    kind: Kind::Pick,
+    opts: &[yes("None", "off"), yes("One Bag", "one"), missing("Progressive Bag")],
+};
+
+const BOMBCHU_BOWLING: View = View {
+    id: crate::bombchu_open::SETTING,
+    label: "Bombchu Bowling",
+    tip: "When the Bombchu Bowling Alley in Castle Town opens. The Bombchu Shop is open from the start either way.
+
+Vanilla - Opens once Dodongo's Cavern is cleared, as in the original game.
+
+Bomb Bag - Opens once you have your first Bomb Bag.
+
+Bombchu Bag - Opens once you have the Bombchu Bag. Needs the Bombchu Bag setting.",
+    kind: Kind::Pick,
+    opts: &[yes("Vanilla", "vanilla"), yes("Bomb Bag", "bomb_bag"), needs("Bombchu Bag", "bombchu_bag", "bombchu_bag!=off")],
+};
+
 const SHOPSANITY_PRICES: View = View {
     id: "shopsanity_prices",
     label: "Shopsanity Prices",
@@ -636,6 +664,8 @@ const LOCATIONS_TAB: &[PortSection] = &[
             Entry::View(&SKULLTULAS),
             Entry::Plain(crate::frost::SETTING),
             Entry::Plain(crate::frost::COUNT),
+            Entry::View(&BOMBCHU_BAG),
+            Entry::Plain(crate::chu_drops::SETTING),
         ],
     ),
     port(
