@@ -288,6 +288,22 @@ const SMALL_KEYS: View = View {
     ],
 };
 
+const KEY_RINGS: View = View {
+    id: crate::key_rings::MODE,
+    label: "Keyrings",
+    tip: crate::key_rings::TIP,
+    kind: Kind::Pick,
+    opts: &[yes("Off", "off"), yes("Random", "random"), yes("Count", "count"), yes("Selection", "selection")],
+};
+
+const KEY_RING_COUNT: View = View {
+    id: crate::key_rings::COUNT,
+    label: "Keyring Dungeon Count",
+    tip: "How many dungeons have a keyring when Keyrings is Count. The dungeons are picked at random.",
+    kind: Kind::Number(1, 7, true),
+    opts: &[],
+};
+
 const BOSS_KEYS: View = View {
     id: "shuffle_bosskeys",
     label: "Boss Key Shuffle",
@@ -462,25 +478,7 @@ const DUNGEONS_TAB: &[PortSection] = &[
                     ),
                 ],
             ),
-            port(
-                "Keyrings",
-                &[gray_pick(
-                    "Keyrings",
-                    &["Off", "Random", "Count", "Selection"],
-                    0,
-                    "A keyring gives all of a dungeon's small keys at once.
-
-Off - No keyrings.
-
-Random - A random number of dungeons.
-
-Count - The set number of dungeons.
-
-Selection - Pick the dungeons.
-
-No effect with Small Keys set to Start With or Vanilla.",
-                )],
-            ),
+            port("Keyrings", &[Entry::View(&KEY_RINGS), Entry::View(&KEY_RING_COUNT), Entry::Plain(crate::key_rings::PICK)]),
         ];
 
 const FREESTANDING: View = View {
@@ -788,7 +786,6 @@ pub const MENU: &[Page] = &[
         heading: IN_DEV,
         sections: &[sec("Skulltula Repeat Reward", &[crate::skull_repeat::SETTING, crate::skull_repeat::TOKENS, crate::skull_repeat::SHOPS])],
     },
-    Page { id: "key_rings", label: "Keyrings", heading: IN_DEV, sections: &[sec("Keyrings", &[crate::key_rings::MODE, crate::key_rings::COUNT, crate::key_rings::PICK])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names", crate::difficulty::ONE_HIT]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];
 
