@@ -548,10 +548,10 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     notes.push(crate::water_gate::NOTE.to_string());
     notes.push(crate::lake_tree_wall::NOTE.to_string());
     notes.push(crate::zr_front_wall::NOTE.to_string());
+    notes.push(crate::water_temple_exit::NOTE.to_string());
     if no_logic {
         notes.push(crate::slice::no_logic::NOTE.to_string());
         notes.push(crate::flow_extra::potion_replay::NOTE.to_string());
-        notes.push(crate::water_temple_exit::NOTE.to_string());
     }
     if lockout_guard {
         notes.push(crate::slice::no_logic::GUARD_NOTE.to_string());
@@ -599,7 +599,8 @@ mod tests {
         assert_eq!(p.keys.map, Keep::Dungeon);
         assert!(p.intro);
         assert!(p.story && p.endings);
-        assert_eq!(p.notes.len(), 33);
+        assert_eq!(p.notes.len(), 34);
+        assert!(p.notes.iter().any(|n| n == crate::water_temple_exit::NOTE), "the Water Temple exit is always on");
         assert!(p.notes.iter().any(|n| n == crate::chu_drops::NOTE), "Bombchu drops are always on");
         assert!(p.notes.iter().any(|n| n == crate::lake_tree_wall::NOTE));
         assert!(p.notes.iter().any(|n| n == crate::zr_front_wall::NOTE));

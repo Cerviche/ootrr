@@ -1,4 +1,4 @@
-//! No Logic: the Water Temple can be left without a Scale or Iron Boots.
+//! The Water Temple can be left without a Scale or Iron Boots, in every seed.
 //!
 //! The temple's first room is a pool of fixed depth: its water (Obj_WaterTemple_WaterPlane_A_01,
 //! no presence) stands at y 124, over a floor at y 118.6. To the south (+z) the pool runs under an
@@ -13,7 +13,7 @@
 //!   tunnel floor under the arch (y 118.6 and 120, z 43.6), so an adult without Iron Boots floats
 //!   up into the ceiling and swims out north.
 //!
-//! With No Logic:
+//! In a seed:
 //!
 //! * The exit Area is stretched from the tunnel floor to above the water surface and moved north,
 //!   so that it fills the pool from a little south of the platform to under the arch: swimming on
@@ -68,7 +68,7 @@ pub const AREA_SCALE: [f32; 3] = [7.0, 12.9, 7.5];
 /// The walk target: inside the Area under the arch, between the surface and the floor.
 pub const GO_AT: [f32; 3] = [-4.5, 122.0, 41.5];
 
-pub const NOTE: &str = "No Logic: the Water Temple can be left without a Scale or Iron Boots. The exit trigger in the flooded entrance tunnel now reaches up to the water surface and out to just under the arch, so swimming from the platform toward the tunnel leaves the temple, and arriving from Lake Hylia puts Link on the platform at the stairs instead of on the tunnel floor.";
+pub const NOTE: &str = "The Water Temple can be left without a Scale or Iron Boots. The exit trigger in the flooded entrance tunnel now reaches up to the water surface and out to just under the arch, so swimming from the platform toward the tunnel leaves the temple, and arriving from Lake Hylia puts Link on the platform at the stairs instead of on the tunnel floor.";
 
 fn floats(v: [f32; 3]) -> Node {
     Node::Arr(v.iter().map(|x| Node::F32(*x)).collect())
@@ -277,6 +277,14 @@ mod tests {
         assert_eq!(a.root, b.root);
     }
 
+    #[test]
+    fn every_seed_lists_the_note_and_the_stage_is_wired() {
+        let p: crate::slice::support::Plan = crate::slice::support::plan(&crate::settings::Settings::default()).unwrap();
+        assert!(!p.no_logic && p.notes.iter().any(|n| n == NOTE));
+        assert!(!NOTE.contains("No Logic"));
+        assert!(crate::slice::stages::STAGES.iter().any(|(n, _)| *n == "water temple exit"));
+    }
+
     /// The exit keeps its vanilla destination keys, so shuffled entrances (which rewrite them)
     /// still apply.
     #[test]
@@ -337,17 +345,5 @@ mod tests {
             }
             assert_eq!(a, b, "{file}: only the lake arrivals move");
         }
-    }
-
-    #[test]
-    fn only_no_logic_lists_the_note_and_the_stage_is_wired() {
-        use crate::settings::{Settings, Value};
-        assert!(crate::slice::stages::STAGES.iter().any(|(n, _)| *n == "water temple exit"));
-        let plain = crate::slice::support::plan(&Settings::default()).unwrap();
-        assert!(!plain.notes.iter().any(|n| n == NOTE));
-        let mut s: Settings = Settings::default();
-        s.set(crate::slice::no_logic::SETTING, Value::s(crate::slice::no_logic::ON)).unwrap();
-        let on = crate::slice::support::plan(&s).unwrap();
-        assert!(on.notes.iter().any(|n| n == NOTE));
     }
 }

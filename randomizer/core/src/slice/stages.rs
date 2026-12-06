@@ -265,10 +265,7 @@ fn adult_well(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 }
 
 fn water_temple_exit(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    if c.p.no_logic {
-        crate::water_temple_exit::stage(rf, more, c.work)?;
-    }
-    Ok(())
+    crate::water_temple_exit::stage(rf, more, c.work)
 }
 
 fn pedestal(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {

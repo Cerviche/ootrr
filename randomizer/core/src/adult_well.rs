@@ -596,7 +596,8 @@ mod tests {
                     let theirs: Vec<Vec<u8>> = child.water(sec, *from).unwrap();
                     assert_eq!(mine.len(), theirs.len());
                     for (x, y) in mine.iter().zip(theirs.iter()) {
-                        assert_eq!(x[..sc::WATER_ACTOR], y[..sc::WATER_ACTOR], "{}: the child's water as it is", m.name);
+                        assert_eq!(x[4..sc::WATER_ACTOR], y[4..sc::WATER_ACTOR], "{}: the child's water as it is", m.name);
+                        assert_eq!(x[sc::WATER_GROUP_ID..sc::WATER_GROUP_ID + 4], [0; 4], "{}: the water is in no placement group", m.name);
                         assert_eq!(x[sc::WATER_GROUP..sc::WATER_GROUP + 8], [0; 8]);
                         assert_eq!(x[sc::WATER_GROUP + 8..], y[sc::WATER_GROUP + 8..]);
                         let p: [f32; 3] = f3(x, 0x24);
@@ -605,9 +606,19 @@ mod tests {
                 }
             }
             for (i, (x, y)) in before.secs.iter().zip(t.secs.iter()).enumerate() {
-                if ![sc::ACTORS, sc::SLOTS, sc::INDEX, sc::WATER_BOXES, sc::WATER_CYLINDERS].contains(&i) {
+                if ![0, sc::ACTORS, sc::SLOTS, sc::INDEX, sc::WATER_BOXES, sc::WATER_CYLINDERS].contains(&i) {
                     assert!(x == y, "{}: section {i} is untouched", m.name);
                 }
+            }
+            let was: [usize; 3] = before.counts().unwrap();
+            let now: [usize; 3] = t.counts().unwrap();
+            assert_eq!(now, [was[0] + WATER.len(), was[1] + 1, was[2] + 1], "{}", m.name);
+            assert_eq!(now[1], t.secs[sc::WATER_BOXES].len() / sc::WATER_BOX);
+            assert_eq!(now[2], t.secs[sc::WATER_CYLINDERS].len() / sc::WATER_CYLINDER);
+            assert_eq!(before.secs[0].len(), t.secs[0].len());
+            assert_eq!(before.secs[0].iter().zip(t.secs[0].iter()).filter(|(x, y)| x != y).count(), 5, "{}: section 0 changes in its counts only", m.name);
+            for (sec, size) in [(sc::WATER_BOXES, sc::WATER_BOX), (sc::WATER_CYLINDERS, sc::WATER_CYLINDER)] {
+                assert!(t.secs[sec].chunks_exact(size).all(|r| r[sc::WATER_GROUP_ID..sc::WATER_GROUP_ID + 4] == [0; 4]), "{}: no water waits for a placement group", m.name);
             }
             for a in before.actors() {
                 assert_eq!(t.find(a), before.find(a));
