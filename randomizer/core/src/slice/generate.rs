@@ -291,10 +291,8 @@ pub fn prepare(d: &Data, s: &Settings, seed: &str, plando: &[Entry]) -> Res<Prep
 }
 
 pub fn shuffled(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>, seed: &str) -> Res<(World, Placement, Pick)> {
-    let mut w: World = match lay {
-        Some(l) => crate::shops::logic::world(d, &p.logic(), l)?,
-        None => world_with(d, &p.logic())?,
-    };
+    let priced: Vec<(String, i32)> = crate::wallet_prices::priced(d, p, seed);
+    let mut w: World = crate::slice::logic::world_for(d, &p.logic(), lay, &priced)?;
     let mut named: Vec<String> = Vec::with_capacity(p.excluded.len());
     for e in &p.excluded {
         let l: LocId = loc_of(&w, e).map_err(|x| E::Msg(x.to_string().replacen("plando:", "disabled locations:", 1)))?;
@@ -313,10 +311,7 @@ pub fn shuffled(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>, seed
         }
     }
     if settle_keys(d, p, &w) {
-        w = match lay {
-            Some(l) => crate::shops::logic::world(d, &p.logic(), l)?,
-            None => world_with(d, &p.logic())?,
-        };
+        w = crate::slice::logic::world_for(d, &p.logic(), lay, &priced)?;
     }
     crate::slice::starts::add(d, p, &mut w, seed)?;
     let vanilla: Placement = vanilla_place(&w, d)?;
@@ -638,6 +633,8 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     if let Some(l) = &gates {
         seed_file.entrances = l.to_map();
     }
+    let priced: Vec<(String, i32)> = crate::wallet_prices::priced(d, &p, seed);
+    crate::wallet_prices::check(d, &seed_file, &priced)?;
     if o.extras {
         crate::frost::sprinkle(d, s, seed, &mut seed_file, &p.excluded);
     }
@@ -657,6 +654,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
         if let Some(l) = &lay {
             t.push_str(&crate::shops::spoiler::text(l, p.child_wallet));
         }
+        t.push_str(&crate::wallet_prices::spoiler(&priced));
         if !traps.is_empty() {
             let _ = writeln!(t, "Ice Traps, {} placed", traps.len());
             for (loc, item) in &traps {

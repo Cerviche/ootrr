@@ -80,13 +80,13 @@ pub fn shift(rule: &str) -> String {
     out
 }
 
-fn gate_rules(j: &mut Json) {
+fn gate_rules(j: &mut Json, skip: &[&str]) {
     match j {
-        Json::Arr(v) => v.iter_mut().for_each(gate_rules),
+        Json::Arr(v) => v.iter_mut().for_each(|x| gate_rules(x, skip)),
         Json::Obj(fields) => {
             for (k, v) in fields.iter_mut() {
                 if !matches!(k.as_str(), "locations" | "exits" | "events") {
-                    gate_rules(v);
+                    gate_rules(v, skip);
                     continue;
                 }
                 let paid: bool = k != "exits";
@@ -101,7 +101,7 @@ fn gate_rules(j: &mut Json) {
                         *t = shift(t);
                     }
                     let base: &str = name.split(crate::slice::data::SEP).next().unwrap_or(name);
-                    if paid && PAID.contains(&base) {
+                    if paid && PAID.contains(&base) && !skip.contains(&base) {
                         *t = format!("({t}) and {WALLET}");
                     }
                 }
@@ -111,8 +111,8 @@ fn gate_rules(j: &mut Json) {
     }
 }
 
-pub fn gate_all(files: &mut [Json], helpers: &mut String) {
-    files.iter_mut().for_each(gate_rules);
+pub fn gate_all(files: &mut [Json], helpers: &mut String, skip: &[&str]) {
+    files.iter_mut().for_each(|f| gate_rules(f, skip));
     *helpers = shift(helpers);
 }
 
@@ -655,7 +655,7 @@ mod tests {
         )
         .unwrap()];
         let mut h: String = r#"{"can_plant_bean": "x and Progressive_Wallet", "big": "(Progressive_Wallet, 2)", "free": "is_child"}"#.to_string();
-        gate_all(&mut files, &mut h);
+        gate_all(&mut files, &mut h, &[]);
         assert_eq!(h, r#"{"can_plant_bean": "x and (Progressive_Wallet, 2)", "big": "(Progressive_Wallet, 3)", "free": "is_child"}"#);
         let r: BM<String, String> = named(&files, &["locations", "events"]);
         let m: &str = r["GC Medigoron"].as_str();
@@ -668,6 +668,23 @@ mod tests {
         let Json::Arr(rs) = &files[0] else { panic!() };
         let x: &str = rs[0].get("exits").and_then(|e| e.get("Shop")).and_then(|v| v.as_str()).unwrap();
         assert_eq!(x, "(Progressive_Wallet, 3)");
+    }
+
+    #[test]
+    fn gate_all_adds_no_wallet_to_a_skipped_paid_name_and_still_gates_the_rest() {
+        let mut files: Vec<Json> = vec![parse(
+            r#"[{"region_name": "R",
+                 "locations": {"GC Medigoron": "is_adult", "DMC Deku Scrub": "is_child and can_stun_deku"},
+                 "events": {"Epona": "can_play(Eponas_Song) and is_adult"}}]"#,
+        )
+        .unwrap()];
+        let mut h: String = r#"{"free": "is_child"}"#.to_string();
+        gate_all(&mut files, &mut h, &["GC Medigoron", "Epona"]);
+        let r: BM<String, String> = named(&files, &["locations", "events"]);
+        assert_eq!(r["GC Medigoron"], "is_adult");
+        assert_eq!(r["Epona"], "can_play(Eponas_Song) and is_adult");
+        let s: &str = r["DMC Deku Scrub"].as_str();
+        assert!(s.contains("is_child and can_stun_deku") && s.ends_with(" and Progressive_Wallet"), "{s}");
     }
 
     #[test]

@@ -76,6 +76,7 @@ mod tests {
                 assert!(a.won, "{lv} {n}");
                 assert!(a.bad.is_empty(), "{lv} {n}: {:?}", a.bad);
                 assert!(g.spoiler.unwrap().contains("Shops, "));
+                assert!(!open_refills(&back).is_empty(), "{lv} {n}: no open shelf sells a Bombchu refill");
                 for (loc, e) in &back.shops {
                     if e.deal {
                         assert!(crate::shops::rules::shelf_ok(&d, &e.item), "{loc} {}", e.item);
@@ -86,6 +87,75 @@ mod tests {
                 }
             }
         }
+    }
+
+    const BIG: [&str; 3] = ["deals_5", "deals_8", "random"];
+
+    const REFILLS: [&str; 3] = ["Buy Bombchu (5)", "Buy Bombchu (10)", "Buy Bombchu (20)"];
+
+    fn open_refills(sf: &SeedFile) -> Vec<String> {
+        sf.shops.iter().filter(|(_, e)| !e.deal && REFILLS.contains(&e.item.as_str())).map(|(loc, _)| loc.clone()).collect()
+    }
+
+    fn big_shops(k: usize) {
+        let d: Data = Data::load().unwrap();
+        let lv: &str = BIG[k / 4];
+        let s: Settings = with(&[("shuffle_shops", lv), ("shuffle_chests", "all")]);
+        for n in (k % 4) * 5..(k % 4) * 5 + 5 {
+            let g: Generated = generate_data(&d, &s, &format!("big {lv} {n}"), &GenOpts::default()).unwrap_or_else(|e| panic!("{lv} {n}: {e}"));
+            assert_eq!(g.seed_file.shops.len(), 64, "{lv} {n}");
+            let back: SeedFile = SeedFile::parse(&g.seed_file.to_text()).unwrap();
+            let a: Audit = audit(&d, &back).unwrap();
+            assert!(a.won, "{lv} {n}");
+            assert!(a.bad.is_empty(), "{lv} {n}: {:?}", a.bad);
+            let deals: usize = back.shops.values().filter(|e| e.deal).count();
+            match lv {
+                "deals_5" => assert_eq!(deals, 40, "{n}"),
+                "deals_8" => {
+                    assert_eq!(deals, 63, "{n}");
+                    let open: Vec<&String> = back.shops.iter().filter(|(_, e)| !e.deal).map(|(loc, _)| loc).collect();
+                    assert_eq!(open.len(), 1, "{n}: {open:?}");
+                    assert!(open[0].starts_with("Market Bombchu Shop "), "{n}: {}", open[0]);
+                }
+                _ => assert!(deals >= 1, "{n}"),
+            }
+            assert!(!open_refills(&back).is_empty(), "{lv} {n}: no open shelf sells a Bombchu refill");
+            for (loc, e) in back.shops.iter().filter(|(_, e)| e.deal) {
+                assert_eq!(back.placements.get(loc), Some(&e.item), "{lv} {n}");
+            }
+        }
+    }
+
+    parts!(
+        big_shops,
+        deals_5_seeds_0_to_4_generate_win_and_buy_nothing_beyond_the_wallets = 0,
+        deals_5_seeds_5_to_9_generate_win_and_buy_nothing_beyond_the_wallets = 1,
+        deals_5_seeds_10_to_14_generate_win_and_buy_nothing_beyond_the_wallets = 2,
+        deals_5_seeds_15_to_19_generate_win_and_buy_nothing_beyond_the_wallets = 3,
+        deals_8_seeds_0_to_4_generate_win_and_buy_nothing_beyond_the_wallets = 4,
+        deals_8_seeds_5_to_9_generate_win_and_buy_nothing_beyond_the_wallets = 5,
+        deals_8_seeds_10_to_14_generate_win_and_buy_nothing_beyond_the_wallets = 6,
+        deals_8_seeds_15_to_19_generate_win_and_buy_nothing_beyond_the_wallets = 7,
+        random_seeds_0_to_4_generate_win_and_buy_nothing_beyond_the_wallets = 8,
+        random_seeds_5_to_9_generate_win_and_buy_nothing_beyond_the_wallets = 9,
+        random_seeds_10_to_14_generate_win_and_buy_nothing_beyond_the_wallets = 10,
+        random_seeds_15_to_19_generate_win_and_buy_nothing_beyond_the_wallets = 11,
+    );
+
+    #[test]
+    fn an_eight_deal_mod_with_one_bombchu_refill_shelf_builds_and_passes_flow_loads() {
+        let Some(mut rf) = crate::scrub_prices::tests::game() else { return };
+        let r: std::path::PathBuf = ootrr_game::test_romfs::path();
+        let d: Data = Data::load().unwrap();
+        let s: Settings = with(&[("shuffle_shops", "deals_8"), ("shuffle_chests", "all")]);
+        let sf: SeedFile = generate_data(&d, &s, "eight mod", &GenOpts::default()).unwrap().seed_file;
+        assert_eq!(sf.shops.values().filter(|e| e.deal).count(), 63);
+        assert_eq!(open_refills(&sf).len(), 1, "the eight deal seed keeps no Bombchu refill shelf");
+        let load: std::path::PathBuf = std::env::temp_dir().join(format!("s8_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&load);
+        let out: std::path::PathBuf = crate::slice::edit::build(&sf, &r, &load, "s8").unwrap().root.join("romfs");
+        assert!(crate::flow_extra::analyzed::worked(&mut rf, &out).unwrap().is_none(), "flow-loads failed on the eight deal build");
+        let _ = std::fs::remove_dir_all(&load);
     }
 
     #[test]
@@ -135,5 +205,27 @@ mod tests {
         assert!(off.seed_file.shops.is_empty());
         assert!(!off.seed_file.to_text().contains("\"shops\""));
         assert!(!off.report.contains("Shop shelves"));
+    }
+
+    #[test]
+    fn wallet_priced_deals_generate_and_no_purchase_outruns_the_wallets() {
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = with(&[("shuffle_shops", "deals_4"), ("shopsanity_prices", "wallet")]);
+        for k in ["shop_wallet_none", "shop_wallet_child", "shop_wallet_adult", "shop_wallet_giant"] {
+            s.set(k, Value::Int(25)).unwrap();
+        }
+        let mut tiers: [usize; 4] = [0; 4];
+        for n in 0..20 {
+            let g: Generated = generate_data(&d, &s, &format!("wallet shops {n}"), &GenOpts::default()).unwrap_or_else(|e| panic!("{n}: {e}"));
+            let back: SeedFile = SeedFile::parse(&g.seed_file.to_text()).unwrap();
+            let a: Audit = audit(&d, &back).unwrap();
+            assert!(a.bad.is_empty(), "{n}: {:?}", a.bad);
+            assert!(a.bought > 0, "{n}");
+            for (loc, e) in back.shops.iter().filter(|(_, e)| e.deal) {
+                assert!((0..=995).contains(&e.price) && e.price % 5 == 0, "{n} {loc} {}", e.price);
+                tiers[need(e.price as i32, false) as usize + usize::from(e.price > 0)] += 1;
+            }
+        }
+        assert!(tiers.iter().all(|c| *c > 0), "{tiers:?}");
     }
 }

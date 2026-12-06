@@ -48,16 +48,22 @@ fn uniform(rng: &mut Rng, lo: i32, hi: i32) -> i32 {
     lo + STEP * rng.below(n) as i32
 }
 
-pub fn draw(o: &Opts, rng: &mut Rng) -> i32 {
+pub fn draw(o: &Opts, rng: &mut Rng, cap: Option<i32>) -> i32 {
     let (lo, hi): (i32, i32) = bounds(o);
-    match o.prices {
+    let p: i32 = match o.prices {
         Prices::Affordable => AFFORDABLE,
         Prices::Weighted => {
             let a: i32 = uniform(rng, lo, hi);
             let b: i32 = uniform(rng, lo, hi);
             ((a + b) / 2 / STEP) * STEP
         }
-    }
+        Prices::Wallet(w) => {
+            let t: u64 = rng.next_u64();
+            let v: u64 = rng.next_u64();
+            return crate::wallet_prices::price(&w, cap, t, v);
+        }
+    };
+    p.min(cap.unwrap_or(i32::MAX))
 }
 
 #[cfg(test)]
@@ -112,8 +118,8 @@ mod tests {
             let mut b: Rng = Rng::from_text("x/shops");
             let mut seen: Vec<i32> = Vec::new();
             for _ in 0..400 {
-                let v: i32 = draw(&o(p, 12, 203), &mut a);
-                assert_eq!(v, draw(&o(p, 12, 203), &mut b));
+                let v: i32 = draw(&o(p, 12, 203), &mut a, None);
+                assert_eq!(v, draw(&o(p, 12, 203), &mut b, None));
                 assert!((15..=200).contains(&v) && v % 5 == 0, "{v}");
                 seen.push(v);
             }
@@ -122,8 +128,8 @@ mod tests {
             assert!(seen.len() > 10);
         }
         let mut r: Rng = Rng::from_text("y");
-        assert_eq!(draw(&o(Prices::Affordable, 50, 90), &mut r), 10);
-        assert_eq!(draw(&o(Prices::Weighted, 50, 50), &mut r), 50);
+        assert_eq!(draw(&o(Prices::Affordable, 50, 90), &mut r, None), 10);
+        assert_eq!(draw(&o(Prices::Weighted, 50, 50), &mut r, None), 50);
     }
 
     #[test]
@@ -131,7 +137,7 @@ mod tests {
         let mut r: Rng = Rng::from_text("lean");
         let mut mid: usize = 0;
         for _ in 0..1000 {
-            let v: i32 = draw(&o(Prices::Weighted, 10, 400), &mut r);
+            let v: i32 = draw(&o(Prices::Weighted, 10, 400), &mut r, None);
             if (110..=300).contains(&v) {
                 mid += 1;
             }

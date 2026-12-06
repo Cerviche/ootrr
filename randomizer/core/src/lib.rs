@@ -99,6 +99,7 @@ pub mod mod_out;
 pub mod bean_text;
 pub mod prize_text;
 pub mod scrub_prices;
+pub mod wallet_prices;
 pub mod scrubs_a;
 pub mod scrubs_b;
 pub mod settings;
