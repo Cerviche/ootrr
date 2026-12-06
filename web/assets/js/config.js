@@ -76,9 +76,9 @@ export const FIELDS = [
     tip: "Show a Randomizer line under the title logo. Turn it off if another mod changes the title screen." },
   { id: "hud_icon", page: COSMETICS, section: "Buttons", label: "OOTRR icon on the item button",
     tip: "Show an OOTRR icon in place of the amiibo icon on the item button. Turn it off if another mod changes the menus. Untested in game." },
-  { id: "colors", page: COSMETICS, section: "Colours", label: "Part colours",
-    tip: "Recolour the tunics, swords, shields, Navi, hair and more. Pick a colour or roll one, and lock the parts you want to keep." },
-  { id: "cosseed", page: COSMETICS, section: "Colours", label: "Cosmetic seed", tip: "Leave it empty for new random music, sounds and colours each build. Type a cosmetic seed from the build notes to repeat them." },
+  { id: "colors", page: COSMETICS, section: "Colors", label: "Part colors",
+    tip: "Recolor the tunics, swords, shields, Navi, hair and more. Pick a color or roll one, and lock the parts you want to keep." },
+  { id: "cosseed", page: COSMETICS, section: "Colors", label: "Cosmetic seed", tip: "Leave it empty for new random music, sounds and colors each build. Type a cosmetic seed from the build notes to repeat them." },
 ].map((f) => ({ ...f, page_label: f.page.label, heading: f.page.heading, page: f.page.id }));
 
 function set_status(el, kind, title) {
@@ -373,7 +373,7 @@ export function field_el(f, terms = []) {
       touch();
     }));
   }
-  const inp = h("input", { type: "text", id: "f_cosseed", value: cos.seed, spellcheck: "false", autocomplete: "off", maxlength: "64", placeholder: "Leave empty for new music and colours each build" });
+  const inp = h("input", { type: "text", id: "f_cosseed", value: cos.seed, spellcheck: "false", autocomplete: "off", maxlength: "64", placeholder: "Leave empty for new music and colors each build" });
   inp.addEventListener("input", () => {
     cos.seed = inp.value;
     touch();

@@ -155,8 +155,8 @@ pub fn build(a: &[String]) -> Res<()> {
             continue;
         }
         if a[i] == "--color-part" {
-            let v: &str = a.get(i + 1).map(|s| s.as_str()).ok_or(Error::Format("missing part=colour after --color-part"))?;
-            let (k, c): (&str, &str) = v.split_once('=').ok_or(Error::Format("--color-part takes part=colour, as boots=#804020, used with --colors custom"))?;
+            let v: &str = a.get(i + 1).map(|s| s.as_str()).ok_or(Error::Format("missing part=color after --color-part"))?;
+            let (k, c): (&str, &str) = v.split_once('=').ok_or(Error::Format("--color-part takes part=color, as boots=#804020, used with --colors custom"))?;
             cos.parts.extend(colors::parse_picks(&[(k.to_string(), c.to_string())])?);
             i += 2;
             continue;

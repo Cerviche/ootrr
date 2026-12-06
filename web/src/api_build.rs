@@ -203,7 +203,7 @@ pub fn cosmetics(b: &Json) -> Hr<Cosmetics> {
     };
     let colors: Colors = match body::opt_text(b, "colors")? {
         None | Some("") => Colors::Off,
-        Some(s) => Colors::parse(s).ok_or_else(|| refuse("Colours: use off, custom, random or shared."))?,
+        Some(s) => Colors::parse(s).ok_or_else(|| refuse("Colors: use off, custom, random or shared."))?,
     };
     let seed_text: String = body::opt_text(b, "cosmetic_seed")?.unwrap_or("").trim().to_string();
     if seed_text.len() > 64 {
@@ -213,16 +213,16 @@ pub fn cosmetics(b: &Json) -> Hr<Cosmetics> {
     let icon: bool = b.get("hud_icon").and_then(|x| x.as_bool()) != Some(false);
     let mut pairs: Vec<(String, String)> = Vec::new();
     if let Some(v) = b.get("color_parts") {
-        let o: &[(String, Json)] = v.as_obj().ok_or_else(|| refuse("Colours: the part colours must be a list of part names and colours."))?;
+        let o: &[(String, Json)] = v.as_obj().ok_or_else(|| refuse("Colors: the part colors must be a list of part names and colors."))?;
         if o.len() > colors::ITEMS.len() {
-            return Err(refuse("Colours: too many part colours."));
+            return Err(refuse("Colors: too many part colors."));
         }
         for (k, x) in o {
-            let t: &str = x.as_str().ok_or_else(|| refuse("Colours: each part colour is follow, original, random or a #rrggbb colour."))?;
+            let t: &str = x.as_str().ok_or_else(|| refuse("Colors: each part color is follow, original, random or a #rrggbb color."))?;
             pairs.push((k.clone(), t.to_string()));
         }
     }
-    let parts: colors::Picks = colors::parse_picks(&pairs).map_err(|e| refuse(&format!("Colours: {e}")))?;
+    let parts: colors::Picks = colors::parse_picks(&pairs).map_err(|e| refuse(&format!("Colors: {e}")))?;
     Ok(Cosmetics { music, sfx, colors, seed: seed_text, title, icon, parts })
 }
 

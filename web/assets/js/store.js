@@ -116,7 +116,7 @@ function old_picks(o) {
   return out;
 }
 
-function restore_colors(o) {
+export function restore_colors(o) {
   const cos = state.cosmetic;
   const known = new Set(((state.info && state.info.color_parts) || []).map((p) => p.id));
   if (typeof o.reroll !== "boolean") {

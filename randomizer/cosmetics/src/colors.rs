@@ -93,9 +93,9 @@ pub fn parse_picks(pairs: &[(String, String)]) -> Res<Picks> {
     let mut out: Picks = Picks::new();
     for (k, v) in pairs {
         if !ITEMS.iter().any(|i| i.id == k) {
-            return Err(E::Msg(format!("colours: there is no part named {k}")));
+            return Err(E::Msg(format!("colors: there is no part named {k}")));
         }
-        let p: Pick = Pick::parse(v).ok_or_else(|| E::Msg(format!("colours: {k} takes original, random or a #rrggbb colour, not {v}")))?;
+        let p: Pick = Pick::parse(v).ok_or_else(|| E::Msg(format!("colors: {k} takes original, random or a #rrggbb color, not {v}")))?;
         out.insert(k.clone(), p);
     }
     Ok(out)
@@ -568,7 +568,7 @@ fn put(root: &P, r: &str, raw: &[u8], z: &[u8]) -> Res<()> {
 pub fn rename(b: &mut [u8], old: &str, new: &str) -> Res<usize> {
     let (o, n): (&[u8], &[u8]) = (old.as_bytes(), new.as_bytes());
     if o.len() != n.len() || o.len() > u16::MAX as usize {
-        return Err(E::Format("colours: a texture name must keep its length"));
+        return Err(E::Format("colors: a texture name must keep its length"));
     }
     let len: [u8; 2] = (o.len() as u16).to_le_bytes();
     let mut hits: usize = 0;
@@ -683,7 +683,7 @@ fn size_new(mod_root: &P, rf: &mut Romfs, made: &[(String, String)], grown: &[(S
         _ => rsizetable::load(rf)?,
     };
     for (new, from) in made {
-        let n: u32 = t.get(from).ok_or_else(|| E::Msg(format!("colours: the size table has no entry for {from}")))?;
+        let n: u32 = t.get(from).ok_or_else(|| E::Msg(format!("colors: the size table has no entry for {from}")))?;
         t.set_size(new, n)?;
     }
     for (path, old, new) in grown {
@@ -729,7 +729,7 @@ pub fn apply(mod_root: &P, romfs: &P, c: Colors, picks: &Picks, seed: &str) -> R
         }
         if name != src {
             if rename(&mut raw, src, name)? == 0 {
-                return Err(E::Format("colours: a texture file does not carry its own name, the game files differ"));
+                return Err(E::Format("colors: a texture file does not carry its own name, the game files differ"));
             }
             made.push((tex_path(name), tex_path(src)));
         }
@@ -790,18 +790,18 @@ pub fn apply(mod_root: &P, romfs: &P, c: Colors, picks: &Picks, seed: &str) -> R
         }
     }
     if files == 0 {
-        return Err(E::Format("no colour could be changed"));
+        return Err(E::Format("no color could be changed"));
     }
     size_new(mod_root, &mut rf, &made, &grown)?;
     let done: Vec<String> = todo.iter().filter(|(it, _)| hit.contains(&it.id)).map(|(it, to)| format!("{} {}", name_of(it), hex(*to))).collect();
     let how: &str = match c {
         Colors::Off => "not at all",
         Colors::Custom => "for the parts picked by hand",
-        Colors::Random => "with a random colour for each part",
-        Colors::Shared => "in shades of one random colour",
+        Colors::Random => "with a random color for each part",
+        Colors::Shared => "in shades of one random color",
     };
     notes.push(format!(
-        "Colours are changed {how}. {} files rewritten, {} MB added to the mod. Changed: {}. Particle effects other than Navi's glow, and the menu, keep their own colours.",
+        "Colors are changed {how}. {} files rewritten, {} MB added to the mod. Changed: {}. Particle effects other than Navi's glow, and the menu, keep their own colors.",
         files,
         bytes / 1_000_000,
         done.join(", ")
@@ -829,7 +829,7 @@ pub fn preview(romfs: &P, out: &P, c: Colors, picks: &Picks, seed: &str) -> Res<
         for ((it, _), tn) in &parts {
             match fitted(&old, *tn)? {
                 Some(s) => fits.push(s),
-                None => lines.push(format!("{t} {}: no pixel in the colour band", it.id)),
+                None => lines.push(format!("{t} {}: no pixel in the color band", it.id)),
             }
         }
         if fits.is_empty() {
@@ -1564,7 +1564,7 @@ mod tests {
                     if wc > 0.04 {
                         // A muted target has little hue to hit: judge it more loosely.
                         let (tol, share): (f32, f32) = if wc < 0.08 { (20.0, 0.5) } else { (12.0, 0.6) };
-                        assert!(turn.abs() <= tol && gc >= wc * share, "{} {t} colour: target {} got {}", it.id, hex(to), hex(got));
+                        assert!(turn.abs() <= tol && gc >= wc * share, "{} {t} color: target {} got {}", it.id, hex(to), hex(got));
                     } else {
                         assert!(gc <= 0.06, "{} {t} a grey target stays grey: got {}", it.id, hex(got));
                     }

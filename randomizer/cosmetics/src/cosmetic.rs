@@ -370,7 +370,7 @@ pub fn apply(mod_root: &P, romfs: &P, c: &Cosmetics) -> Res<Vec<String>> {
     notes.extend(sfx::apply(mod_root, romfs, c.sfx, &text)?);
     notes.extend(colors::apply(mod_root, romfs, c.colors, &c.parts, &text)?);
     if c.rolls() && given.is_empty() {
-        notes.push(format!("Cosmetic seed: {text}. Type it in the Cosmetic seed box to build these music and colours again."));
+        notes.push(format!("Cosmetic seed: {text}. Type it in the Cosmetic seed box to build these music and colors again."));
     }
     Ok(notes)
 }
