@@ -252,7 +252,7 @@ pub fn check(d: &Data, p: &Patch) -> Res<Checked> {
     crate::open_world::trade_shuffle::refuse_old(&p.settings)?;
     let loaded = Settings::decode(&p.settings)?;
     let s: Settings = loaded.settings;
-    let Prep { w, vanilla, pk, gates, lay, p: plan, .. } = prepare(d, &s, &p.seed, &[])?;
+    let Prep { w, vanilla, pk, gates, spawn, lay, p: plan, .. } = prepare(d, &s, &p.seed, &[])?;
     let free: BS<&str> = pk.free.iter().map(|l| w.locs[*l].name.as_str()).collect();
     let given: BS<&str> = p.placements.keys().map(|k| k.as_str()).collect();
     if free != given {
@@ -298,6 +298,9 @@ pub fn check(d: &Data, p: &Patch) -> Res<Checked> {
     // Rolled from the settings and the seed, as the room's export did.
     if let Some(l) = gates {
         seed.entrances = l.to_map();
+    }
+    if let Some(r) = spawn {
+        seed.spawns = r.to_map();
     }
     Ok(Checked { seed, settings: s, won, notes })
 }

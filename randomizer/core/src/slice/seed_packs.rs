@@ -117,8 +117,12 @@ fn opts(host: Host, base: Option<PB>, dry: bool) -> Opts {
 }
 
 fn job(w: &Want, dry: bool) -> Res<Job> {
-    let (spec, mut layers): (Spec, Layers) = w.spec()?;
+    let (mut spec, mut layers): (Spec, Layers) = w.spec()?;
     layers.spin = true;
+    if dry {
+        // The Master Sword item actor is written with the mod: a check without it reads its twin.
+        spec.item = crate::master_sword::item::dry(&spec.item).to_string();
+    }
     if dry && crate::ap::pickup::is_pickup(&w.name) {
         layers = crate::ap::pickup::dry(&layers);
     }

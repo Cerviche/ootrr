@@ -224,9 +224,17 @@ pub fn stage(rf: &mut Romfs, o: Opts) -> Res<(Vec<Out>, Report)> {
 
 /// Stages the intro skip and, in the same rewrite of the opening flow, the start state writes.
 pub fn stage_with(rf: &mut Romfs, o: Opts, state: &crate::start_state::Ops) -> Res<(Vec<Out>, Report)> {
+    stage_all(rf, o, state, false)
+}
+
+/// [`stage_with`] for a seed with a rolled start when `start` is set: the save boots away from
+/// Link's house (crate::spawn::boot), so the steps of the opening that belong to the house are
+/// left out (crate::spawn::flow) and the scene of Navi waking Link is always skipped.
+pub fn stage_all(rf: &mut Romfs, o: Opts, state: &crate::start_state::Ops, start: bool) -> Res<(Vec<Out>, Report)> {
+    let o: Opts = if start { Opts { scene: true, ..o } } else { o };
     let mut outs: Vec<Out> = Vec::new();
     let mut r: Report = Report::default();
-    if o.movie || o.scene || !state.is_empty() {
+    if o.movie || o.scene || !state.is_empty() || start {
         let mut got: Report = Report::default();
         outs.push(staging::rewrite(rf, FILE, |raw| {
             let mut b: Bf = Bf::parse(raw)?;
@@ -236,6 +244,10 @@ pub fn stage_with(rf: &mut Romfs, o: Opts, state: &crate::start_state::Ops) -> R
             if !state.is_empty() {
                 let f: &mut Flow = b.flows.iter_mut().find(|x| x.name == FLOW).ok_or(Error::Format("start state: no OpeningEvent flow"))?;
                 got.added_events += crate::start_state::patch(f, state)?;
+            }
+            if start {
+                let f: &mut Flow = b.flows.iter_mut().find(|x| x.name == FLOW).ok_or(Error::Format("start location: no OpeningEvent flow"))?;
+                crate::spawn::flow::patch(f)?;
             }
             b.write()
         })?);

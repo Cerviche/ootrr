@@ -366,6 +366,7 @@ const LOGIC: PortSection = port(
                     Entry::Plain(crate::slice::no_logic::GUARD),
                     Entry::Plain(crate::dungeon_blockages::SETTING),
                     Entry::View(&STARTING_AGE),
+                    Entry::Plain(crate::spawn::SETTING),
                     Entry::Plain(crate::arrow_gimmicks::BLUE),
                     Entry::Plain(crate::arrow_gimmicks::SUN),
                     Entry::Plain(crate::full_wallet::SETTING),

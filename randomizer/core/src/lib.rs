@@ -123,6 +123,7 @@ pub mod no_knockback;
 pub mod ocarina_hold;
 pub mod story_skip;
 pub mod songs;
+pub mod spawn;
 pub mod spots;
 pub mod staging;
 pub mod teleport;
