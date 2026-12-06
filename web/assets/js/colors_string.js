@@ -70,15 +70,8 @@ export async function encode(cos) {
 
 const DAMAGED = "That colors string is damaged. Copy it again, all of it.";
 
-// Typed into Import instead of a colors string: Link in the colors of the Link to the Past art,
-// with pink hair (locked), green tunic, brown sleeves and boots, and a blue shield.
-const ONTICO = {
-  kokiri: "#40c868", kokiri_ropes: "#2e8a5c", kokiri_pants: "#7a4a24", kokiri_shirt: "#8a5528", kokiri_belt: "#3a2824",
-  goron: "#d03028", goron_trim: "#f0c040", zora: "#4058d8", zora_pattern: "#6888f0",
-  boots: "#4a2c28", gloves: "#8a5528", leather_trim: "#6a3a1c",
-  kokiri_sword: "#6a8ac0", kokiri_hilt: "#6a8ac0", master_sword: "#4a6a9a", master_blade: "#d8d8d8",
-  hylian_shield: "#4a50c0", hair: "#c84090",
-};
+// Typed into Import instead of a colors string: pink hair (locked) and a black-brown belt.
+const ONTICO = { kokiri_belt: "#3a2824", hair: "#c84090" };
 const ONTICO_LOCKS = { hair: true };
 
 /// Replaces every color in `cos` with the ones in the colors string `text`. Returns how many parts
