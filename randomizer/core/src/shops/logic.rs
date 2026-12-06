@@ -39,9 +39,9 @@ pub fn data_with(d: &Data, l: &Layout) -> Res<Data> {
     Ok(out)
 }
 
-pub fn extra(t: &Table, p: &Place) -> Vec<&'static str> {
+pub fn extra(t: &Table, p: &Place, child: bool) -> Vec<&'static str> {
     let mut out: Vec<&'static str> = Vec::new();
-    if let Some(w) = price::rule(p.price) {
+    if let Some(w) = price::rule_for(p.price, child) {
         out.push(w);
     }
     if !p.deal && t.bottle.contains(&p.item) {
@@ -63,6 +63,7 @@ pub fn rule_of(old: &str, more: &[&str]) -> String {
 pub fn patch(s: &mut Spec, l: &Layout) -> Res<usize> {
     let t: &Table = table()?;
     let skull: Option<u8> = crate::skull_repeat::shop_wallets(&s.settings);
+    let child: bool = crate::child_wallet::in_logic(&s.settings);
     let mut n: usize = 0;
     for f in s.regions.iter_mut() {
         let Json::Arr(regions) = f else {
@@ -86,8 +87,8 @@ pub fn patch(s: &mut Spec, l: &Layout) -> Res<usize> {
                     let Json::Str(old) = rule else {
                         return Err(E::Msg(format!("shops: the rule of {name} is not text")));
                     };
-                    let mut more: Vec<&'static str> = extra(t, p);
-                    if skull.is_some_and(|m| price::wallets(p.price) >= m) {
+                    let mut more: Vec<&'static str> = extra(t, p, child);
+                    if skull.is_some_and(|m| price::need(p.price, child) >= m + u8::from(child)) {
                         more.push(crate::skull_repeat::shop_rule());
                     }
                     *old = rule_of(old, &more);
@@ -131,11 +132,11 @@ mod tests {
     fn rules_gain_the_wallet_and_the_buyer_needs() {
         let t: &Table = table().unwrap();
         let p = |item: &str, price: i32, deal: bool| Place { loc: "x".into(), item: item.into(), actor: String::new(), price, deal, pool: String::new() };
-        assert!(extra(t, &p("Buy Heart", 5, false)).is_empty());
-        assert_eq!(extra(t, &p("Buy Goron Tunic", 600, false)), vec!["(Progressive_Wallet, 2)"]);
-        assert_eq!(extra(t, &p("Buy Fish", 50, false)), vec![BOTTLE]);
-        assert_eq!(extra(t, &p("Buy Bombchu (20)", 240, false)), vec!["Progressive_Wallet", BOMBS]);
-        assert_eq!(extra(t, &p("Buy Fish", 250, true)), vec!["Progressive_Wallet"]);
+        assert!(extra(t, &p("Buy Heart", 5, false), false).is_empty());
+        assert_eq!(extra(t, &p("Buy Goron Tunic", 600, false), false), vec!["(Progressive_Wallet, 2)"]);
+        assert_eq!(extra(t, &p("Buy Fish", 50, false), false), vec![BOTTLE]);
+        assert_eq!(extra(t, &p("Buy Bombchu (20)", 240, false), false), vec!["Progressive_Wallet", BOMBS]);
+        assert_eq!(extra(t, &p("Buy Fish", 250, true), false), vec!["Progressive_Wallet"]);
         assert_eq!(rule_of("True", &[]), "True");
         assert_eq!(rule_of("is_adult", &["has_bottle"]), "(is_adult) and has_bottle");
     }
@@ -188,5 +189,56 @@ mod tests {
         assert!(!at(&[]));
         assert!(!at(&[wallet]));
         assert!(at(&[wallet, wallet]));
+    }
+
+    fn rule_in(s: &Spec, name: &str) -> String {
+        for f in &s.regions {
+            let Json::Arr(rs) = f else {
+                continue;
+            };
+            for r in rs {
+                if let Some(t) = r.get("locations").and_then(|ls| ls.get(name)).and_then(|t| t.as_str()) {
+                    return t.to_string();
+                }
+            }
+        }
+        panic!("no rule for {name}")
+    }
+
+    fn shelves(over: &[(&str, &str)], prices: &[i32]) -> Vec<String> {
+        let d: Data = Data::load().unwrap();
+        let mut l: Layout = home().unwrap();
+        for (i, p) in prices.iter().enumerate() {
+            l.places[i].price = *p;
+        }
+        let mut s: Spec = spec(&d, over).unwrap();
+        patch(&mut s, &l).unwrap();
+        (0..prices.len()).map(|i| rule_in(&s, &l.places[i].loc)).collect()
+    }
+
+    #[test]
+    fn with_the_child_wallet_a_shelf_needs_one_wallet_per_step_and_without_it_keeps_todays_rule() {
+        let on: Vec<String> = shelves(&[(crate::child_wallet::LOGIC, "true")], &[150, 300, 600]);
+        assert!(on[0].contains("Progressive_Wallet") && !on[0].contains("(Progressive_Wallet, "), "{}", on[0]);
+        assert!(on[1].contains("(Progressive_Wallet, 2)"), "{}", on[1]);
+        assert!(on[2].contains("(Progressive_Wallet, 3)"), "{}", on[2]);
+        let off: Vec<String> = shelves(&[], &[150, 300, 600]);
+        assert!(!off[0].contains("Progressive_Wallet"), "{}", off[0]);
+        assert!(off[1].contains("Progressive_Wallet") && !off[1].contains("(Progressive_Wallet, "), "{}", off[1]);
+        assert!(off[2].contains("(Progressive_Wallet, 2)"), "{}", off[2]);
+    }
+
+    #[test]
+    fn with_the_child_wallet_the_skulltula_shop_gate_counts_upgrades_above_the_child_wallet() {
+        let ev: &str = crate::skull_repeat::shop_rule();
+        let k: &str = crate::skull_repeat::KEY_SHOPS;
+        let t: (&str, &str) = (crate::skull_repeat::KEY_TOKENS, "50");
+        let c: (&str, &str) = (crate::child_wallet::LOGIC, "true");
+        let adult: Vec<String> = shelves(&[c, t, (k, "1")], &[300, 150]);
+        assert!(adult[0].contains(ev) && adult[0].contains("(Progressive_Wallet, 2)"), "{}", adult[0]);
+        assert!(!adult[1].contains(ev) && adult[1].contains("Progressive_Wallet"), "{}", adult[1]);
+        let giant: Vec<String> = shelves(&[c, t, (k, "2")], &[600, 300]);
+        assert!(giant[0].contains(ev) && giant[0].contains("(Progressive_Wallet, 3)"), "{}", giant[0]);
+        assert!(!giant[1].contains(ev) && giant[1].contains("(Progressive_Wallet, 2)"), "{}", giant[1]);
     }
 }

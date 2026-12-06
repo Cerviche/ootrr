@@ -272,7 +272,11 @@ pub fn prepare(d: &Data, s: &Settings, seed: &str, plando: &[Entry]) -> Res<Prep
     let forced: Vec<String> = plando.iter().map(|e| e.location.clone()).collect();
     let lay: Option<crate::shops::Layout> = crate::shops::layout::of_with(&p.shops, seed, room, &forced)?;
     p.notes.extend(lay.as_ref().and_then(|l| crate::shops::rules::cut_note(l.cut, room)));
-    let owned: Option<Data> = lay.as_ref().map(|l| crate::shops::logic::data_with(d, l)).transpose()?;
+    let child: Option<Data> = p.child_wallet.then(|| crate::child_wallet::with(d.clone(), true));
+    let owned: Option<Data> = match lay.as_ref() {
+        Some(l) => Some(crate::shops::logic::data_with(child.as_ref().unwrap_or(d), l)?),
+        None => child,
+    };
     let d: &Data = owned.as_ref().unwrap_or(d);
     let (mut w, vanilla, pk): (World, Placement, Pick) = shuffled(d, &mut p, lay.as_ref(), seed)?;
     let souls: Vec<ItemId> = crate::boss_souls::pool::items(&w, p.souls);
@@ -325,7 +329,9 @@ pub fn shuffled(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>, seed
 }
 
 pub fn pooled(d: &Data, w: &World, p: &mut Plan, vanilla: &Placement, free: &[LocId], seed: &str) -> Res<Placement> {
-    let kept: Placement = restore_upgrades(w, d, vanilla, free, &|it: ItemId, l: LocId| allowed(d, w, p, it, l));
+    let mut kept: Placement = restore_upgrades(w, d, vanilla, free, &|it: ItemId, l: LocId| allowed(d, w, p, it, l));
+    let n: Vec<String> = crate::child_wallet::pool(d, w, p, free, &mut kept)?;
+    p.notes.extend(n);
     p.notes.push(crate::bombchu_bag::NOTE.to_string());
     let (mut base, gone): (Placement, Vec<String>) = crate::start_items::pool::base(d, w, p, &kept, free)?;
     p.notes.extend(gone);
@@ -649,7 +655,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
         t.push_str(&crate::slice::skulls::spoiler_with(d, &w, &p, &pk.free, &got, &fixed));
         t.push_str(&crate::slice::key_spots::spoiler(d, &w, &pk.free, &got, &fixed));
         if let Some(l) = &lay {
-            t.push_str(&crate::shops::spoiler::text(l));
+            t.push_str(&crate::shops::spoiler::text(l, p.child_wallet));
         }
         if !traps.is_empty() {
             let _ = writeln!(t, "Ice Traps, {} placed", traps.len());

@@ -252,6 +252,7 @@ pub fn check(d: &Data, p: &Patch) -> Res<Checked> {
     crate::open_world::trade_shuffle::refuse_old(&p.settings)?;
     let loaded = Settings::decode(&p.settings)?;
     let s: Settings = loaded.settings;
+    crate::child_wallet::refuse_ap(&s)?;
     let Prep { w, vanilla, pk, gates, lay, p: plan, .. } = prepare(d, &s, &p.seed, &[])?;
     let free: BS<&str> = pk.free.iter().map(|l| w.locs[*l].name.as_str()).collect();
     let given: BS<&str> = p.placements.keys().map(|k| k.as_str()).collect();

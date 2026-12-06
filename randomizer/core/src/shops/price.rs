@@ -9,22 +9,32 @@ pub const AFFORDABLE: i32 = 10;
 /// The top of the Cheap price range, as in the N64 randomizers' cheap shop prices.
 pub const CHEAP: i32 = 95;
 
-pub fn wallets(price: i32) -> u8 {
-    if price > ADULT {
+pub fn need(price: i32, child: bool) -> u8 {
+    let n: u8 = if price > ADULT {
         2
     } else if price > CHILD {
         1
     } else {
         0
+    };
+    n + u8::from(child && price > 0)
+}
+
+pub fn wallets(price: i32) -> u8 {
+    need(price, false)
+}
+
+pub fn rule_for(price: i32, child: bool) -> Option<&'static str> {
+    match need(price, child) {
+        0 => None,
+        1 => Some("Progressive_Wallet"),
+        2 => Some("(Progressive_Wallet, 2)"),
+        _ => Some("(Progressive_Wallet, 3)"),
     }
 }
 
 pub fn rule(price: i32) -> Option<&'static str> {
-    match wallets(price) {
-        0 => None,
-        1 => Some("Progressive_Wallet"),
-        _ => Some("(Progressive_Wallet, 2)"),
-    }
+    rule_for(price, false)
 }
 
 fn bounds(o: &Opts) -> (i32, i32) {
@@ -68,6 +78,31 @@ mod tests {
         assert_eq!(rule(600), Some("(Progressive_Wallet, 2)"));
         assert_eq!(rule(995), Some("(Progressive_Wallet, 2)"));
         assert!(995 < GIANT);
+    }
+
+    #[test]
+    fn need_without_the_child_wallet_counts_upgrades_and_with_it_counts_the_child_wallet_too() {
+        let ps: [i32; 6] = [0, 200, 205, 500, 505, 995];
+        let off: Vec<u8> = ps.iter().map(|p| need(*p, false)).collect();
+        let on: Vec<u8> = ps.iter().map(|p| need(*p, true)).collect();
+        assert_eq!(off, vec![0, 0, 1, 1, 2, 2]);
+        assert_eq!(on, vec![0, 1, 2, 2, 3, 3]);
+        for p in (0..=995).step_by(5) {
+            assert_eq!(need(p, false), wallets(p), "{p}");
+            assert_eq!(rule_for(p, false), rule(p), "{p}");
+        }
+    }
+
+    #[test]
+    fn rule_for_with_the_child_wallet_asks_one_wallet_per_step() {
+        assert_eq!(rule_for(0, true), None);
+        assert_eq!(rule_for(5, true), Some("Progressive_Wallet"));
+        assert_eq!(rule_for(150, true), Some("Progressive_Wallet"));
+        assert_eq!(rule_for(200, true), Some("Progressive_Wallet"));
+        assert_eq!(rule_for(300, true), Some("(Progressive_Wallet, 2)"));
+        assert_eq!(rule_for(500, true), Some("(Progressive_Wallet, 2)"));
+        assert_eq!(rule_for(600, true), Some("(Progressive_Wallet, 3)"));
+        assert_eq!(rule_for(995, true), Some("(Progressive_Wallet, 3)"));
     }
 
     #[test]

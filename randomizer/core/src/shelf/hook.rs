@@ -1171,6 +1171,20 @@ mod tests {
         }
     }
 
+    fn child_wallet_base(rf: &mut Romfs) -> std::path::PathBuf {
+        let b: std::path::PathBuf = std::env::temp_dir().join("ocw-shelf");
+        let _ = std::fs::remove_dir_all(&b);
+        std::fs::create_dir_all(&b).unwrap();
+        let mut outs: Vec<crate::staging::Out> = Vec::new();
+        crate::child_wallet::look::stage(rf, &b, &mut outs).unwrap();
+        let path: String = crate::pickup_pack::pack_of(crate::child_wallet::TIERS[0]);
+        let o: &crate::staging::Out = outs.iter().find(|o| o.path == path).unwrap();
+        let f: std::path::PathBuf = path.split('/').fold(b.clone(), |a, x| a.join(x));
+        std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+        std::fs::write(&f, &o.z).unwrap();
+        b
+    }
+
     #[test]
     fn a_shelf_sells_the_next_tier_of_every_family_to_a_player_who_owns_the_first() {
         let Some(mut rf) = real() else { return };
@@ -1192,7 +1206,8 @@ mod tests {
         for fam in &fams {
             let (tier, o): (&[&str], &[&str]) = (tiers(fam).unwrap(), owners(fam).unwrap());
             let d: Option<String> = crate::shops::jobs::donor(t, tier[0]);
-            let sh = crate::shelf::actor::make(&mut rf, None, tier[0], d.as_deref(), &crate::shelf::shelf_name(tier[0], 10), 10).unwrap();
+            let base: Option<std::path::PathBuf> = (*fam == crate::child_wallet::FAMILY).then(|| child_wallet_base(&mut rf));
+            let sh = crate::shelf::actor::make(&mut rf, base.as_ref(), tier[0], d.as_deref(), &crate::shelf::shelf_name(tier[0], 10), 10).unwrap();
             assert_eq!(sh.who, o[0], "{fam}: the shop names the shelf by the tier the hook asks about");
             let (one, all): (Vec<String>, Vec<String>) = (vec![format!("{fam}.A"), format!("{fam}.B")], vec![format!("{fam}.B"), format!("{fam}.C")]);
             let (one, all): (Vec<&str>, Vec<&str>) = (one.iter().map(|x| x.as_str()).collect(), all.iter().map(|x| x.as_str()).collect());

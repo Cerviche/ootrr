@@ -777,6 +777,7 @@ pub const MENU: &[Page] = &[
         heading: IN_DEV,
         sections: &[sec("Skulltula Repeat Reward", &[crate::skull_repeat::SETTING, crate::skull_repeat::TOKENS, crate::skull_repeat::SHOPS])],
     },
+    Page { id: "child_wallet", label: "Child wallet", heading: IN_DEV, sections: &[sec("Child wallet", &[crate::child_wallet::SETTING])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names", crate::difficulty::ONE_HIT]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];
 

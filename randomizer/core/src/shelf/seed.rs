@@ -16,7 +16,7 @@ pub fn after(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, m
     let Some(l) = crate::shops::seed::layout(seed)? else {
         return Ok(b);
     };
-    let d: Data = Data::load()?;
+    let d: Data = crate::child_wallet::load(&seed.settings()?.settings)?;
     let jobs: Vec<Job> = crate::shops::jobs::of(&d, &l)?;
     let base: PB = b.root.join("romfs");
     let done: Done = run_with(romfs, Some(&base), load, mod_name, host, &jobs, &[])?;

@@ -272,4 +272,16 @@ mod tests {
         assert_eq!(s.mod_name, "ZZ OOTRR AP Link");
         assert_eq!(s.marker, markers::seed_flag("0123456789ab"));
     }
+
+    #[test]
+    fn an_archipelago_build_with_the_child_wallet_on_is_refused_by_name() {
+        let mut s: crate::settings::Settings = crate::settings::Settings::default();
+        s.set(crate::child_wallet::SETTING, crate::settings::Value::Bool(true)).unwrap();
+        let text: String = SMALL.replace("\"settings\":\"x\"", &format!("\"settings\":\"{}\"", s.encode().unwrap()));
+        let p: Patch = read(&text).unwrap();
+        let dir: std::path::PathBuf = std::env::temp_dir().join("ootrr-child-wallet-ap");
+        let e: String = build(&p, &dir.join("no-game"), &dir.join("load"), "child wallet", Host::Longshot).err().expect("the build is refused").to_string();
+        assert!(e.contains(crate::child_wallet::SETTING), "{e}");
+        assert!(!dir.join("load").exists());
+    }
 }

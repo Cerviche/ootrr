@@ -106,6 +106,7 @@ pub struct Plan {
     /// The Kokiri Sword chest joins the pool (crate::slice::pick::SWORD).
     pub kokiri_sword: bool,
     pub master_sword: bool,
+    pub child_wallet: bool,
     pub short: bool,
     pub first_pickups: bool,
     pub area_intros: bool,
@@ -281,6 +282,9 @@ impl Plan {
         if self.master_sword {
             out.push((crate::master_sword::SETTING, "true"));
         }
+        if self.child_wallet {
+            out.push((crate::child_wallet::LOGIC, "true"));
+        }
         if let Some(n) = self.lacs {
             out.extend(crate::medal_gate::lacs_goal_logic(n));
         }
@@ -419,6 +423,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let ocarinas: bool = toggle(s, crate::slice::pick::OCARINAS, &mut bad);
     let kokiri_sword: bool = toggle(s, crate::slice::pick::SWORD, &mut bad);
     let master_sword: bool = toggle(s, crate::master_sword::SETTING, &mut bad);
+    let child_wallet: bool = crate::child_wallet::read(s, &mut bad);
     let trap_chests: bool = toggle(s, crate::frost::SETTING, &mut bad);
     let arrows: crate::arrow_gimmicks::Opts = crate::arrow_gimmicks::Opts { blue: toggle(s, crate::arrow_gimmicks::BLUE, &mut bad), sun: toggle(s, crate::arrow_gimmicks::SUN, &mut bad) };
     let no_logic: bool = crate::slice::no_logic::read(s, &mut bad);
@@ -570,7 +575,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(crate::area_intros::NOTE.to_string());
     }
     if full_wallet {
-        notes.push(crate::full_wallet::NOTE.to_string());
+        notes.push(if child_wallet { crate::full_wallet::NOTE_CHILD } else { crate::full_wallet::NOTE }.to_string());
     }
     if master_sword {
         notes.push(crate::master_sword::NOTE.to_string());
@@ -583,7 +588,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(crate::medal_gate::LACS_NOTE.to_string());
     }
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
-    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, temple_walls, skull_repeat })
+    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, child_wallet, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, temple_walls, skull_repeat })
 }
 
 #[cfg(test)]

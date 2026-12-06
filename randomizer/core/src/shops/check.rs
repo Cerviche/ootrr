@@ -2,7 +2,7 @@ use crate::error::{Error as E, Res};
 use crate::logic_items::ItemId;
 use crate::search::explore;
 use crate::settings::seed::{SeedFile, ShopEntry};
-use crate::shops::price::wallets;
+use crate::shops::price::need;
 use crate::slice::data::Data;
 use crate::slice::starts::rebuild;
 use crate::spoiler::{playthrough, Spoiler};
@@ -20,6 +20,7 @@ pub struct Audit {
 
 pub fn audit(d: &Data, seed: &SeedFile) -> Res<Audit> {
     let (w, place): (World, Placement) = rebuild(d, seed)?;
+    let child: bool = crate::child_wallet::on(&seed.settings()?.settings)?;
     let won: bool = explore(&w, &place, &[]).won();
     let sp: Spoiler = playthrough(&w, &place)?;
     let wallet: ItemId = w.item(WALLET).ok_or(E::Format("the logic has no Progressive Wallet"))?;
@@ -34,8 +35,8 @@ pub fn audit(d: &Data, seed: &SeedFile) -> Res<Audit> {
             let e: &ShopEntry = e;
             out.bought += 1;
             out.top = out.top.max(e.price);
-            let need: u8 = wallets(e.price as i32);
-            if need > held {
+            let want: u8 = need(e.price as i32, child);
+            if want > held {
                 out.bad.push(format!("{name} sells {} for {} rupees in the playthrough with only {held} wallet upgrades", e.item, e.price));
             }
         }
