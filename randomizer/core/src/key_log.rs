@@ -41,11 +41,7 @@ const ALWAYS: &str = "OOTRR_Keys_Always_Exp";
 const DESCRIPTION: &str = "Total keys earned for this location.";
 const SUMMARY: &str = "Tracks your current keys and total keys found.";
 const HEADING: &str = "Keys";
-pub const TRI_PARENT: &str = "OOTRR_TriforceHunt";
-pub const TRI_CHILD: &str = "OOTRR_TriforcePieces";
-const TRI_SUMMARY: &str = "Tracks the Triforce Pieces you have found.";
-const TRI_DESCRIPTION: &str = "Triforce Pieces found so far.";
-const TRI_HEADING: &str = "Triforce";
+pub const TRI: &str = "OOTRR_TriforceHunt";
 const PARENT_PAD: usize = 12;
 const MAIN: u32 = 460_120_899;
 const DROPPED: [&str; 6] = ["DependFlagName", "GameSafetySetting", "RequestActor", "RequestLocation", "IsCompleteTarget", "IsListAdventureLog"];
@@ -124,7 +120,7 @@ pub struct Plan {
     pub souls: Mode,
     pub events: Vec<Ev>,
     pub silver: bool,
-    pub triforce: Option<u16>,
+    pub triforce: Option<(u16, bool)>,
 }
 
 pub fn start_ops() -> crate::start_state::Ops {
@@ -259,35 +255,23 @@ struct Quest {
     texts: Vec<(String, String)>,
 }
 
-fn tri_quests(goal: u16) -> Res<Vec<Quest>> {
-    Ok(vec![
-        Quest {
-            id: TRI_PARENT.to_string(),
-            texts: vec![
-                ("Name".to_string(), "Triforce Hunt".to_string()),
-                ("Ready".to_string(), TRI_SUMMARY.to_string()),
-                (STEP.to_string(), TRI_SUMMARY.to_string()),
-                ("Complete".to_string(), format!("{TRI_SUMMARY}{}", "\n".repeat(PARENT_PAD))),
-            ],
-        },
-        Quest {
-            id: TRI_CHILD.to_string(),
-            texts: vec![
-                ("Name".to_string(), "Triforce Pieces".to_string()),
-                ("Ready".to_string(), TRI_DESCRIPTION.to_string()),
-                ("Ready_NextAction".to_string(), TRI_HEADING.to_string()),
-                (STEP.to_string(), TRI_DESCRIPTION.to_string()),
-                (format!("{STEP}_NextAction"), TRI_HEADING.to_string()),
-                (line(0), format!("Triforce Pieces: {}/{goal}", number_tag(crate::triforce::COUNTER)?)),
-                ("Complete".to_string(), TRI_DESCRIPTION.to_string()),
-            ],
-        },
-    ])
+fn tri_quest(goal: u16, ganon: bool) -> Res<Quest> {
+    let how: &str = if ganon { "Find all of the pieces and defeat Ganon to win." } else { "Find all of the pieces to win." };
+    let text: String = format!("{how}\nTriforce Pieces: {}/{goal}", number_tag(crate::triforce::COUNTER)?);
+    Ok(Quest {
+        id: TRI.to_string(),
+        texts: vec![
+            ("Name".to_string(), "Triforce Hunt".to_string()),
+            ("Ready".to_string(), text.clone()),
+            (STEP.to_string(), text.clone()),
+            ("Complete".to_string(), text),
+        ],
+    })
 }
 
 fn quests(p: &Plan) -> Res<Vec<Quest>> {
     let mut v: Vec<Quest> = match p.triforce {
-        Some(goal) => tri_quests(goal)?,
+        Some((goal, ganon)) => vec![tri_quest(goal, ganon)?],
         None => Vec::new(),
     };
     v.extend(p.events.iter().map(|e| Quest {
@@ -370,7 +354,7 @@ fn child_ids(souls: Mode, silver: bool) -> Vec<String> {
 }
 
 fn tri_ids(tri: bool) -> Vec<String> {
-    if tri { vec![TRI_PARENT.to_string(), TRI_CHILD.to_string()] } else { Vec::new() }
+    if tri { vec![TRI.to_string()] } else { Vec::new() }
 }
 
 fn all_ids(evs: &[Ev], souls: Mode, silver: bool) -> Vec<String> {
@@ -415,7 +399,7 @@ pub fn edit_table(y: &mut Byml, evs: &[Ev], souls: Mode, silver: bool, tri: bool
         }
         r.set(ROW_ID, Node::Str(row_id(q)));
         r.set("Category", Node::U32(MAIN));
-        if q == TRI_CHILD || child_ids(souls, silver).contains(q) {
+        if child_ids(souls, silver).contains(q) {
             r.set("IsListAdventureLog", Node::Bool(false));
         }
         let steps: Vec<Node> = ["Ready", STEP]
@@ -536,16 +520,14 @@ pub fn edit_menu(y: &mut Byml, evs: &[Ev], souls: Mode, silver: bool, tri: bool)
     let mut parent: Node = rows.iter().find(|r| panel_name(r) == PARENT_PANEL).cloned().ok_or(Error::Format("key log: no Door of Time panel"))?;
     let child: Node = rows.iter().find(|r| panel_name(r) == CHILD_PANEL).cloned().ok_or(Error::Format("key log: no Fire Stone panel"))?;
     let single: Node = rows.iter().find(|r| panel_name(r) == EVENT_PANEL).cloned().ok_or(Error::Format("key log: no Deku Tree panel"))?;
+    parent.set("ChallengeShort", Node::Str(PARENT.to_string()));
     for k in CHECKLIST_KEYS {
         parent.remove(k);
     }
-    let mut tri_parent: Node = parent.clone();
-    tri_parent.set("ChallengeShort", Node::Str(TRI_PARENT.to_string()));
-    parent.set("ChallengeShort", Node::Str(PARENT.to_string()));
     let mut group: Vec<Node> = Vec::new();
-    for e in evs {
+    for id in tri_ids(tri).into_iter().chain(evs.iter().map(Ev::id)) {
         let mut x: Node = single.clone();
-        x.set("ChallengeShort", Node::Str(e.id()));
+        x.set("ChallengeShort", Node::Str(id));
         for k in CHECKLIST_KEYS {
             x.remove(k);
         }
@@ -562,9 +544,6 @@ pub fn edit_menu(y: &mut Byml, evs: &[Ev], souls: Mode, silver: bool, tri: bool)
         x.set("UseNextActionContentStep", Node::Arr(vec![Node::Str(STEP.to_string())]));
         x
     };
-    if tri {
-        group.splice(0..0, [tri_parent, panel(TRI_CHILD.to_string(), vec![ALWAYS.to_string()])]);
-    }
     for (r, b) in soul_rows(souls) {
         group.push(panel(soul_row_id(r), soul_checklist(b)));
     }
@@ -809,8 +788,7 @@ pub fn add_update(b: &mut Bf, evs: &[Ev], souls: Mode, silver: bool, tri: bool) 
             next = push(f, Kind::Action { next, actor: a, act: x, params: Some(ask_step(q, STEP)) })?;
         }
         if tri {
-            next = push(f, Kind::Action { next, actor: a, act: x, params: Some(ask_step(TRI_PARENT, DONE)) })?;
-            next = push(f, Kind::Action { next, actor: a, act: x, params: Some(ask_step(TRI_CHILD, STEP)) })?;
+            next = push(f, Kind::Action { next, actor: a, act: x, params: Some(ask_step(TRI, DONE)) })?;
         }
         f.entries.push(Entry { name: name.to_string(), subs: Vec::new(), vars: Vec::new(), main: next, pad });
         main = next;
