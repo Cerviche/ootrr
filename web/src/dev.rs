@@ -29,7 +29,7 @@ fn seed_entry(e: &Json, mods: &P) -> bool {
 pub fn register(root: &P) -> Res<Option<String>> {
     let Some(mods) = root.parent() else { return Ok(None) };
     let Some(profile) = mods.parent().map(|p| p.join(PROFILE)).filter(|p| p.is_file()) else { return Ok(None) };
-    let folder: String = root.file_name().map(|n| n.to_string_lossy().to_string()).ok_or(Error::Format("developer mode: the mod folder has no name"))?;
+    let folder: String = root.file_name().map(|n| n.to_string_lossy().to_string()).ok_or(Error::Format("the install folder has no name"))?;
     let id: String = ootrr_core::mod_out::read_mod_id(root).unwrap_or_else(|| ootrr_core::mod_out::mod_id(&folder));
     let mut prof: Json = json::parse(&fs::read_to_string(&profile)?)?;
     let old: Vec<Json> = prof.get("mods").and_then(|m| m.as_arr()).map(|a| a.to_vec()).unwrap_or_default();
@@ -38,7 +38,7 @@ pub fn register(root: &P) -> Res<Option<String>> {
     list.push(Json::obj().with("id", Json::Str(id)).with("on", Json::Bool(true)).with("path", Json::Str(format!("mods/{folder}"))));
     prof.put("mods", Json::Arr(list));
     fs::write(&profile, prof.pretty())?;
-    Ok(Some(format!("Developer mode: {} lists the seed last and dropped {gone} old seed entries.\n", profile.display())))
+    Ok(Some(format!("Longshot profile {} lists the seed last and dropped {gone} old seed entries.\n", profile.display())))
 }
 
 pub fn clear_zips(root: &P) -> usize {
