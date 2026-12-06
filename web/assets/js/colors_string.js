@@ -70,8 +70,8 @@ export async function encode(cos) {
 
 const DAMAGED = "That colors string is damaged. Copy it again, all of it.";
 
-// Typed into Import instead of a colors string: pink hair (locked) and a black-brown belt.
-const ONTICO = { kokiri_belt: "#3a2824", hair: "#c84090" };
+// Typed into Import instead of a colors string: pink hair, locked.
+const ONTICO = { hair: "#c84090" };
 const ONTICO_LOCKS = { hair: true };
 
 /// Replaces every color in `cos` with the ones in the colors string `text`. Returns how many parts
