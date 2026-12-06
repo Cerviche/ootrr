@@ -374,11 +374,8 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let skulls: crate::slice::skulls::Mode = crate::slice::skulls::mode(s, &mut bad);
     let remake: bool = chests != Mode::Off;
     let chus: bool = crate::slice::bombchus::mode(s, &mut bad);
-    let bowl: crate::bombchu_open::Bowl = crate::bombchu_open::read(s, &mut bad);
     let bag: crate::bombchu_bag::Bag = crate::bombchu_bag::read(s, &mut bad);
-    if bowl == crate::bombchu_open::Bowl::BombchuBag && !bag.on() {
-        bad.push(format!("{} opens with the Bombchu Bag, but {} is off, so the seed has no Bombchu Bag", crate::bombchu_open::SETTING, crate::bombchu_bag::SETTING));
-    }
+    let bowl: crate::bombchu_open::Bowl = crate::bombchu_open::read(s, bag, &mut bad);
     let chu_drops: bool = toggle(s, crate::chu_drops::SETTING, &mut bad);
     let chest_sizes: bool = crate::chest_size::mode(s, &mut bad);
     let qol: crate::qol::Opts = crate::qol::read(s, &mut bad);

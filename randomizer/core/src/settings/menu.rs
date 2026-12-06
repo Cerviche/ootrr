@@ -430,7 +430,7 @@ const AREA_ACCESS: PortSection = port(
                     Entry::Hidden("time_always_passes"),
                     Entry::View(&ZORAS_FOUNTAIN),
                     Entry::View(&JABU),
-                    Entry::View(&BOMBCHU_BOWLING),
+                    Entry::Plain(crate::bombchu_open::SETTING),
                     gray_check("Lock Overworld Doors", "Wooden overworld doors are locked and need small keys."),
                     Entry::View(&CARPENTERS),
                     Entry::View(&GV_BRIDGE),
@@ -615,20 +615,6 @@ One Bag - Adds a Bombchu Bag that holds 40 Bombchus. Bombchus found before it tu
 Progressive Bag - Not available yet.",
     kind: Kind::Pick,
     opts: &[yes("None", "off"), yes("One Bag", "one"), missing("Progressive Bag")],
-};
-
-const BOMBCHU_BOWLING: View = View {
-    id: crate::bombchu_open::SETTING,
-    label: "Bombchu Bowling",
-    tip: "When the Bombchu Bowling Alley in Castle Town opens. The Bombchu Shop is open from the start either way.
-
-Vanilla - Opens once Dodongo's Cavern is cleared, as in the original game.
-
-Bomb Bag - Opens once you have your first Bomb Bag.
-
-Bombchu Bag - Opens once you have the Bombchu Bag. Needs the Bombchu Bag setting.",
-    kind: Kind::Pick,
-    opts: &[yes("Vanilla", "vanilla"), yes("Bomb Bag", "bomb_bag"), needs("Bombchu Bag", "bombchu_bag", "bombchu_bag!=off")],
 };
 
 const SHOPSANITY_PRICES: View = View {
