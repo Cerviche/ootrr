@@ -17,7 +17,7 @@ pub fn after(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, m
         return Ok(b);
     };
     let d: Data = crate::child_wallet::load(&seed.settings()?.settings)?;
-    let jobs: Vec<Job> = crate::shops::jobs::of(&d, &l)?;
+    let jobs: Vec<Job> = crate::shops::jobs::of(&d, &l, &crate::slice::tier_order::shelf_views(&d, seed)?)?;
     let base: PB = b.root.join("romfs");
     let done: Done = run_with(romfs, Some(&base), load, mod_name, host, &jobs, &[])?;
     if done.root != b.root {
@@ -37,8 +37,52 @@ fn lines_for(l: &Layout, jobs: &[Job], done: &Done) -> String {
     let deals: usize = jobs.iter().filter(|j| j.once()).count();
     let _ = writeln!(out, "{} shelf slots in 8 shops were written, {} of them special deals through {} new shelf actors, all read back. None of the shelf edits is tested in the game except one Kokiri Shop deal:", jobs.len(), deals, done.shelves.len());
     for p in l.places.iter().filter(|p| p.deal) {
-        let _ = writeln!(out, "  {} | {} | {} rupees | sold once", p.loc, p.item, p.price);
+        let shows: String = match jobs.iter().find(|j| j.label == p.loc && j.tiered.is_some()).map(|j| &j.what) {
+            Some(crate::shelf::What::Deal { item, .. }) => format!(" | shows {item}"),
+            _ => String::new(),
+        };
+        let _ = writeln!(out, "  {} | {} | {} rupees | sold once{}", p.loc, p.item, p.price, shows);
     }
     out.push_str(&done.report);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shelf::What;
+    use crate::shops::data::{table, Slot, Table};
+    use crate::shops::layout::Place;
+
+    const TIERED: &str = "KF Shop Right Side Top Left";
+    const PLAIN: &str = "KF Shop Right Side Bottom Left";
+
+    fn place(loc: &str, item: &str, price: i32) -> Place {
+        Place { loc: loc.to_string(), item: item.to_string(), actor: String::new(), price, deal: true, pool: String::new() }
+    }
+
+    fn job_at(loc: &str, what: What, tiered: Option<&'static str>) -> Job {
+        let t: &Table = table().unwrap();
+        let s: &Slot = t.slot(loc).unwrap();
+        let mut j: Job = crate::shops::jobs::job(t, s, what).unwrap();
+        j.tiered = tiered;
+        j
+    }
+
+    #[test]
+    fn the_report_names_the_tier_a_tiered_deal_shows_and_leaves_plain_deals_as_before() {
+        let l: Layout = Layout { places: vec![place(TIERED, "Progressive Wallet", 55), place(PLAIN, "Boomerang", 20)], cut: 0 };
+        let jobs: Vec<Job> = vec![
+            job_at(TIERED, What::Deal { item: "Item_Wallet_Large".into(), price: 55, model: None }, Some("Wallet")),
+            job_at(PLAIN, What::Deal { item: "Item_Boomerang".into(), price: 20, model: None }, None),
+        ];
+        let done: Done = Done { root: PB::new(), files: 0, shelves: Vec::new(), report: String::new() };
+        let out: String = lines_for(&l, &jobs, &done);
+        let ls: Vec<&str> = out.lines().collect();
+        let t: &str = ls.iter().find(|x| x.starts_with(&format!("  {TIERED} |"))).unwrap();
+        assert!(t.ends_with(" | shows Item_Wallet_Large"), "{t}");
+        assert_eq!(t, format!("  {TIERED} | Progressive Wallet | 55 rupees | sold once | shows Item_Wallet_Large"));
+        assert!(ls.contains(&format!("  {PLAIN} | Boomerang | 20 rupees | sold once").as_str()), "{out}");
+        assert!(!out.contains("shows Item_Boomerang"), "{out}");
+    }
 }

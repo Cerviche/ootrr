@@ -557,7 +557,7 @@ mod tests {
         };
         let d: Data = Data::load().unwrap();
         let t: &crate::shops::Table = crate::shops::table().unwrap();
-        let js: Vec<Job> = crate::shops::jobs::of(&d, &crate::shops::layout::home().unwrap()).unwrap();
+        let js: Vec<Job> = crate::shops::jobs::of(&d, &crate::shops::layout::home().unwrap(), &std::collections::BTreeMap::new()).unwrap();
         let load: PB = std::env::temp_dir().join(format!("ootrr_shelf_home_{}", std::process::id()));
         let _ = fs::remove_dir_all(&load);
         let done: Done = run(&root, None, &load, "home", Host::Hookshot, &js).unwrap();

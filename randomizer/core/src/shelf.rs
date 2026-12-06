@@ -47,8 +47,7 @@ pub struct Job {
     pub bancs: Vec<String>,
     pub counters: Vec<String>,
     pub what: What,
-    /// The upgrade family a seed deal sells tier by tier at run time (shelf::hook): the shelf
-    /// stands with the first tier. None for every other slot and for hand made deals.
+    /// The upgrade family a seed deal sells tier by tier at run time (shelf::hook). None for every other slot and for hand made deals.
     pub tiered: Option<&'static str>,
 }
 

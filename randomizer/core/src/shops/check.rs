@@ -89,12 +89,13 @@ mod tests {
     }
 
     #[test]
-    fn upgrade_deals_generate_win_and_stand_with_the_first_tier_for_the_run_time_tiers() {
+    fn upgrade_deals_generate_win_and_stand_with_the_reach_order_tier() {
         use crate::shelf::What;
         let d: Data = Data::load().unwrap();
         let mut s: Settings = with(&[("shuffle_shops", "deals_4"), ("shuffle_chests", "all")]);
         s.set("shopsanity_prices", Value::s("adult")).unwrap();
         let mut seen: usize = 0;
+        let mut above: usize = 0;
         for n in 0..6 {
             let g: Generated = generate_data(&d, &s, &format!("upgrades {n}"), &GenOpts::default()).unwrap_or_else(|e| panic!("{n}: {e}"));
             let back: SeedFile = SeedFile::parse(&g.seed_file.to_text()).unwrap();
@@ -103,7 +104,8 @@ mod tests {
             let l: crate::shops::layout::Layout = crate::shops::seed::layout(&back).unwrap().unwrap();
             let v: crate::slice::tier_order::Verdict = crate::slice::tier_order::fixed_actors(&d, &back).unwrap();
             assert!(v.bad.is_empty(), "{n}: {:?}", v.bad);
-            for j in crate::shops::jobs::of(&d, &l).unwrap() {
+            let views: std::collections::BTreeMap<String, String> = crate::slice::tier_order::shelf_views(&d, &back).unwrap();
+            for j in crate::shops::jobs::of(&d, &l, &views).unwrap() {
                 let Some(f) = back.placements.get(&j.label).and_then(|i| d.family(i)) else {
                     continue;
                 };
@@ -111,12 +113,16 @@ mod tests {
                     panic!("{} holds a {f} copy but is no deal", j.label);
                 };
                 assert_eq!(j.tiered, Some(f), "{}", j.label);
-                assert_eq!(Some(item.as_str()), crate::progressive::tiers(f).unwrap().first().copied(), "{}", j.label);
+                assert_eq!(Some(item), views.get(&j.label), "{n}: {}", j.label);
                 assert!(!v.assign.contains_key(&j.label), "{} has a fixed tier", j.label);
+                if Some(item.as_str()) != crate::progressive::tiers(f).unwrap().first().copied() {
+                    above += 1;
+                }
                 seen += 1;
             }
         }
         assert!(seen > 0, "no shop deal held an upgrade, the test proves nothing");
+        assert!(above > 0, "no shop deal stood above its first tier, the test proves nothing");
     }
 
     #[test]
