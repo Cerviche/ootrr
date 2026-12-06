@@ -71,6 +71,10 @@ fn has(f: &mut Flow, flag: &str, yes: u16, no: u16) -> Res<u16> {
 }
 
 pub fn patch(b: &mut Bf) -> Res<()> {
+    patch_at(b, 100)
+}
+
+pub fn patch_at(b: &mut Bf, cure: i32) -> Res<()> {
     let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == FLOW).ok_or(Error::Format("skull dad: the flow is missing"))?;
     if f.events.iter().any(|e| e.name.starts_with(PREFIX)) {
         return Err(Error::Format("skull dad: the flow was already patched"));
@@ -82,11 +86,11 @@ pub fn patch(b: &mut Bf) -> Res<()> {
         let taken: u16 = has(f, flag, at, game)?;
         at = at_least(f, *n, taken, at)?;
     }
-    at = at_least(f, 100, game, at)?;
+    at = at_least(f, cure, game, at)?;
     f.entries[e].main = at;
     Ok(())
 }
 
-pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path) -> Res<()> {
-    crate::story_skip::stage_late(rf, late, work, FLOW, patch)
+pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, cure: i32) -> Res<()> {
+    crate::story_skip::stage_late(rf, late, work, FLOW, |b| patch_at(b, cure))
 }

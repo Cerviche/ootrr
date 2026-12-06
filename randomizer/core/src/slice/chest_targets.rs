@@ -111,6 +111,7 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
     }
     let pl: crate::slice::support::Plan = plan(&seed.settings()?.settings)?;
     let stripped: bool = crate::start_items::pool::active(&pl);
+    let hunt: bool = pl.triforce.is_some();
     let mut out: BM<String, String> = BM::new();
     for (item, locs) in &dests {
         let mut acts: Vec<String> = pool.get(item).cloned().unwrap_or_default();
@@ -121,7 +122,7 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
             acts = vec![a; locs.len()];
         }
         adjust(d, item, net, &mut acts);
-        if stripped {
+        if stripped || hunt {
             crate::start_items::pool::fit_actors(d, item, locs.len(), &mut acts);
         }
         if pl.rewards.trade {
@@ -130,6 +131,11 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
         crate::bombchu_bag::pool::fit_actors(item, locs.len(), &mut acts);
         if pl.souls.on() {
             crate::boss_souls::pool::fit_actors(d, item, locs.len(), &mut acts);
+        }
+        if hunt && item == crate::triforce::ITEM {
+            while acts.len() < locs.len() {
+                acts.push(crate::triforce::CARRIER.to_string());
+            }
         }
         if crate::slice::data::loose() && acts.len() != locs.len() {
             adjust(d, item, locs.len() as isize - acts.len() as isize, &mut acts);
@@ -274,7 +280,7 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
         }
         let vanilla: &str = d.vanilla_of(loc).ok_or_else(|| E::Msg(format!("{loc} has no vanilla item")))?;
         let new: &crate::slice::data::Item = d.item(item).ok_or_else(|| E::Msg(format!("unknown item {item}")))?;
-        if new.actor.is_none() && !crate::boss_souls::is_item(item) {
+        if new.actor.is_none() && !crate::boss_souls::is_item(item) && item != crate::triforce::ITEM {
             return Err(E::Msg(format!("{item} has no remake item actor and cannot be placed")));
         }
         let family: Option<&'static str> = d

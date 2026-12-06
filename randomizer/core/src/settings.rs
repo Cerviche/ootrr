@@ -210,7 +210,7 @@ mod tests {
         let want: [(&str, u16, &[&str]); 4] = [
             ("shuffle_chests", 8, &["off", "overworld", "dungeons", "all"]),
             ("shuffle_smallkeys", 14, &["remove", "vanilla", "dungeon", "regional", "overworld", "any_dungeon", "keysanity"]),
-            ("bridge", 24, &["open", "vanilla", "stones", "medallions", "dungeons", "tokens", "hearts", "random"]),
+            ("bridge", 24, &["open", "vanilla", "stones", "medallions", "dungeons", "tokens", "hearts", "random", "triforce"]),
             ("triforce_goal_per_world", 34, &[]),
         ];
         for (id, num, ch) in want {

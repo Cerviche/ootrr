@@ -249,6 +249,9 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     let mut passes: crate::slice::map_passes::State = crate::slice::map_passes::State::new(&silver, &gr, &skull_drops);
     passes.day = p.day_skulls;
     passes.souls = crate::boss_souls::chest::grants(&d, seed)?;
+    if p.triforce.is_some() {
+        passes.triforce = crate::triforce::chests(&d, seed)?;
+    }
     passes.qol = p.qol;
     let mut edits: Vec<Edited> = Vec::new();
     let size_ctx: crate::chest_size::Ctx = crate::chest_size::Ctx { chus: p.chus, owned: p.start.owned.clone() };
@@ -649,7 +652,10 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     crate::ganon_door::stage(&mut rf, &mut late, &work, &crate::ganon_door::needs(p.master_sword, p.qol.skip_escape, p.souls.ganon()))?;
     if p.npc.has(crate::npc_hints::Kind::Skulltulas) {
-        crate::skull_dad::stage(&mut rf, &mut late, &work)?;
+        crate::skull_dad::stage(&mut rf, &mut late, &work, p.skull_repeat.map_or(100, |r| i32::from(r.tokens)))?;
+    }
+    if let Some(r) = p.skull_repeat.as_ref() {
+        crate::skull_repeat::stage(&mut rf, &mut late, &work, r)?;
     }
     if p.qol.free_scarecrow {
         crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::qol::scarecrow::FLOW, crate::qol::scarecrow::patch_flow)?;
@@ -716,6 +722,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     if p.gates.forest == crate::slice::support::Forest::Open {
         crate::open_world::kokiri::stage_late(&mut rf, &mut late, &work)?;
     }
+    crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::door_open::SWAP_ENTRY, crate::door_open::patch_swap)?;
     // Always on: each age's own trade items in the slot, and switching between the held ones. The
     // hand ins and the quest only follow the trade items when those are shuffled.
     crate::open_world::trade_shuffle::stage(&mut rf, &mut late, &work, p.rewards.trade)?;
@@ -727,6 +734,11 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         for pack in crate::no_knockback::PACKS {
             crate::story_skip::stage_late_file(&mut rf, &mut late, &work, pack, crate::no_knockback::patch_pack)?;
         }
+    }
+    crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::story_skip::ENDING_FLOW, crate::sage_order::patch)?;
+    crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::sage_order::PRELUDE_FLOW, crate::sage_order::patch_prelude)?;
+    if p.fast {
+        crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::fast::reveal::GIVE_FLOW, crate::fast::reveal::patch_give)?;
     }
     let mut debug_missed: Vec<String> = Vec::new();
     let mut paths: BS<&str> = BS::new();
@@ -764,6 +776,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     extra += crate::slice::skull_kit::write(&mut rf, &pk, &mut rst, &skull_drops, kit_pool)?;
     let (cow_files, cow_lines): (usize, Vec<String>) = crate::cow_clone::write(&mut rf, &pk, &mut rst)?;
     extra += cow_files;
+    extra += crate::triforce_look::write(&mut rf, &pk, &mut rst, p.triforce.is_some())?;
     let leever_classes: Vec<&str> = if p.difficulty.gate_list().iter().any(|g| g.new_kind == crate::difficulty::gates::LEEVER_GIANT) { vec![crate::difficulty::leevers::SMALL_CLASS, crate::difficulty::leevers::GIANT_CLASS] } else { Vec::new() };
     extra += crate::difficulty::leevers::write(&mut rf, &pk, &mut rst, &leever_classes)?;
     if p.difficulty.encounters {
@@ -872,6 +885,17 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         }
     }
     for o in crate::no_bag_view::stage(&mut rf, &pk.work.join("romfs"))? {
+        pk.write_romfs(&o.path, &o.z)?;
+        extra += 1;
+        if rst.is_none() {
+            rst = Some(rsizetable::load(&mut rf)?);
+        }
+        if let Some(t) = rst.as_mut() {
+            grown += crate::staging::grow_out(&mut rf, t, &o)?;
+        }
+    }
+    if p.fast {
+        let o: crate::staging::Out = crate::fast::reveal::stage_chest(&mut rf, &pk.work.join("romfs"))?;
         pk.write_romfs(&o.path, &o.z)?;
         extra += 1;
         if rst.is_none() {
@@ -1010,20 +1034,6 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
             ));
         }
     }
-    if host == Host::Longshot {
-        let mut found: Vec<(String, std::path::PathBuf)> = Vec::new();
-        rsizetable::enabled_mods(load, "", 0, &mut found);
-        let own: String = mod_name.to_ascii_lowercase();
-        let mut after: Vec<String> = found.into_iter().map(|(n, _)| n.rsplit('/').next().unwrap_or(&n).to_string()).filter(|n| n.to_ascii_lowercase() > own).collect();
-        after.sort();
-        if !after.is_empty() {
-            notes.push(format!(
-                "Longshot uses the copy from the mod lowest in its list, and new mods join the list by folder name. These sort after this seed, so their copies may replace the seed's files: {}. Keep the default name ({}), which sorts last, or move the seed to the bottom of Longshot's list.",
-                after.join(", "),
-                crate::mod_out::DEFAULT_NAME
-            ));
-        }
-    }
     if host == Host::Nx2navi {
         notes.push("Written for NX2navi, under mods/<name>/romfs. Turn it on in the launcher. The higher row in the load order wins a file both mods change.".to_string());
     }
@@ -1080,8 +1090,6 @@ mod tests {
         let ours: Rst = Rst::parse(&rf.zs.decompress(&std::fs::read(b.root.join("romfs").join(rsizetable::TABLE_PATH)).unwrap()).unwrap()).unwrap();
         assert_eq!(ours.get("OotrrTest/only_in_other.bin"), Some(4321));
         assert!(b.report.contains("Written for Longshot"), "{}", b.report);
-        assert!(b.report.contains("sort after this seed, so their copies may replace the seed's files: zz-late."), "{}", b.report);
-        assert!(!b.report.contains("00-other"), "{}", b.report);
         let _ = std::fs::remove_dir_all(&load);
     }
 

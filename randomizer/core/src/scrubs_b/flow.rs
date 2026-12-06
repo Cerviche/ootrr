@@ -22,12 +22,12 @@ pub struct Sale {
     pub flag: String,
     pub actor: String,
     pub price: i32,
+    pub msg: String,
     /// The upgrade family the sale sells tier by tier (progressive::wrap_sale_as), when the
     /// reach order fixed no tier for it.
     pub family: Option<&'static str>,
     /// The actor each tier's branch sells, when it is not the tier (crate::ocarina_hold).
     pub forms: Vec<String>,
-    pub msg: String,
 }
 
 fn idx(n: usize) -> Res<u16> {
@@ -231,7 +231,7 @@ pub(crate) mod tests {
     }
 
     fn sale() -> Sale {
-        Sale { entry: "OOTRR_Scrub_T".to_string(), flag: "HavePlayedEvent.X".to_string(), actor: "Item_Hookshot".to_string(), price: 30, family: None, forms: Vec::new(), msg: "L".to_string() }
+        Sale { entry: "OOTRR_Scrub_T".to_string(), flag: "HavePlayedEvent.X".to_string(), actor: "Item_Hookshot".to_string(), price: 30, family: None, forms: Vec::new(), msg: "EventFlowMsg/Enemy_Event:OOTRR_Scrub_T".to_string() }
     }
 
     #[test]
@@ -277,7 +277,7 @@ pub(crate) mod tests {
         let p: &Cont = params.as_ref().unwrap();
         assert_eq!(p.get("SaleActor"), Some(&s("Item_Hookshot")));
         assert_eq!(p.get("SalePrice"), Some(&Val::Int(30)));
-        assert_eq!(p.get("SaleMsg"), Some(&s("L")));
+        assert_eq!(p.get("SaleMsg"), Some(&s("EventFlowMsg/Enemy_Event:OOTRR_Scrub_T")));
         assert_eq!(p.get("Greeting02"), Some(&s("G2")));
         let Kind::Switch { cases, params, .. } = &f.events[401].kind else { panic!("check") };
         assert_eq!(cases, &vec![Case { val: 0, ev: 400 }]);
@@ -308,24 +308,46 @@ pub(crate) mod tests {
         assert!(add(&mut x.flows[0], &sale()).is_err());
     }
 
+    fn msgs(f: &Flow, from: usize) -> Vec<(usize, Val)> {
+        f.events.iter().enumerate().skip(from).filter_map(|(i, e)| e.kind.params().and_then(|c| c.get("SaleMsg")).map(|v| (i, v.clone()))).collect()
+    }
+
     #[test]
-    fn two_sales_with_different_messages_each_pass_their_own_message() {
+    fn each_menu_sale_passes_its_own_text_and_the_crater_rows_keep_theirs() {
         let mut b: Bf = sample();
-        let key: Sale = Sale { entry: "OOTRR_Scrub_K".to_string(), flag: "HavePlayedEvent.Y".to_string(), actor: "Obj_MiniGame_SmallKey".to_string(), price: 40, family: None, forms: Vec::new(), msg: "EventFlowMsg/Enemy_Event:OOTRR_Scrub_TCGKey".to_string() };
-        let heart: Sale = Sale { msg: "EventFlowMsg/Enemy_Event:Enemy_Scrub_Business_Heart_01".to_string(), ..sale() };
-        edit(&mut b.flows[0], &[key, heart]).unwrap();
+        let a: Sale = sale();
+        let o: Sale = Sale { entry: "OOTRR_Scrub_U".to_string(), flag: "HavePlayedEvent.Y".to_string(), actor: "Item_HoverBoot".to_string(), price: 40, family: None, forms: Vec::new(), msg: "EventFlowMsg/Enemy_Event:OOTRR_Scrub_U".to_string() };
+        edit(&mut b.flows[0], &[a.clone(), o.clone()]).unwrap();
         let back: Bf = Bf::parse(&b.write().unwrap()).unwrap();
         assert_eq!(back, b);
         let f: &Flow = &back.flows[0];
-        let msg_of = |name: &str| -> Val {
-            let en: &Entry = f.entries.iter().find(|e| e.name == name).unwrap();
-            assert_eq!(en.subs.len(), 1, "{name}");
-            let Kind::Sub { params, entry, .. } = &f.events[usize::from(en.subs[0])].kind else { panic!("{name} sub") };
-            assert_eq!(entry.as_str(), POUCH, "{name}");
-            params.as_ref().unwrap().get("SaleMsg").cloned().unwrap()
-        };
-        assert_eq!(msg_of("OOTRR_Scrub_K"), s("EventFlowMsg/Enemy_Event:OOTRR_Scrub_TCGKey"));
-        assert_eq!(msg_of("OOTRR_Scrub_T"), s("EventFlowMsg/Enemy_Event:Enemy_Scrub_Business_Heart_01"));
+        for x in [&a, &o] {
+            let en: &Entry = f.entries.iter().find(|e| e.name == x.entry).unwrap();
+            let c: &Cont = f.events[usize::from(en.subs[0])].kind.params().unwrap();
+            assert_eq!(c.get("SaleMsg"), Some(&s(&x.msg)), "{}", x.entry);
+        }
+        let all: Vec<(usize, Val)> = msgs(f, 400);
+        assert_eq!(all.len(), 2);
+        for (i, v) in &all {
+            assert_ne!(v, &s("EventFlowMsg/Enemy_Event:Enemy_Scrub_Business_Heart_01"), "{i}");
+            assert!(v == &s(&a.msg) || v == &s(&o.msg), "{i} {v:?}");
+        }
+        for i in [327, 172, 171] {
+            assert_eq!(f.events[i].kind.params().unwrap().get("SaleMsg"), Some(&s("M")), "{i}");
+        }
+    }
+
+    #[test]
+    fn a_sale_wrapped_into_tier_checks_keeps_its_text_in_every_copy() {
+        let mut b: Bf = sample();
+        let w: Sale = Sale { family: Some("Hookshot"), msg: "EventFlowMsg/Enemy_Event:OOTRR_Scrub_W".to_string(), ..sale() };
+        edit(&mut b.flows[0], &[w.clone()]).unwrap();
+        let f: &Flow = &b.flows[0];
+        let all: Vec<(usize, Val)> = msgs(f, 400);
+        assert!(all.len() >= 2, "{all:?}");
+        for (i, v) in &all {
+            assert_eq!(v, &s(&w.msg), "{i}");
+        }
         for i in [327, 172, 171] {
             assert_eq!(f.events[i].kind.params().unwrap().get("SaleMsg"), Some(&s("M")), "{i}");
         }

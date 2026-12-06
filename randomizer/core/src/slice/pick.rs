@@ -139,6 +139,10 @@ pub fn pick(d: &Data, w: &World, p: &Plan) -> Pick {
     }
     let mut flow: usize = 0;
     for l in &d.flow.locs {
+        if p.skull_repeat.is_some() && l.name == crate::skull_repeat::LOC {
+            *left.entry("the Skulltula repeat reward keeps it".to_string()).or_insert(0) += 1;
+            continue;
+        }
         let ex: bool = excluded(p, &l.name);
         if p.tcg_keys && l.name == crate::slice::tcg_keys::SALESMAN {
             flow += 1;

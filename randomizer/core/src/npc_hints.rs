@@ -344,6 +344,21 @@ fn world_of(seed: &SeedFile, item: &str) -> Option<String> {
 /// All edits for the ticked hints of one seed. A hint whose item or place
 /// cannot be told is left out, and the character keeps their usual words.
 pub fn edits(d: &Data, seed: &SeedFile, o: &Opts) -> Vec<Edit> {
+    edits_shown(d, seed, o, &std::collections::BTreeMap::new())
+}
+
+fn reward(d: &Data, seed: &SeedFile, loc: &str, shown: &std::collections::BTreeMap<String, String>) -> Option<String> {
+    let Some(look) = seed.cold.get(loc) else {
+        return item_at(d, seed, loc).map(|i| item_phrase(&i));
+    };
+    let p: String = item_phrase(look);
+    Some(match shown.get(loc) {
+        Some(n) => format!("{}{n}", ["a ", "an ", "the "].into_iter().find(|a| p.starts_with(a)).unwrap_or("")),
+        None => p,
+    })
+}
+
+pub fn edits_shown(d: &Data, seed: &SeedFile, o: &Opts, shown: &std::collections::BTreeMap<String, String>) -> Vec<Edit> {
     let mut out: Vec<Edit> = Vec::new();
     let mut push = |kind: Kind, file: &'static str, label: &str, op: Op, page_prefix: &'static str| {
         out.push(Edit { kind, file, label: label.to_string(), op, page_prefix });
@@ -406,16 +421,16 @@ pub fn edits(d: &Data, seed: &SeedFile, o: &Opts) -> Vec<Edit> {
     }
     if o.has(Kind::Skulltulas) {
         for (file, loc, n) in SKULL_KIDS {
-            if let Some(item) = item_at(d, seed, loc) {
-                push(Kind::Skulltulas, file, SKULL_KID_LABEL, Op::Append(format!("For collecting {HI}{n}{LO} tokens, we will reward you with {}.", hi(&item_phrase(&item)))), "");
+            if let Some(it) = reward(d, seed, loc, shown) {
+                push(Kind::Skulltulas, file, SKULL_KID_LABEL, Op::Append(format!("For collecting {HI}{n}{LO} tokens, we will reward you with {}.", hi(&it))), "");
             }
         }
-        if let Some(item) = item_at(d, seed, SKULL_DAD) {
-            push(Kind::Skulltulas, SKULL_FILE, SKULL_DAD_LINE, Op::Set(format!("For collecting {HI}100{LO} tokens, I will reward you with {}.", hi(&item_phrase(&item)))), "");
+        if let Some(it) = reward(d, seed, SKULL_DAD, shown) {
+            push(Kind::Skulltulas, SKULL_FILE, SKULL_DAD_LINE, Op::Set(format!("For collecting {HI}100{LO} tokens, I will reward you with {}.", hi(&it))), "");
         }
     }
     if o.has(Kind::Frogs) {
-        if let Some(item) = item_at(d, seed, FROG_GAME) {
+        if let Some(it) = reward(d, seed, FROG_GAME, shown) {
             push(
                 Kind::Frogs,
                 FROG_FILE,
@@ -423,15 +438,15 @@ pub fn edits(d: &Data, seed: &SeedFile, o: &Opts) -> Vec<Edit> {
                 Op::Set(format!(
                     "Play your ocarina, and we'll hop to the tune!|{HI}Make us jump at the right time{LO} so we can catch insects to fill our bellies.|\
                      Once we're full, we'll give you {}! Ribbit!",
-                    hi(&item_phrase(&item))
+                    hi(&it)
                 )),
                 "",
             );
         }
-        if let Some(item) = item_at(d, seed, FROG_RAIN) {
+        if let Some(it) = reward(d, seed, FROG_RAIN, shown) {
             let t: String = format!(
                 "Ribbit! Nothing gets us froggier than a good {HI}rainstorm{LO}...|Play us a stormy tune, and we'll give you {}!",
-                hi(&item_phrase(&item))
+                hi(&it)
             );
             for l in FROG_INVITES {
                 push(Kind::Frogs, FROG_FILE, l, Op::Append(t.clone()), "");
@@ -440,10 +455,10 @@ pub fn edits(d: &Data, seed: &SeedFile, o: &Opts) -> Vec<Edit> {
     }
     if o.has(Kind::Fairies) {
         for (loc, price, first) in FAIRIES {
-            let Some(item) = item_at(d, seed, loc) else {
+            let Some(it) = reward(d, seed, loc, shown) else {
                 continue;
             };
-            let it: String = hi(&item_phrase(&item));
+            let it: String = hi(&it);
             let rupees: String = format!("{HI}$0 rupees{LO}");
             for (suffix, text) in [
                 ("_01", format!("Will you offer me {rupees}? In return, I shall grant you {it}.")),

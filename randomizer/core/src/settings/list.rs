@@ -70,9 +70,13 @@ fn bridge() -> Vec<Setting> {
             .opt("open", "Always open", "The bridge is there from the start.")
             .opt("vanilla", "Vanilla", "The Shadow and Spirit Medallions and the Light Arrows are needed."),
     )
-    .opt("random", "Random", "A random requirement other than tokens is chosen.");
+    .opt("random", "Random", "A random requirement other than tokens is chosen.")
+    .opt(crate::triforce::BRIDGE_VALUE, "Triforce Pieces", "Collect a set number of Triforce Pieces. Needs Triforce Hunt. Experimental, untested in the game.");
     vec![
         b,
+        Setting::number(crate::triforce::BRIDGE_NUM, crate::triforce::BRIDGE_COUNT, "goal", "Triforce Pieces for the bridge", 20, 1, crate::triforce::MAX_SETTING)
+            .tip("How many Triforce Pieces open the bridge. It cannot exceed the number in the pool.")
+            .when("bridge", crate::triforce::BRIDGE_VALUE),
         Setting::number(25, "bridge_stones", "goal", "Stones for the bridge", 3, 0, 3)
             .tip("How many Spiritual Stones open the bridge.")
             .when("bridge", "stones"),
@@ -98,9 +102,13 @@ fn ganon_key() -> Vec<Setting> {
             .tip("Where Ganon's Castle Boss Key is, or what earns it.")
             .opt(crate::lacs_key::VALUE, "LACS - Dungeon Rewards", "Zelda gives the key in the Light Arrows Cutscene, which plays once you hold a set number of Stones and Medallions together. The Light Arrows are shuffled into the item pool. Experimental, untested in the game.")
             .opt(crate::medal_gate::LACS_MEDALLIONS_VALUE, "LACS - Medallions", "Zelda gives the key in the Light Arrows Cutscene, which plays once you hold a set number of Medallions. The Light Arrows are shuffled into the item pool. Experimental, untested in the game."),
-    ));
+    ))
+    .opt(crate::triforce::LACS_VALUE, "LACS - Triforce Pieces", "Zelda gives the key in the Light Arrows Cutscene, which plays once you hold a set number of Triforce Pieces. Needs Triforce Hunt. The Light Arrows are shuffled into the item pool. Experimental, untested in the game.");
     vec![
         k,
+        Setting::number(crate::triforce::LACS_NUM, crate::triforce::LACS_COUNT, "keys", "Triforce Pieces for the Light Arrows Cutscene", 20, 1, crate::triforce::MAX_SETTING)
+            .tip("How many Triforce Pieces make the Light Arrows Cutscene play, which then gives Ganon's Boss Key. It cannot exceed the number in the pool.")
+            .when("shuffle_ganon_bosskey", crate::triforce::LACS_VALUE),
         Setting::number(19, "ganon_bosskey_stones", "keys", "Stones for the key", 3, 0, 3)
             .tip("How many Spiritual Stones award the key.")
             .when("shuffle_ganon_bosskey", "stones"),
@@ -293,6 +301,11 @@ pub fn build() -> Schema {
             .tip("How strictly the generator guarantees that the seed can be finished.")
             .opt("glitchless", "Glitchless", "Every item is reachable without glitches.")
             .opt("no_logic", "No logic", "Items are placed freely and the seed may be impossible."),
+        Setting::toggle(crate::slice::no_logic::GUARD_NUM, crate::slice::no_logic::GUARD, "world", "Ensure no locked-out items", false)
+            .tip("With No Logic, a fill that puts an item behind itself is rolled again: the Song of Storms in a Song of Storms grotto, the last Strength upgrade behind a silver boulder, Epona's Song at a cow that needs it, and every other item whose own spot needs it under the normal logic.")
+            .when("logic_rules", "no_logic")
+            .disabled_as(Value::Bool(false)),
+        Setting::toggle(crate::dungeon_blockages::NUM, crate::dungeon_blockages::SETTING, "world", crate::dungeon_blockages::LABEL, false).tip(crate::dungeon_blockages::TIP),
     ];
     s.push(
         Setting::choice(2, "starting_age", "world", "Starting age", "child")
@@ -519,15 +532,20 @@ pub fn build() -> Schema {
             .tip("Finish by collecting Triforce pieces instead of defeating Ganon."),
     );
     s.push(
-        Setting::number(33, "triforce_count_per_world", "goal", "Triforce pieces in the pool", 30, 1, 999)
+        Setting::number(33, "triforce_count_per_world", "goal", "Triforce pieces in the pool", 30, 1, crate::triforce::MAX_SETTING)
             .tip("How many Triforce pieces are placed in the world.")
             .when_on("triforce_hunt"),
     );
     s.push(
-        Setting::number(34, "triforce_goal_per_world", "goal", "Triforce pieces needed", 20, 1, 999)
+        Setting::number(34, "triforce_goal_per_world", "goal", "Triforce pieces needed", 20, 1, crate::triforce::MAX_SETTING)
             .tip("How many Triforce pieces you must collect. It cannot exceed the number in the pool.")
             .when_on("triforce_hunt")
             .max_by("triforce_count_per_world"),
+    );
+    s.push(
+        Setting::toggle(crate::triforce::GANON_NUM, crate::triforce::GANON_SETTING, "goal", "Also requires beating Ganon", false)
+            .tip("Collecting the needed pieces does not end the game: the last needed piece gives Ganon's Boss Key instead (or, with Ganon's Boss Key on LACS - Triforce Pieces, Zelda gives it), and you win by defeating Ganon. Experimental, untested in the game.")
+            .when_on("triforce_hunt"),
     );
     s.push(
         Setting::number(35, "starting_hearts", "starting", "Starting hearts", 3, 1, 20)
@@ -669,7 +687,7 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::toggle(56, "shuffle_scrubs_b", "shuffle", "Menu scrubs as one time sales", false)
-            .tip("Also shuffle the Business Scrubs in the Lost Woods scrub grotto and in Jabu Jabu's Belly. A scrub that holds another item sells it once for 20 or 30 rupees instead of its menu, and its sale text still names a heart piece.")
+            .tip("Every Business Scrub with a shop menu sells one random item once. Untested in game.")
             .when("shuffle_rewards", "supported"),
     );
     s.push(
@@ -804,6 +822,7 @@ pub fn build() -> Schema {
             .opt(crate::slice::treasure::KEYS, "Keys and chests", "The six keys are shuffled and each one opens one more door for good. Your first paid game, the ten room chests and the reward hold random items. Keys are not placed at Gold Skulltulas. A key in a pot, crate, rock, grass or beehive is lost if you do not pick it up, so save first. Untested in game."),
     );
     s.extend(crate::shops::plan::settings());
+    s.extend(crate::skull_repeat::settings());
     s.push(
         Setting::choice(85, "shuffle_entrances", "shuffle", "Entrances", "off")
             .tip("Which doors and transitions lead somewhere else. Entrances are coupled, so the way back always returns you to the door you came in by. Experimental, untested in the game. Only Off and Dungeons work in this build.")
@@ -828,6 +847,7 @@ pub fn build() -> Schema {
         Setting::toggle(crate::master_sword::NUM, crate::master_sword::SETTING, "shuffle", "Master Sword Shuffle", false)
             .tip("The Master Sword is somewhere in the world. Pulling the pedestal as a child gives a random item and still sends you through time. Adult Link has no sword until he finds it, and only the Master Sword can finish Ganon. Untested in game."),
     );
+    s.extend(crate::progression_places::settings());
     s.push(Setting::toggle(crate::full_wallet::NUM, crate::full_wallet::SETTING, "world", "Full Wallets", false).tip("Wallets start full, and every wallet upgrade comes full."));
     s.push(Setting::toggle(crate::arrow_gimmicks::BLUE_NUM, crate::arrow_gimmicks::BLUE, "world", "Blue Fire Arrows", false).tip("Ice Arrows melt red ice like Blue Fire, in the Ice Cavern, on King Zora and in the Ganon's Castle water trial. The logic counts on it, so Ice Arrows may be needed to progress. Experimental, untested in the game."));
     s.push(Setting::toggle(crate::arrow_gimmicks::SUN_NUM, crate::arrow_gimmicks::SUN, "world", "Sunlight Arrows", false).tip("A Light Arrow lights a sun switch like sunlight from the Mirror Shield, in the Spirit Temple and the Ganon's Castle spirit trial. The logic counts on it, so Light Arrows may be needed to progress. Experimental, untested in the game."));
@@ -843,5 +863,19 @@ pub fn build() -> Schema {
             group("difficulty", "Difficulty", "How hard enemies hit and how much help the game hands out."),
         ],
         settings: s,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::schema;
+    use super::Setting;
+
+    #[test]
+    fn the_menu_scrub_tip_covers_every_menu_scrub_without_names_or_prices() {
+        let s: &Setting = schema().get("shuffle_scrubs_b").unwrap();
+        assert!(!s.tip.contains("Lost Woods") && !s.tip.contains("Jabu"), "{}", s.tip);
+        assert!(!s.tip.contains("rupees") && !s.tip.contains("20") && !s.tip.contains("30"), "{}", s.tip);
+        assert!(s.tip.ends_with("Untested in game."), "{}", s.tip);
     }
 }

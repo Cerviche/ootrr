@@ -23,6 +23,7 @@ pub enum Keep {
     Start,
     /// Ganon's Boss Key only: given by the Light Arrows cutscene (crate::lacs_key).
     Lacs,
+    Triforce,
 }
 
 impl Keep {
@@ -96,6 +97,7 @@ pub struct Plan {
     pub lacs: Option<crate::medal_gate::Goal>,
     /// crate::rainbow_bridge: Some(n) when the bridge waits for n dungeon rewards.
     pub rainbow: Option<crate::medal_gate::Goal>,
+    pub triforce: Option<crate::triforce::Hunt>,
     pub trials: crate::ganon_trials::Trials,
     pub door: crate::door_gate::Opts,
     pub nocturne: bool,
@@ -111,6 +113,13 @@ pub struct Plan {
     pub full_wallet: bool,
     pub trap_chests: bool,
     pub arrows: crate::arrow_gimmicks::Opts,
+    /// logic_rules = no_logic: the fill ignores the logic (crate::slice::no_logic).
+    pub no_logic: bool,
+    /// crate::slice::no_logic::GUARD: with No Logic, reroll fills that lock an item behind itself.
+    pub lockout_guard: bool,
+    pub blockages: bool,
+    pub places: crate::progression_places::Opts,
+    pub skull_repeat: Option<crate::skull_repeat::Repeat>,
 }
 
 pub use crate::slice::unsupported::not_yet;
@@ -231,6 +240,12 @@ impl Plan {
         if self.gates.zelda {
             out.push((crate::open_world::zelda::SKIP, "true"));
         }
+        if self.no_logic {
+            out.push((crate::slice::no_logic::LOGIC_KEY, "true"));
+        }
+        if self.blockages {
+            out.push((crate::dungeon_blockages::LOGIC_KEY, "true"));
+        }
         out.extend(self.qol.logic());
         out.extend(self.open.logic());
         out.extend(crate::open_world::trade::LOGIC);
@@ -278,12 +293,21 @@ impl Plan {
         if let Some(n) = self.rainbow {
             out.extend(crate::rainbow_bridge::logic(n));
         }
+        if let Some(h) = self.triforce {
+            out.extend(h.logic());
+        }
         out.extend(self.door.logic());
         if self.rewards.potion {
             out.push((crate::flow_extra::potion::KEY, crate::flow_extra::potion::ON));
         }
+        if self.rewards.scrubs_b {
+            out.push((crate::scrubs_b::logic::KEY, crate::scrubs_b::logic::ON));
+        }
         if self.day_skulls {
             out.push((crate::slice::skull_day::KEY, crate::slice::skull_day::ON));
+        }
+        if let Some(r) = self.skull_repeat {
+            out.extend(r.logic());
         }
         out
     }
@@ -319,7 +343,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let chests: Mode = chest_mode(s, &mut bad);
     let world: pu::Free = pu::mode(s, &mut bad);
     let drops: crate::pot_slice::Drops = crate::pot_slice::plan::read(s, &mut bad);
-    let keys: di::Keys = di::Keys::read(s, &mut bad);
+    let mut keys: di::Keys = di::Keys::read(s, &mut bad);
     di::chest_guard(s, chests, [keys.small, keys.boss, keys.ganon, keys.map], &mut bad);
     let mut rewards: crate::flow_extra::Rewards = crate::flow_extra::Rewards::read(s, &mut bad);
     let hearts: bool = toggle(s, "shuffle_boss_hearts", &mut bad);
@@ -374,6 +398,11 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let souls: crate::boss_souls::Mode = crate::boss_souls::mode(s, qol.navi, &mut bad);
     let lacs: Option<crate::medal_gate::Goal> = crate::medal_gate::read_lacs(s, keys.ganon, &mut bad);
     let rainbow: Option<crate::medal_gate::Goal> = crate::rainbow_bridge::read(s, &mut bad);
+    let mut triforce: Option<crate::triforce::Hunt> = crate::triforce::read(s, &mut bad);
+    match triforce.as_mut() {
+        Some(h) => crate::triforce::settle(h, &mut keys.ganon, rainbow, lacs, &mut bad),
+        None => crate::triforce::needs_hunt(rainbow, lacs, &mut bad),
+    }
     let door: crate::door_gate::Opts = crate::door_gate::read(s, gates.door, &mut bad);
     let nocturne: bool = crate::nocturne_gate::read(s, &mut bad);
     let prelude: bool = crate::prelude_gate::read(s, &mut bad);
@@ -398,7 +427,12 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let master_sword: bool = toggle(s, crate::master_sword::SETTING, &mut bad);
     let trap_chests: bool = toggle(s, crate::frost::SETTING, &mut bad);
     let arrows: crate::arrow_gimmicks::Opts = crate::arrow_gimmicks::Opts { blue: toggle(s, crate::arrow_gimmicks::BLUE, &mut bad), sun: toggle(s, crate::arrow_gimmicks::SUN, &mut bad) };
+    let no_logic: bool = crate::slice::no_logic::read(s, &mut bad);
+    let lockout_guard: bool = no_logic && toggle(s, crate::slice::no_logic::GUARD, &mut bad);
+    let blockages: bool = crate::dungeon_blockages::read(s, &mut bad);
     let excluded: Vec<String> = s.items("disabled_locations").map(|v| v.to_vec()).unwrap_or_default();
+    let places: crate::progression_places::Opts = crate::progression_places::read(s, &mut bad);
+    let skull_repeat: Option<crate::skull_repeat::Repeat> = crate::skull_repeat::read(s, &mut bad);
     if !bad.is_empty() {
         let lines: Vec<String> = bad.iter().map(|b| format!("  {b}")).collect();
         return Err(E::Msg(format!(
@@ -508,6 +542,9 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     if souls.ganon() {
         notes.push(crate::boss_souls::GANON_NOTE.to_string());
     }
+    if let Some(h) = triforce {
+        notes.push(h.note());
+    }
     if rainbow.is_some() {
         notes.push(crate::rainbow_bridge::NOTE.to_string());
     }
@@ -518,6 +555,19 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     notes.push(crate::water_gate::NOTE.to_string());
     notes.push(crate::lake_tree_wall::NOTE.to_string());
     notes.push(crate::zr_front_wall::NOTE.to_string());
+    notes.push(crate::water_temple_exit::NOTE.to_string());
+    if no_logic {
+        notes.push(crate::slice::no_logic::NOTE.to_string());
+        notes.push(crate::flow_extra::potion_replay::NOTE.to_string());
+    }
+    if lockout_guard {
+        notes.push(crate::slice::no_logic::GUARD_NOTE.to_string());
+    }
+    if blockages {
+        notes.push(crate::adult_deku_tree::NOTE.to_string());
+        notes.push(crate::adult_well::NOTE.to_string());
+        notes.push(crate::child_temple_walls::NOTE.to_string());
+    }
     if short {
         notes.push(crate::short_get::NOTE.to_string());
     }
@@ -533,12 +583,15 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     if master_sword {
         notes.push(crate::master_sword::NOTE.to_string());
     }
+    if skull_repeat.is_some() {
+        notes.push(crate::skull_repeat::NOTE.to_string());
+    }
     if lacs.is_some() {
         notes.push(crate::lacs_key::NOTE.to_string());
         notes.push(crate::medal_gate::LACS_NOTE.to_string());
     }
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
-    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, qol, treasure, tcg_keys, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, difficulty, trap_chests, arrows })
+    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, qol, treasure, tcg_keys, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, skull_repeat })
 }
 
 #[cfg(test)]
@@ -553,7 +606,8 @@ mod tests {
         assert_eq!(p.keys.map, Keep::Dungeon);
         assert!(p.intro);
         assert!(p.story && p.endings);
-        assert_eq!(p.notes.len(), 32);
+        assert_eq!(p.notes.len(), 34);
+        assert!(p.notes.iter().any(|n| n == crate::water_temple_exit::NOTE), "the Water Temple exit is always on");
         assert!(p.notes.iter().any(|n| n == crate::chu_drops::NOTE), "Bombchu drops are always on");
         assert!(p.notes.iter().any(|n| n == crate::lake_tree_wall::NOTE));
         assert!(p.notes.iter().any(|n| n == crate::zr_front_wall::NOTE));
@@ -629,7 +683,7 @@ mod tests {
         let p: Plan = plan(&s).unwrap();
         assert!(!p.gates.kakariko);
         assert_eq!(p.logic(), [&[("open_forest", "open")][..], &OWN_KEYS, &[(crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
-        assert!(!p.notes.iter().any(|n| n.contains("Kakariko")));
+        assert!(!p.notes.iter().any(|n| n.contains("Kakariko") && n != crate::open_world::cucco_reset::NOTE), "only the always-on Cucco note may name Kakariko");
     }
 
     #[test]

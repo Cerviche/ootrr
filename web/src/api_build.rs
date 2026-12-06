@@ -69,7 +69,7 @@ pub fn delete_others(root: &std::path::Path) -> std::io::Result<Vec<String>> {
             if !p.is_dir() || p == root {
                 continue;
             }
-            if (p.join(SPOILER_FILE).is_file() || p.join(SEED_FILE).is_file()) && p.join("romfs").is_dir() {
+            if ootrr_core::mod_out::is_seed_dir(&p) && p.join("romfs").is_dir() {
                 fs::remove_dir_all(&p)?;
                 gone.push(p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
             }
@@ -153,7 +153,7 @@ pub fn last_zip() -> Hr<crate::resp::Resp> {
 }
 
 pub fn pack_zip(root: &std::path::Path, load: &std::path::Path, name: &str, zip_only: bool) -> String {
-    let top: String = root.strip_prefix(load).map(|r| r.to_string_lossy().replace('\\', "/")).unwrap_or_else(|_| name.to_string());
+    let top: String = root.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| name.to_string());
     let zip: PB = if zip_only { load.with_extension("zip") } else { root.with_file_name(format!("{name}.zip")) };
     match ootrr_core::mod_out::zip_dir(root, &top, &zip) {
         Ok(n) => {
@@ -375,8 +375,8 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
                 for n in &merged.notes {
                     built.report.push_str(&format!("{n}\n"));
                 }
-                if let Err(e) = ootrr_core::mod_out::write_mod_json(&built.root, &p.name, &p.seed, &merged) {
-                    built.report.push_str(&format!("mod.json could not be written: {e}\n"));
+                if let Err(e) = ootrr_core::mod_out::write_mod_toml(&built.root, &p.name, &p.seed, &merged) {
+                    built.report.push_str(&format!("mod.toml could not be written: {e}\n"));
                 }
                 c.ok(90);
                 c.begin(if p.race.is_some() { "Write the race file, with no spoiler log" } else if p.spoiler.is_some() { "Write the spoiler log and seed file" } else { "Remove any old spoiler log and seed file" });

@@ -717,7 +717,7 @@ mod tests {
     }
 
     fn real() -> Option<PB> {
-        let p: PB = std::env::var("OOTRR_ROMFS").map(PB::from).ok()?;
+        let p: PB = ootrr_game::test_romfs::env_var().map(PB::from).ok()?;
         p.join("Pack").join("ZsDic.pack.zs").is_file().then_some(p)
     }
 
