@@ -156,7 +156,9 @@ pub fn build_for_with(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host
     // The race hash is the checksum of the seed as it was generated, before the build's own passes.
     let race: Option<SeedFile> = crate::race::is_race(seed).then(|| seed.clone());
     crate::open_world::trade_shuffle::refuse_old(&seed.settings_string)?;
-    let (seed, cold): (SeedFile, Vec<crate::frost::Trap>) = crate::frost::prepare(&crate::giver_test::counted(seed))?;
+    let _rings: crate::key_rings::Scope = crate::key_rings::enter(seed);
+    let (seed, cold): (SeedFile, Vec<crate::frost::Trap>) = crate::frost::prepare(&crate::key_rings::prepare(&crate::giver_test::counted(seed)))?;
+    let seed: SeedFile = crate::key_rings::prepare(&seed);
     let b: Built = crate::slice::seed_packs::build_hooked(&seed, romfs, load, mod_name, host, hook)?;
     let b: Built = crate::slice::silver_box::after(&seed, romfs, b)?;
     let b: Built = crate::slice::silver_gems::after(&seed, romfs, b)?;
@@ -196,7 +198,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
             have
         )));
     }
-    let roam: bool = p.keys_roam();
+    let roam: bool = p.keys_roam() || crate::key_rings::active();
     let gift_keys: Vec<crate::gift_keys::Gift> = crate::gift_keys::gifts(&d, seed)?;
     let key_cs: Vec<crate::debug_names::KeyCredit> = crate::debug_names::key_credits(&d, seed);
     // Dungeon items at NPCs with their own events, sale offers, story chests and the Treasure
@@ -207,7 +209,8 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     for (loc, item) in &seed.placements {
         let Some(i) = d.item(item) else { continue };
         let Some((k, dg)) = crate::gift_keys::credited(i) else { continue };
-        if (k == crate::gift_keys::Item::Small && !roam) || d.vanilla_of(loc) == Some(item.as_str()) || crate::gift_keys::spot(&d, loc) || crate::shops::is_loc(loc) {
+        let whole: bool = k != crate::gift_keys::Item::Small || crate::key_rings::amount(dg) == 1;
+        if (k == crate::gift_keys::Item::Small && !roam) || (whole && d.vanilla_of(loc) == Some(item.as_str())) || crate::gift_keys::spot(&d, loc) || crate::shops::is_loc(loc) {
             continue;
         }
         let c = crate::debug_names::LocCredit { loc: loc.clone(), item: k, dungeon: dg };

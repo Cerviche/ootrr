@@ -412,6 +412,9 @@ pub fn export_with(d0: &Data, s: &Settings, preset: &str, seed: &str, n: usize) 
     if p.triforce.is_some() {
         return Err(E::Msg("archipelago: Triforce Hunt is not supported yet, turn it off for an Archipelago world".to_string()));
     }
+    if p.rings.on() {
+        return Err(E::Msg("archipelago: Keyrings are not supported yet, set Keyrings to Off for an Archipelago world".to_string()));
+    }
     let d: &Data = owned.as_ref().unwrap_or(d0);
     let warnings: Vec<String> = Vec::new();
     let lacs: Vec<(LocId, ItemId)> = crate::lacs_key::forced(&w, &p, &pk.free, &base, &[])?;

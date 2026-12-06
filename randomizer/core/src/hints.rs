@@ -122,6 +122,8 @@ pub fn item_text(name: &str) -> String {
     if let Some(t) = crate::slice::data::away().shown.get(name) {
         return t.clone();
     }
+    let ring: Option<String> = crate::key_rings::shown(name);
+    let name: &str = ring.as_deref().unwrap_or(name);
     // Variants of a junk item that only matter to the logic read as the item itself.
     let name: String = crate::spoiler::hinted(name).replace(" (Out of Logic)", "").replace(" (Treasure Chest Game)", "");
     if name.starts_with("Progressive ") {
@@ -293,7 +295,7 @@ pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, on: bool, keys: &[&'stat
                 b = apply(&b, &hints)?;
             }
             if !keys.is_empty() {
-                b = crate::dungeon_text::apply(&b, keys, &counted, english)?;
+                b = crate::dungeon_text::apply_rings(&b, keys, &counted, english, &crate::key_rings::amount)?;
             }
             if !told.is_empty() {
                 b = crate::npc_hints::apply(&b, &told)?;

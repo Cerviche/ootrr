@@ -103,6 +103,7 @@ pub fn buildable(d: &Data, w: &World, p: &Plan, it: ItemId, l: LocId) -> bool {
 }
 
 pub fn allowed(d: &Data, w: &World, p: &Plan, it: ItemId, l: LocId) -> bool {
+    let it: ItemId = crate::key_rings::as_key(w, it);
     let name: &str = &w.locs[l].name;
     let spot: crate::slice::place_rules::Spot = crate::slice::place_rules::Spot { d, w, p, it, l, name, item: &w.items.names[it] };
     if let Some(ok) = crate::slice::place_rules::setting_verdict(&spot) {
@@ -339,6 +340,8 @@ pub fn pooled(d: &Data, w: &World, p: &mut Plan, vanilla: &Placement, free: &[Lo
     if let Some(h) = p.triforce {
         crate::triforce::fill_pool(d, w, h, free, &mut base, seed)?;
     }
+    let rn: Vec<String> = crate::key_rings::pool(w, &p.rings, free, &mut base, seed)?;
+    p.notes.extend(rn);
     let ex: Vec<String> = check_excluded(d, w, p, free, &base)?;
     p.notes.extend(ex);
     Ok(base)
@@ -638,7 +641,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
         moved.clear();
     }
     let (sp, spheres): (Option<String>, Steps) = if o.spoiler && !o.race {
-        let traps: BM<String, String> = crate::frost::prepare(&seed_file)?.1.into_iter().map(|t| (t.loc, format!("Ice Trap (looks like {})", t.look))).collect();
+        let traps: BM<String, String> = crate::frost::prepare(&crate::key_rings::prepare(&seed_file))?.1.into_iter().map(|t| (t.loc, format!("Ice Trap (looks like {})", t.look))).collect();
         let (mut t, st): (String, Steps) = spoiler_text(&w, &vanilla, &got, &pk, &traps)?;
         let fixed: BM<String, String> = if crate::slice::tier_fix::active(d, &w, &pk.free) {
             crate::slice::tier_fix::verdict(d, &w, &got, &pk.free)?.assign

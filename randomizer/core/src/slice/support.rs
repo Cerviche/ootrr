@@ -119,6 +119,7 @@ pub struct Plan {
     pub blockages: bool,
     pub places: crate::progression_places::Opts,
     pub skull_repeat: Option<crate::skull_repeat::Repeat>,
+    pub rings: crate::key_rings::Opts,
 }
 
 pub use crate::slice::unsupported::not_yet;
@@ -166,7 +167,7 @@ pub const OWN_KEYS: [(&str, &str); 3] = [OWN_STRICT[0], FIRE_LOOP, WATER_NORTH];
 
 impl Plan {
     pub fn keys_roam(&self) -> bool {
-        self.keys.small.roams()
+        self.keys.small.roams() || self.rings.on()
     }
 
     pub fn fire_loop_open(&self) -> bool {
@@ -244,6 +245,9 @@ impl Plan {
         }
         if self.blockages {
             out.push((crate::dungeon_blockages::LOGIC_KEY, "true"));
+        }
+        if self.rings.on() {
+            out.push((crate::key_rings::LOGIC_KEY, crate::key_rings::LOGIC_ON));
         }
         out.extend(self.qol.logic());
         out.extend(self.open.logic());
@@ -429,6 +433,8 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let excluded: Vec<String> = s.items("disabled_locations").map(|v| v.to_vec()).unwrap_or_default();
     let places: crate::progression_places::Opts = crate::progression_places::read(s, &mut bad);
     let skull_repeat: Option<crate::skull_repeat::Repeat> = crate::skull_repeat::read(s, &mut bad);
+    let read_rings: crate::key_rings::Opts = crate::key_rings::read(s, &mut bad);
+    let rings: crate::key_rings::Opts = if keys.small == Keep::Vanilla { crate::key_rings::Opts::Off } else { read_rings };
     if !bad.is_empty() {
         let lines: Vec<String> = bad.iter().map(|b| format!("  {b}")).collect();
         return Err(E::Msg(format!(
@@ -584,7 +590,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(crate::medal_gate::LACS_NOTE.to_string());
     }
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
-    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, skull_repeat })
+    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, skull_repeat, rings })
 }
 
 #[cfg(test)]

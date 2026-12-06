@@ -226,7 +226,7 @@ pub fn plan(d: &Data, seed: &SeedFile, souls: Mode) -> Res<Plan> {
         .iter()
         .map(|dn| {
             let here: usize = match w.item(&format!("Small Key ({})", dn.logic)) {
-                Some(k) => w.real.iter().filter(|l| pl.get(**l) == Some(k)).count(),
+                Some(k) => w.real.iter().filter(|l| pl.get(**l) == Some(k)).count() * crate::key_rings::amount(dn.data) as usize,
                 None => 0,
             };
             let n: usize = here + away.iter().filter(|(i, g)| *i == crate::gift_keys::Item::Small && *g == dn.data).count();

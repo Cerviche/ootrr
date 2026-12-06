@@ -468,7 +468,17 @@ const DUNGEONS_TAB: &[PortSection] = &[
                     "Keyrings",
                     &["Off", "Random", "Count", "Selection"],
                     0,
-                    "A keyring gives all of a dungeon's small keys at once.\n\nOff - No keyrings.\n\nRandom - A random number of dungeons.\n\nCount - The set number of dungeons.\n\nSelection - Pick the dungeons.\n\nNo effect with Small Keys set to Start With or Vanilla.",
+                    "A keyring gives all of a dungeon's small keys at once.
+
+Off - No keyrings.
+
+Random - A random number of dungeons.
+
+Count - The set number of dungeons.
+
+Selection - Pick the dungeons.
+
+No effect with Small Keys set to Start With or Vanilla.",
                 )],
             ),
         ];
@@ -778,6 +788,7 @@ pub const MENU: &[Page] = &[
         heading: IN_DEV,
         sections: &[sec("Skulltula Repeat Reward", &[crate::skull_repeat::SETTING, crate::skull_repeat::TOKENS, crate::skull_repeat::SHOPS])],
     },
+    Page { id: "key_rings", label: "Keyrings", heading: IN_DEV, sections: &[sec("Keyrings", &[crate::key_rings::MODE, crate::key_rings::COUNT, crate::key_rings::PICK])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names", crate::difficulty::ONE_HIT]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];
 
