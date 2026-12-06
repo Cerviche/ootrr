@@ -21,6 +21,7 @@ pub const MENU_FILE: &str = "Game/UI/ChallengeMenu/ChallengeMenuTable/ChallengeM
 pub const TABLE: &str = "RSDB/Challenge.Product.111.rstbl.byml.zs";
 pub const MENU_OPEN: &str = "UI_IsFinishChallengeMenuOpenEvent";
 pub const PARENT: &str = "OOTRR_DungeonKeys";
+pub const OTHER: &str = "OOTRR_OtherKeys";
 pub const BOOT_FLOW: &str = "DefaultBootEvent";
 pub const UPDATE: &str = "OOTRRKeyUpdate";
 pub const SOUL_FOUND: &str = "Boss Soul: Obtained";
@@ -331,6 +332,15 @@ fn quests(p: &Plan) -> Res<Vec<Quest>> {
     }
     if p.tcg {
         v.push(Quest {
+            id: OTHER.to_string(),
+            texts: vec![
+                ("Name".to_string(), "Other".to_string()),
+                ("Ready".to_string(), SUMMARY.to_string()),
+                (STEP.to_string(), SUMMARY.to_string()),
+                ("Complete".to_string(), format!("{SUMMARY}{}", "\n".repeat(PARENT_PAD))),
+            ],
+        });
+        v.push(Quest {
             id: child_id(&TCG_ONLY),
             texts: vec![
                 ("Name".to_string(), TCG_ONLY.title.to_string()),
@@ -347,7 +357,7 @@ fn quests(p: &Plan) -> Res<Vec<Quest>> {
 }
 
 fn ids(souls: Mode, silver: bool, tcg: bool) -> Vec<String> {
-    std::iter::once(PARENT.to_string()).chain(child_ids(souls, silver, tcg)).collect()
+    std::iter::once(PARENT.to_string()).chain(child_ids(souls, silver, false)).chain(tcg.then(|| [OTHER.to_string(), child_id(&TCG_ONLY)]).into_iter().flatten()).collect()
 }
 
 fn child_ids(souls: Mode, silver: bool, tcg: bool) -> Vec<String> {
@@ -530,6 +540,8 @@ pub fn edit_menu(y: &mut Byml, evs: &[Ev], souls: Mode, silver: bool, tcg: bool)
         }
         group.push(x);
     }
+    let mut other: Node = parent.clone();
+    other.set("ChallengeShort", Node::Str(OTHER.to_string()));
     group.push(parent);
     let panel = |id: String, list: Vec<String>| -> Node {
         let mut x: Node = child.clone();
@@ -553,6 +565,7 @@ pub fn edit_menu(y: &mut Byml, evs: &[Ev], souls: Mode, silver: bool, tcg: bool)
         group.push(panel(child_id(&SILVER_ONLY), silver_checklist(&SILVER_ONLY, true)));
     }
     if tcg {
+        group.push(other);
         group.push(panel(child_id(&TCG_ONLY), vec![ALWAYS.to_string()]));
     }
     rows.retain(|r| panel_name(r).starts_with(OURS));
@@ -787,6 +800,9 @@ pub fn add_update(b: &mut Bf, evs: &[Ev], souls: Mode, silver: bool, tcg: bool) 
             next = add_event(f, e, a, x, next)?;
         }
         next = push(f, Kind::Action { next, actor: a, act: x, params: Some(ask_step_ui(PARENT, DONE, card)) })?;
+        if tcg {
+            next = push(f, Kind::Action { next, actor: a, act: x, params: Some(ask_step(OTHER, DONE)) })?;
+        }
         for q in child_ids(souls, silver, tcg).iter().rev() {
             next = push(f, Kind::Action { next, actor: a, act: x, params: Some(ask_step(q, STEP)) })?;
         }
@@ -1198,17 +1214,43 @@ mod tests {
         Byml::parse(&sarc::get(&es, MENU_FILE).unwrap().data).unwrap()
     }
 
-    fn boot_chain(b: &Bf, entry: &str) -> Vec<String> {
+    type Ask = (String, String, u32);
+
+    fn boot_asks(b: &Bf, entry: &str) -> Vec<Ask> {
         let f: &Flow = b.flows.iter().find(|f| f.name == BOOT_FLOW).unwrap();
-        let mut out: Vec<String> = Vec::new();
+        let mut out: Vec<Ask> = Vec::new();
         let mut at: u16 = f.entries.iter().find(|e| e.name == entry).unwrap().main;
         while let Some(Kind::Action { next, params: Some(p), .. }) = f.events.get(usize::from(at)).map(|e| &e.kind) {
             if let Some(Val::Str(s)) = p.get("ChallengeName") {
-                out.push(s.clone());
+                let step: String = match p.get("StepName") {
+                    Some(Val::Str(x)) => x.clone(),
+                    _ => String::new(),
+                };
+                let ui: u32 = match p.get("IsIgnoreChallengeProgressUI") {
+                    Some(Val::Bool(x)) => *x,
+                    _ => u32::MAX,
+                };
+                out.push((s.clone(), step, ui));
             }
             at = *next;
         }
         out
+    }
+
+    #[test]
+    fn with_the_tcg_keys_on_an_other_heading_quest_reads_like_the_dungeon_keys_heading_and_sits_right_before_the_treasure_chest_game() {
+        for silver in [false, true] {
+            let off: Shape = shape(&tcg_plan(silver, false));
+            let on: Shape = shape(&tcg_plan(silver, true));
+            assert_eq!(off.iter().filter(|(id, _)| id == OTHER).count(), 0, "silver {silver}");
+            assert_eq!(on.iter().filter(|(id, _)| id == OTHER).count(), 1, "silver {silver}");
+            let i: usize = on.iter().position(|(id, _)| id == OTHER).unwrap();
+            let j: usize = on.iter().position(|(id, _)| id == TCG_ROW).unwrap();
+            assert_eq!(i + 1, j, "silver {silver}: the heading is not right before the treasure chest game");
+            let parent: &Vec<(String, String)> = &on.iter().find(|(id, _)| id == PARENT).unwrap().1;
+            let want: Vec<(String, String)> = parent.iter().map(|(k, v)| if k == "Name" { (k.clone(), "Other".to_string()) } else { (k.clone(), v.clone()) }).collect();
+            assert_eq!(on[i].1, want, "silver {silver}");
+        }
     }
 
     #[test]
@@ -1217,14 +1259,15 @@ mod tests {
         for silver in [false, true] {
             let off: Shape = shape(&tcg_plan(silver, false));
             let on: Shape = shape(&tcg_plan(silver, true));
-            assert_eq!(off.iter().filter(|(id, _)| id == TCG_ROW).count(), 0, "silver {silver}");
+            assert_eq!(off.iter().filter(|(id, _)| id == TCG_ROW || id == OTHER).count(), 0, "silver {silver}");
             assert_eq!(on.iter().filter(|(id, _)| id == TCG_ROW).count(), 1, "silver {silver}");
+            assert_eq!(on.iter().filter(|(id, _)| id == OTHER).count(), 1, "silver {silver}");
             let row: &Vec<(String, String)> = &on.iter().find(|(id, _)| id == TCG_ROW).unwrap().1;
             let get = |k: &str| -> Option<String> { row.iter().find(|(l, _)| l == k).map(|(_, t)| t.clone()) };
             assert_eq!(get("Name").as_deref(), Some("Treasure Chest Game"));
             assert_eq!(get(&line(0)), Some(want.clone()));
             assert_eq!(get("Tracking_NextActionContent_00"), Some(want.clone()));
-            let rest: Shape = on.iter().filter(|(id, _)| id != TCG_ROW).cloned().collect();
+            let rest: Shape = on.iter().filter(|(id, _)| id != TCG_ROW && id != OTHER).cloned().collect();
             assert_eq!(rest, off, "silver {silver}: the other rows change with the tcg keys on");
         }
     }
@@ -1240,19 +1283,33 @@ mod tests {
     fn with_the_tcg_keys_on_the_menu_has_one_treasure_chest_game_panel_with_the_always_line_and_off_changes_nothing() {
         let Some(mut rf) = real() else { return };
         let base: Byml = game_menu(&mut rf);
-        let mut off: Byml = base.clone();
-        let mut on: Byml = base;
-        let a: usize = edit_menu(&mut off, &[], Mode::Off, false, false).unwrap();
-        let b: usize = edit_menu(&mut on, &[], Mode::Off, false, true).unwrap();
-        assert_eq!(b, a + 1);
-        let offs: Vec<Node> = menu_rows(&off);
-        let ons: Vec<Node> = menu_rows(&on);
-        assert_eq!(offs.iter().filter(|r| panel_name(r) == TCG_ROW).count(), 0);
-        let mine: Vec<&Node> = ons.iter().filter(|r| panel_name(r) == TCG_ROW).collect();
-        assert_eq!(mine.len(), 1);
-        assert_eq!(mine[0].get("NextActionContent"), Some(&Node::Arr(vec![Node::Str(ALWAYS.to_string())])));
-        let rest: Vec<Node> = ons.iter().filter(|r| panel_name(r) != TCG_ROW).cloned().collect();
-        assert_eq!(rest, offs, "the other panels change with the tcg keys on");
+        for (m, silver) in [(Mode::Off, false), (Mode::All, true)] {
+            let mut off: Byml = base.clone();
+            let mut on: Byml = base.clone();
+            let a: usize = edit_menu(&mut off, &[], m, silver, false).unwrap();
+            let b: usize = edit_menu(&mut on, &[], m, silver, true).unwrap();
+            assert_eq!(b, a + 2, "{m:?} {silver}");
+            let offs: Vec<Node> = menu_rows(&off);
+            let ons: Vec<Node> = menu_rows(&on);
+            assert_eq!(offs.iter().filter(|r| panel_name(r) == TCG_ROW || panel_name(r) == OTHER).count(), 0, "{m:?} {silver}");
+            let mine: Vec<&Node> = ons.iter().filter(|r| panel_name(r) == TCG_ROW).collect();
+            assert_eq!(mine.len(), 1, "{m:?} {silver}");
+            assert_eq!(mine[0].get("NextActionContent"), Some(&Node::Arr(vec![Node::Str(ALWAYS.to_string())])));
+            assert_eq!(ons.iter().filter(|r| panel_name(r) == OTHER).count(), 1, "{m:?} {silver}");
+            let ours: Vec<&str> = ons.iter().map(panel_name).filter(|n| n.starts_with(OURS)).collect();
+            assert_eq!(ours[ours.len() - 2..], [OTHER, TCG_ROW], "{m:?} {silver}");
+            let i: usize = ons.iter().position(|r| panel_name(r) == OTHER).unwrap();
+            assert_eq!(panel_name(&ons[i + 1]), TCG_ROW, "{m:?} {silver}");
+            let heading: &Node = &ons[i];
+            assert_eq!(heading.get("IsChildChallenge"), None, "{m:?} {silver}");
+            assert_eq!(heading.get("IsSingleChallenge"), None, "{m:?} {silver}");
+            let mut same: Node = heading.clone();
+            same.set("ChallengeShort", Node::Str(PARENT.to_string()));
+            let parent: &Node = ons.iter().find(|r| panel_name(r) == PARENT).unwrap();
+            assert_eq!(&same, parent, "{m:?} {silver}");
+            let rest: Vec<Node> = ons.iter().filter(|r| panel_name(r) != TCG_ROW && panel_name(r) != OTHER).cloned().collect();
+            assert_eq!(rest, offs, "{m:?} {silver}: the other panels change with the tcg keys on");
+        }
     }
 
     #[test]
@@ -1263,14 +1320,23 @@ mod tests {
         let mut on: Byml = base;
         let a: usize = edit_table(&mut off, &[], Mode::Off, false, false).unwrap();
         let b: usize = edit_table(&mut on, &[], Mode::Off, false, true).unwrap();
-        assert_eq!(b, a + 1);
+        assert_eq!(b, a + 2);
         let offs: &[Node] = off.root.as_arr().unwrap();
         let ons: &[Node] = on.root.as_arr().unwrap();
-        assert_eq!(offs.iter().filter(|r| id_of(r) == row_id(TCG_ROW)).count(), 0);
+        assert_eq!(offs.iter().filter(|r| id_of(r) == row_id(TCG_ROW) || id_of(r) == row_id(OTHER)).count(), 0);
         let mine: Vec<&Node> = ons.iter().filter(|r| id_of(r) == row_id(TCG_ROW)).collect();
         assert_eq!(mine.len(), 1);
         assert_eq!(mine[0].get("IsListAdventureLog"), Some(&Node::Bool(false)));
-        let rest: Vec<Node> = ons.iter().filter(|r| id_of(r) != row_id(TCG_ROW)).cloned().collect();
+        let heads: Vec<&Node> = ons.iter().filter(|r| id_of(r) == row_id(OTHER)).collect();
+        assert_eq!(heads.len(), 1);
+        assert_eq!(heads[0].get("IsListAdventureLog"), None);
+        let mut same: Node = heads[0].clone();
+        same.set(ROW_ID, Node::Str(row_id(PARENT)));
+        let parent: &Node = ons.iter().find(|r| id_of(r) == row_id(PARENT)).unwrap();
+        assert_eq!(&same, parent);
+        let n: usize = ons.len();
+        assert_eq!([id_of(&ons[n - 2]), id_of(&ons[n - 1])], [row_id(OTHER).as_str(), row_id(TCG_ROW).as_str()]);
+        let rest: Vec<Node> = ons.iter().filter(|r| id_of(r) != row_id(TCG_ROW) && id_of(r) != row_id(OTHER)).cloned().collect();
         assert_eq!(rest, offs.to_vec(), "the other rows change with the tcg keys on");
     }
 
@@ -1282,12 +1348,21 @@ mod tests {
         let mut on: Byml = base;
         let a: usize = add_flags(&mut off, &[], Mode::Off, false, false).unwrap();
         let b: usize = add_flags(&mut on, &[], Mode::Off, false, true).unwrap();
-        assert_eq!(b, a + 1);
+        assert_eq!(b, a + 2);
         let h: u32 = hash_name(&flag(TCG_ROW));
-        assert_eq!(hashes(&off, "Enum").iter().filter(|x| **x == h).count(), 0);
+        let o: u32 = hash_name(&flag(OTHER));
+        assert_eq!(o, hash_name("Step_OOTRR_OtherKeys"));
+        assert_eq!(hashes(&off, "Enum").iter().filter(|x| **x == h || **x == o).count(), 0);
         assert_eq!(hashes(&on, "Enum").iter().filter(|x| **x == h).count(), 1);
+        assert_eq!(hashes(&on, "Enum").iter().filter(|x| **x == o).count(), 1);
+        assert!(!added_hashes(Mode::Off).contains(&o));
         let rows = |y: &Byml, t: &str| -> Vec<Node> { y.root.get("Data").and_then(|d| d.get(t)).and_then(Node::as_arr).unwrap().to_vec() };
-        let rest: Vec<Node> = rows(&on, "Enum").into_iter().filter(|r| hash_of(r) != Some(h)).collect();
+        let head: Node = rows(&on, "Enum").into_iter().find(|r| hash_of(r) == Some(o)).unwrap();
+        let steps: [&str; 4] = ["NotReady", "Ready", "Tracking", "Complete"];
+        assert_eq!(head.get("RawValues"), Some(&Node::Arr(steps.iter().map(|s| Node::Str(s.to_string())).collect())));
+        assert_eq!(head.get("Values"), Some(&Node::Arr(steps.iter().map(|s| Node::U64(hash_name(s) as u64)).collect())));
+        assert_eq!(head.get("SaveFileIndex"), Some(&Node::I32(-1)));
+        let rest: Vec<Node> = rows(&on, "Enum").into_iter().filter(|r| hash_of(r) != Some(h) && hash_of(r) != Some(o)).collect();
         assert_eq!(rest, rows(&off, "Enum"));
         assert_eq!(rows(&on, "BoolExp"), rows(&off, "BoolExp"));
     }
@@ -1296,17 +1371,28 @@ mod tests {
     fn with_the_tcg_keys_on_the_boot_update_asks_the_row_once_and_off_changes_nothing() {
         let Some(mut rf) = real() else { return };
         let raw: Vec<u8> = rf.read_zs(&format!("Event/EventFlow/{BOOT_FLOW}.bfevfl.zs")).unwrap();
-        let mut off: Bf = Bf::parse(&raw).unwrap();
-        let mut on: Bf = Bf::parse(&raw).unwrap();
-        add_update(&mut off, &[], Mode::Off, false, false).unwrap();
-        add_update(&mut on, &[], Mode::Off, false, true).unwrap();
-        for e in [INTRO, UPDATE] {
-            let a: Vec<String> = boot_chain(&off, e);
-            let b: Vec<String> = boot_chain(&on, e);
-            assert_eq!(a.iter().filter(|q| *q == TCG_ROW).count(), 0, "{e}");
-            assert_eq!(b.iter().filter(|q| *q == TCG_ROW).count(), 1, "{e}");
-            let rest: Vec<String> = b.into_iter().filter(|q| q != TCG_ROW).collect();
-            assert_eq!(rest, a, "{e}");
+        for (m, silver) in [(Mode::Off, false), (Mode::All, true)] {
+            let mut off: Bf = Bf::parse(&raw).unwrap();
+            let mut on: Bf = Bf::parse(&raw).unwrap();
+            add_update(&mut off, &[], m, silver, false).unwrap();
+            add_update(&mut on, &[], m, silver, true).unwrap();
+            for (e, card) in [(INTRO, 0), (UPDATE, 1)] {
+                let a: Vec<Ask> = boot_asks(&off, e);
+                let b: Vec<Ask> = boot_asks(&on, e);
+                assert_eq!(a.iter().filter(|q| q.0 == TCG_ROW || q.0 == OTHER).count(), 0, "{m:?} {silver} {e}");
+                for q in [TCG_ROW, OTHER, PARENT] {
+                    assert_eq!(b.iter().filter(|x| x.0 == q).count(), 1, "{m:?} {silver} {e} {q}");
+                }
+                let i: usize = b.iter().position(|x| x.0 == TCG_ROW).unwrap();
+                let want: [Ask; 3] = [
+                    (TCG_ROW.to_string(), STEP.to_string(), 1),
+                    (OTHER.to_string(), DONE.to_string(), 1),
+                    (PARENT.to_string(), DONE.to_string(), card),
+                ];
+                assert_eq!(b[i..i + 3], want, "{m:?} {silver} {e}");
+                let rest: Vec<Ask> = b.into_iter().filter(|q| q.0 != TCG_ROW && q.0 != OTHER).collect();
+                assert_eq!(rest, a, "{m:?} {silver} {e}");
+            }
         }
     }
 }
