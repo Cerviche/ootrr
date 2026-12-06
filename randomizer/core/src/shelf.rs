@@ -11,6 +11,7 @@ pub mod signs;
 pub mod split;
 pub mod stage;
 pub mod text;
+pub mod view;
 
 pub const BASE: &str = "Shop_Item_Base";
 pub const TEMPLATE: &str = "Shop_Armor_Goron";

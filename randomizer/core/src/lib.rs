@@ -29,6 +29,7 @@ pub mod difficulty;
 pub mod always;
 pub mod bombchu_bag;
 pub mod bombchu_open;
+pub mod bool_exp;
 pub mod chu_drops;
 pub mod door_fix;
 pub mod door_gate;

@@ -37,10 +37,7 @@ fn lines_for(l: &Layout, jobs: &[Job], done: &Done) -> String {
     let deals: usize = jobs.iter().filter(|j| j.once()).count();
     let _ = writeln!(out, "{} shelf slots in 8 shops were written, {} of them special deals through {} new shelf actors, all read back. None of the shelf edits is tested in the game except one Kokiri Shop deal:", jobs.len(), deals, done.shelves.len());
     for p in l.places.iter().filter(|p| p.deal) {
-        let shows: String = match jobs.iter().find(|j| j.label == p.loc && j.tiered.is_some()).map(|j| &j.what) {
-            Some(crate::shelf::What::Deal { item, .. }) => format!(" | shows {item}"),
-            _ => String::new(),
-        };
+        let shows: &str = if jobs.iter().any(|j| j.label == p.loc && j.tiered.is_some()) { " | shows the next tier you lack" } else { "" };
         let _ = writeln!(out, "  {} | {} | {} rupees | sold once{}", p.loc, p.item, p.price, shows);
     }
     out.push_str(&done.report);
@@ -70,7 +67,7 @@ mod tests {
     }
 
     #[test]
-    fn the_report_names_the_tier_a_tiered_deal_shows_and_leaves_plain_deals_as_before() {
+    fn the_report_says_a_tiered_deal_shows_the_next_tier_you_lack_and_leaves_plain_deals_as_before() {
         let l: Layout = Layout { places: vec![place(TIERED, "Progressive Wallet", 55), place(PLAIN, "Boomerang", 20)], cut: 0 };
         let jobs: Vec<Job> = vec![
             job_at(TIERED, What::Deal { item: "Item_Wallet_Large".into(), price: 55, model: None }, Some("Wallet")),
@@ -80,9 +77,8 @@ mod tests {
         let out: String = lines_for(&l, &jobs, &done);
         let ls: Vec<&str> = out.lines().collect();
         let t: &str = ls.iter().find(|x| x.starts_with(&format!("  {TIERED} |"))).unwrap();
-        assert!(t.ends_with(" | shows Item_Wallet_Large"), "{t}");
-        assert_eq!(t, format!("  {TIERED} | Progressive Wallet | 55 rupees | sold once | shows Item_Wallet_Large"));
+        assert_eq!(t, format!("  {TIERED} | Progressive Wallet | 55 rupees | sold once | shows the next tier you lack"));
         assert!(ls.contains(&format!("  {PLAIN} | Boomerang | 20 rupees | sold once").as_str()), "{out}");
-        assert!(!out.contains("shows Item_Boomerang"), "{out}");
+        assert!(!ls.iter().any(|x| x.starts_with(&format!("  {PLAIN} |")) && x.contains("shows")), "{out}");
     }
 }

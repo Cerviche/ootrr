@@ -31,11 +31,15 @@ pub fn deal(d: &Data, item: &str, tier: Option<&str>, price: i32) -> Res<What> {
         }
         Class::Upgrade => {
             let a: &str = tier.ok_or_else(|| E::Msg(format!("{item} is an upgrade, the tier order names no tier for its shelf")))?;
-            What::Deal { item: a.to_string(), price, model: donor(t, a) }
+            tier_deal(t, a, price)
         }
         Class::Song => What::Deal { item: actor()?, price, model: t.song_models.first().cloned() },
         Class::Unique | Class::Heart => What::Deal { item: actor()?, price, model: None },
     })
+}
+
+pub fn tier_deal(t: &Table, tier: &str, price: i32) -> What {
+    What::Deal { item: tier.to_string(), price, model: donor(t, tier) }
 }
 
 pub fn donor(t: &Table, actor: &str) -> Option<String> {
@@ -89,7 +93,7 @@ pub fn parse(d: &Data, spec: &str) -> Res<Job> {
     let what: What = match (t.slots.iter().find(|x| x.item == item), tier) {
         (Some(g), _) => What::Goods { actor: g.actor.clone(), price },
         (None, Some((f, _))) if !t.upgrades.iter().any(|u| u == f) => return Err(E::Msg(format!("{item} cannot be sold on a shelf by this build"))),
-        (None, Some((_, a))) => What::Deal { item: a.to_string(), price, model: donor(t, a) },
+        (None, Some((_, a))) => tier_deal(t, a, price),
         (None, None) => deal(d, item, None, price)?,
     };
     job(t, s, what)
