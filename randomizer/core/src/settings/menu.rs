@@ -778,6 +778,7 @@ pub const MENU: &[Page] = &[
         heading: IN_DEV,
         sections: &[sec("Skulltula Repeat Reward", &[crate::skull_repeat::SETTING, crate::skull_repeat::TOKENS, crate::skull_repeat::SHOPS])],
     },
+    Page { id: "sot_swap", label: "Song of Time Age Swap", heading: IN_DEV, sections: &[sec("Song of Time Age Swap", &[crate::sot_swap::SETTING])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names", crate::difficulty::ONE_HIT]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];
 
