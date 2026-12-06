@@ -14,12 +14,12 @@ const TAG = "OOTRRC1-";
 // The order parts are written in. Add new parts at the end only: strings already shared keep
 // their meaning that way.
 const PARTS = [
-  "kokiri", "kokiri_cloth", "kokiri_ropes", "kokiri_pants", "kokiri_shirt", "kokiri_belt", "feathers",
-  "goron", "goron_trim", "goron_belt", "goron_beads",
-  "zora", "zora_pattern", "zora_ropes", "zora_belt", "zora_shirt", "zora_scales", "zora_feather",
-  "boots", "gloves", "leather_trim", "kokiri_sword", "master_sword", "master_blade", "biggoron_sword", "biggoron_gold", "biggoron_blade",
-  "deku_shield", "hylian_shield", "hylian_trim", "mirror_shield", "mirror_face", "boomerang", "gauntlets", "silver_gauntlets", "golden_gauntlets",
-  "goron_bracelet", "bracelet_gem", "hair", "eyebrows", "eyes", "navi", "hearts",
+  "kokiri", "kokiri_cloth", "kokiri_ropes", "kokiri_pants", "kokiri_shirt", "kokiri_belt", "feathers", "goron",
+  "goron_trim", "goron_belt", "goron_beads", "zora", "zora_pattern", "zora_ropes", "zora_belt", "zora_shirt",
+  "zora_scales", "zora_feather", "boots", "gloves", "leather_trim", "kokiri_sword", "kokiri_hilt", "kokiri_sheath",
+  "master_sword", "master_blade", "master_sheath", "master_sheath_gold", "biggoron_sword", "biggoron_gold",
+  "biggoron_sheath", "deku_shield", "hylian_shield", "mirror_shield", "mirror_face", "golden_gauntlets",
+  "goron_bracelet", "bracelet_gem", "hair", "eyes", "navi", "hearts", "echo_gem", "echo_gem_frame",
 ];
 
 const REROLL = 1;
@@ -72,14 +72,14 @@ const DAMAGED = "That colors string is damaged. Copy it again, all of it.";
 
 // Typed into Import instead of a colors string: a black and gold skin.
 const ONTICO = {
-  kokiri: "#1c1c24", kokiri_cloth: "#22222c", kokiri_ropes: "#d4a83a", kokiri_pants: "#2a2a33", kokiri_shirt: "#e8dcc0", kokiri_belt: "#8a6d22", feathers: "#d4a83a",
-  goron: "#3a0d12", goron_trim: "#d4a83a", goron_belt: "#8a6d22", goron_beads: "#f0d58a",
-  zora: "#0f1e3d", zora_pattern: "#d4a83a", zora_ropes: "#8a6d22", zora_belt: "#d4a83a", zora_shirt: "#e8dcc0", zora_scales: "#2f5d8c", zora_feather: "#f0d58a",
-  boots: "#1a1410", gloves: "#2a2018", leather_trim: "#d4a83a",
-  kokiri_sword: "#d4a83a", master_sword: "#1c1c24", master_blade: "#f5e7b8", biggoron_sword: "#1c1c24", biggoron_gold: "#f0d58a", biggoron_blade: "#f5e7b8",
-  deku_shield: "#3a2a1a", hylian_shield: "#1c1c24", hylian_trim: "#d4a83a", mirror_shield: "#1c1c24", mirror_face: "#f5e7b8",
-  boomerang: "#d4a83a", gauntlets: "#1c1c24", silver_gauntlets: "#c0c0c8", golden_gauntlets: "#f0d58a", goron_bracelet: "#d4a83a", bracelet_gem: "#2f5d8c",
-  hair: "#f0d58a", eyebrows: "#8a6d22", eyes: "#d4a83a", navi: "#ffe9a8", hearts: "#d4a83a",
+  kokiri: "#1c1c24", kokiri_cloth: "#22222c", kokiri_ropes: "#d4a83a", kokiri_pants: "#2a2a33", kokiri_shirt: "#e8dcc0",
+  kokiri_belt: "#8a6d22", feathers: "#d4a83a", goron: "#3a0d12", goron_trim: "#d4a83a", goron_belt: "#8a6d22", goron_beads: "#f0d58a",
+  zora: "#0f1e3d", zora_pattern: "#d4a83a", zora_ropes: "#8a6d22", zora_belt: "#d4a83a", zora_shirt: "#e8dcc0", zora_scales: "#2f5d8c",
+  zora_feather: "#f0d58a", boots: "#1a1410", gloves: "#2a2018", leather_trim: "#d4a83a", kokiri_sword: "#d4a83a", kokiri_hilt: "#1c1c24",
+  kokiri_sheath: "#1c1c24", master_sword: "#1c1c24", master_blade: "#f5e7b8", master_sheath: "#1c1c24", master_sheath_gold: "#d4a83a",
+  biggoron_sword: "#1c1c24", biggoron_gold: "#f0d58a", biggoron_sheath: "#1c1c24", deku_shield: "#3a2a1a", hylian_shield: "#1c1c24",
+  mirror_shield: "#1c1c24", mirror_face: "#f5e7b8", golden_gauntlets: "#f0d58a", goron_bracelet: "#d4a83a", bracelet_gem: "#2f5d8c",
+  hair: "#f0d58a", eyes: "#d4a83a", navi: "#ffe9a8", hearts: "#d4a83a", echo_gem: "#d4a83a", echo_gem_frame: "#1c1c24",
 };
 
 /// Replaces every color in `cos` with the ones in the colors string `text`. Returns how many parts

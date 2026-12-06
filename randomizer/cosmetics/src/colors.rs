@@ -646,7 +646,7 @@ pub fn tint_fx(raw: &[u8], fx: &[(&str, &str, [u8; 3])]) -> Res<(Vec<u8>, usize)
         let lin: [f32; 3] = crate::tex::shift::lin(*to);
         let mut rgb: [u32; 3] = [0; 3];
         for (i, v) in lin.iter().enumerate() {
-            rgb[i] = l.nearest_f32(*v, 0.0, 1.0).ok_or(E::Format("colours: the effect link stores no colour values"))?;
+            rgb[i] = l.nearest_f32(*v, 0.0, 1.0).ok_or(E::Format("colors: the effect link stores no color values"))?;
         }
         for c in 0..l.users[u].calls.len() {
             let call: &elink::Call = &l.users[u].calls[c];
