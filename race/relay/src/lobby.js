@@ -22,7 +22,7 @@ const LIMITS = {
   racers: 64,
   people: 200,
   url: 200,
-  hash: 80,
+  hash: 160, // five icon names fit ("Gold Skulltula Token, Megaton Hammer, ...")
   count: 9999,
 };
 const COUNTDOWNS = [5, 10, 15, 30, 60];
@@ -97,7 +97,9 @@ export function cleanProgress(body) {
     const total = typeof p === "object" ? cleanCount(p.total) : null;
     out[k] = total ? { done: Math.min(done, total), total } : { done };
   }
-  if (typeof body.hash === "string") out.hash = cleanText(body.hash, LIMITS.hash);
+  // The 64-character hash or the icon names, as text or a list of names.
+  const hash = Array.isArray(body.hash) ? body.hash.filter((x) => typeof x === "string").join(", ") : body.hash;
+  if (typeof hash === "string") out.hash = cleanText(hash, LIMITS.hash);
   return out;
 }
 
