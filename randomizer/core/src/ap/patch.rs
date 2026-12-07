@@ -253,6 +253,7 @@ pub fn check(d: &Data, p: &Patch) -> Res<Checked> {
     let loaded = Settings::decode(&p.settings)?;
     let s: Settings = loaded.settings;
     crate::child_wallet::refuse_ap(&s)?;
+    crate::start_age::child_only(&s)?;
     if crate::ganon_trials::unsettled(&s) {
         return Err(E::Msg(crate::ganon_trials::NO_AP.to_string()));
     }
@@ -511,5 +512,17 @@ mod tests {
         let mut gone: SeedFile = c.seed.clone();
         gone.placements.remove("DMC Deku Scrub");
         assert!(crate::wallet_prices::check(&d, &gone, &pr).is_err());
+  }
+    fn an_adult_or_random_start_is_refused_by_the_archipelago_patch_check() {
+        let d: Data = Data::load().unwrap();
+        for age in ["child", "adult", "random"] {
+            let mut s: Settings = Settings::default();
+            s.set(crate::start_age::SETTING, crate::settings::model::Value::s(age)).unwrap();
+            s.set(crate::door_gate::SETTING, crate::settings::model::Value::s(crate::door_gate::OPEN)).unwrap();
+            let mut p: Patch = Patch::parse(SMALL).unwrap();
+            p.settings = s.encode().unwrap();
+            let e: String = check(&d, &p).err().unwrap_or_else(|| panic!("{age} was accepted")).to_string();
+            assert_eq!(e.contains("Archipelago"), age != "child", "{age}: {e}");
+        }
     }
 }

@@ -356,7 +356,7 @@ fn start_defaults(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
         edits.extend(crate::qol::skull_kid_session::defaults());
     }
     edits.push(crate::always::exp());
-    edits.extend(c.p.skull_repeat.map(|r| r.exp()));
+    edits.extend(c.p.skull_repeat.filter(|r| r.moved()).map(|r| r.exp()));
     edits.extend(c.p.bowl.exp());
     edits.extend(crate::trap_rooms::edits());
     edits.extend(crate::dungeon_scenes::edits());

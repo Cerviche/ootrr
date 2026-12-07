@@ -190,6 +190,47 @@ pub fn pick(d: &Data, w: &World, p: &Plan) -> Pick {
             }
             FlowPick::Take => flow += 1,
         }
+        if p.skull_repeat.is_some_and(|r| !r.shuffled) && l.name == crate::skull_repeat::LOC {
+            *left.entry("Shuffle 100 GS Reward is off".to_string()).or_insert(0) += 1;
+            continue;
+        }
+        let ex: bool = excluded(p, &l.name);
+        if !p.rewards.on && !ex {
+            continue;
+        }
+        if l.cat == "song" && p.songs != Songs::Off {
+            continue;
+        }
+        if l.cat == crate::slice::support::DUNGEON_REWARD_CAT && !p.rewards.dungeon_rewards && !ex {
+            continue;
+        }
+        if crate::scrubs_a::is_a(l) && !p.rewards.scrubs && !ex {
+            continue;
+        }
+        if crate::scrubs_b::is_b(l) && !p.rewards.scrubs_b && !ex {
+            continue;
+        }
+        if !d.flow_ok(&l.name) || !crate::flow_extra::open(l, p) {
+            *left.entry("reward event is not supported yet".to_string()).or_insert(0) += 1;
+            continue;
+        }
+        flow += 1;
+        if [crate::slice::flow_rules::SARIA, crate::slice::flow_rules::OCARINA_OF_TIME].contains(&l.name.as_str()) && !p.ocarinas && !ex {
+            *left.entry("Ocarina shuffle is off".to_string()).or_insert(0) += 1;
+            continue;
+        }
+        if p.gates.zelda && crate::start_state::KAKARIKO_EXCLUDED.contains(&l.name.as_str()) {
+            *left.entry("the castle visit is skipped, so the check cannot be reached".to_string()).or_insert(0) += 1;
+            continue;
+        }
+        if l.name == crate::open_world::zelda::EGG_LOC && !p.gates.egg && !ex {
+            *left.entry("Weird Egg shuffle is off".to_string()).or_insert(0) += 1;
+            continue;
+        }
+        if l.name == crate::flow_extra::GERUDO_CARD_LOC && !p.rewards.gerudo_card && !ex {
+            *left.entry("Gerudo Membership Card shuffle is off".to_string()).or_insert(0) += 1;
+            continue;
+        }
         match w.loc(&l.name) {
             Some(x) => free.push(x),
             None => *left.entry("location is not in the logic world".to_string()).or_insert(0) += 1,
