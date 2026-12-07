@@ -360,11 +360,13 @@ pub const SOH_PORT: &str = "SOH Port";
 pub const PORT: &[PortPage] = &[];
 
 pub const MOVED: &[(&str, &[PortSection])] = &[
-    ("win", &[LOGIC, WIN_CONDITION]),
-    ("world", &[AREA_ACCESS, port("Entrances", &[Entry::View(&DUNGEON_ENTRANCES)])]),
-    ("locations", LOCATIONS_TAB),
+    ("win", &[LOGIC, ITEM_CHANGES, WIN_CONDITION, TRIFORCE_HUNT]),
+    ("world", WORLD_TAB),
     ("dungeon", DUNGEONS_TAB),
+    ("locations", LOCATIONS_TAB),
     ("experimental", EXPERIMENTAL_TAB),
+    ("starting", STARTING_TAB),
+    ("timesavers", TIMESAVERS_TAB),
 ];
 
 /// A warning shown at the top of a page, above its settings.
@@ -375,86 +377,128 @@ pub const UNSTABLE: &str = "These settings have known unexpected behavior that c
 pub const HIDDEN: &[&str] = &[];
 
 const LOGIC: PortSection = port(
-                "Logic",
-                &[
-                    Entry::View(&NO_LOGIC),
-                    Entry::Plain(crate::slice::no_logic::GUARD),
-                    Entry::Plain(crate::dungeon_blockages::SETTING),
-                    Entry::View(&STARTING_AGE),
-                    Entry::Plain(crate::arrow_gimmicks::BLUE),
-                    Entry::Plain(crate::arrow_gimmicks::SUN),
-                    Entry::Plain(crate::full_wallet::SETTING),
-                    Entry::View(&PLANT_BEANS),
-                    Entry::View(&EPONA),
-                    Entry::Plain("night_skulls_suns_song"),
-                    Entry::Plain("bombchus_in_logic"),
-                    Entry::Plain("nocturne_trigger"),
-                    Entry::Plain("prelude_trigger"),
-                ],
-            );
+    "Logic",
+    &[
+        Entry::View(&NO_LOGIC),
+        Entry::Plain(crate::slice::no_logic::GUARD),
+        Entry::Plain(crate::dungeon_blockages::SETTING),
+        Entry::Plain("bombchus_in_logic"),
+        Entry::Plain("night_skulls_suns_song"),
+    ],
+);
+
+const ITEM_CHANGES: PortSection = port(
+    "Item changes",
+    &[Entry::Plain(crate::arrow_gimmicks::BLUE), Entry::Plain(crate::arrow_gimmicks::SUN), Entry::Plain(crate::full_wallet::SETTING)],
+);
 
 const WIN_CONDITION: PortSection = port(
-                "Goal",
-                &[
-                    Entry::Plain("triforce_hunt"),
-                    Entry::Plain("triforce_count_per_world"),
-                    Entry::Plain("triforce_goal_per_world"),
-                    Entry::Plain(crate::triforce::GANON_SETTING),
-                    gray_pick(
-                        "Triforce Hunt Pieces Location",
-                        &["Any Dungeon", "Overworld", "Anywhere"],
-                        2,
-                        "Any dungeon - Inside any dungeon.\n\nOverworld - Outside dungeons.\n\nAnywhere - Anywhere.",
-                    ),
-                    Entry::View(&GANON_BK),
-                    Entry::Plain("lacs_rewards"),
-                    Entry::Plain("lacs_medallions"),
-                    Entry::Plain(crate::triforce::LACS_COUNT),
-                    Entry::Hidden("ganon_bosskey_stones"),
-                    Entry::Hidden("ganon_bosskey_medallions"),
-                    Entry::Hidden("ganon_bosskey_rewards"),
-                    Entry::Hidden("ganon_bosskey_tokens"),
-                    Entry::Hidden("ganon_bosskey_hearts"),
-                    gray_pick(
-                        "Win Condition",
-                        &["Defeat Ganon", "Anywhere", "Trigger-Stones", "Trigger-Medallions", "Trigger-Rewards", "Trigger-Dungeons", "Trigger-Tokens", "Trigger-Triforce Pieces"],
-                        0,
-                        WIN_CONDITION_TIP,
-                    ),
-                ],
-            );
+    "Win Condition",
+    &[
+        gray_pick(
+            "Win Condition",
+            &["Defeat Ganon", "Anywhere", "Trigger-Stones", "Trigger-Medallions", "Trigger-Rewards", "Trigger-Dungeons", "Trigger-Tokens", "Trigger-Triforce Pieces"],
+            0,
+            WIN_CONDITION_TIP,
+        ),
+        Entry::View(&GANON_BK),
+        Entry::Plain("lacs_rewards"),
+        Entry::Plain("lacs_medallions"),
+        Entry::Plain(crate::triforce::LACS_COUNT),
+        Entry::Hidden("ganon_bosskey_stones"),
+        Entry::Hidden("ganon_bosskey_medallions"),
+        Entry::Hidden("ganon_bosskey_rewards"),
+        Entry::Hidden("ganon_bosskey_tokens"),
+        Entry::Hidden("ganon_bosskey_hearts"),
+    ],
+);
 
-const AREA_ACCESS: PortSection = port(
-                "Area Access",
-                &[
-                    Entry::View(&FOREST),
-                    Entry::Plain("skip_child_zelda"),
-                    Entry::Plain("open_kakariko"),
-                    Entry::View(&DOOR_OF_TIME),
-                    Entry::Plain("door_of_time_escape"),
-                    Entry::Plain("door_of_time_song"),
-                    Entry::Hidden("open_door_of_time"),
-                    // Always on now (open_world::read); kept for old settings strings.
-                    Entry::Hidden("time_always_passes"),
-                    Entry::View(&ZORAS_FOUNTAIN),
-                    Entry::Plain(crate::open_world::WATERFALL),
-                    Entry::View(&JABU),
-                    Entry::Plain(crate::bombchu_open::SETTING),
-                    gray_check("Lock Overworld Doors", "Wooden overworld doors are locked and need small keys."),
-                    Entry::View(&CARPENTERS),
-                    Entry::View(&GV_BRIDGE),
-                    Entry::View(&RAINBOW_BRIDGE),
-                    Entry::Plain("bridge_rewards"),
-                    Entry::Plain("bridge_medallions"),
-                    Entry::Plain(crate::triforce::BRIDGE_COUNT),
-                    Entry::Hidden("bridge_stones"),
-                    Entry::Hidden("bridge_tokens"),
-                    Entry::Hidden("bridge_hearts"),
-                    Entry::View(&TRIALS),
-                    Entry::View(&TRIAL_COUNT),
-                    Entry::Hidden("trials_random"),
-                ],
-            );
+const TRIFORCE_HUNT: PortSection = port(
+    "Triforce Hunt",
+    &[
+        Entry::Plain("triforce_hunt"),
+        Entry::Plain("triforce_count_per_world"),
+        Entry::Plain("triforce_goal_per_world"),
+        Entry::Plain(crate::triforce::GANON_SETTING),
+        gray_pick(
+            "Triforce Hunt Pieces Location",
+            &["Any Dungeon", "Overworld", "Anywhere"],
+            2,
+            "Any dungeon - Inside any dungeon.\n\nOverworld - Outside dungeons.\n\nAnywhere - Anywhere.",
+        ),
+    ],
+);
+
+const GANONS_CASTLE: PortSection = port(
+    "Ganon's Castle",
+    &[
+        Entry::View(&RAINBOW_BRIDGE),
+        Entry::Plain("bridge_rewards"),
+        Entry::Plain("bridge_medallions"),
+        Entry::Plain(crate::triforce::BRIDGE_COUNT),
+        Entry::Hidden("bridge_stones"),
+        Entry::Hidden("bridge_tokens"),
+        Entry::Hidden("bridge_hearts"),
+        Entry::View(&TRIALS),
+        Entry::View(&TRIAL_COUNT),
+        Entry::Hidden("trials_random"),
+    ],
+);
+
+const WORLD_TAB: &[PortSection] = &[
+    port("Kokiri Forest and Kakariko", &[Entry::View(&FOREST), Entry::Plain("open_kakariko")]),
+    port(
+        "Market",
+        &[
+            Entry::View(&DOOR_OF_TIME),
+            Entry::Plain("door_of_time_song"),
+            Entry::Hidden("open_door_of_time"),
+            // Always on now (open_world::read); kept for old settings strings.
+            Entry::Hidden("time_always_passes"),
+            Entry::Plain(crate::bombchu_open::SETTING),
+        ],
+    ),
+    port("Zora's Domain", &[Entry::Plain(crate::open_world::WATERFALL), Entry::View(&ZORAS_FOUNTAIN), Entry::View(&JABU)]),
+    port("Gerudo Valley", &[Entry::View(&GV_BRIDGE), Entry::View(&CARPENTERS)]),
+    GANONS_CASTLE,
+    port(
+        "Entrances and doors",
+        &[Entry::View(&DUNGEON_ENTRANCES), gray_check("Lock Overworld Doors", "Wooden overworld doors are locked and need small keys.")],
+    ),
+];
+
+const STARTING_TAB: &[PortSection] = &[
+    port("Start", &[Entry::View(&STARTING_AGE), Entry::Plain("starting_hearts"), Entry::Plain("start_reward")]),
+    port("Songs", &[Entry::Plain("starting_songs")]),
+    port("Items", &[Entry::Plain("starting_items")]),
+];
+
+const TIMESAVERS_TAB: &[PortSection] = &[
+    port(
+        "Cutscenes",
+        &[
+            Entry::Plain("skip_intro"),
+            Entry::Plain("skip_cutscenes"),
+            Entry::Plain("skip_story_scenes"),
+            Entry::Plain("faster_chests"),
+            Entry::Plain("skip_first_pickup_text"),
+            Entry::Plain("skip_area_intros"),
+        ],
+    ),
+    port(
+        "Side quests",
+        &[
+            Entry::Plain("skip_child_zelda"),
+            Entry::View(&EPONA),
+            Entry::View(&PLANT_BEANS),
+            Entry::Plain("skip_mask_quest"),
+            Entry::Plain("anju_one_cucco"),
+            Entry::Plain("skulls_by_day"),
+            Entry::Plain("free_scarecrow"),
+        ],
+    ),
+    port("Dungeons", &[Entry::Plain("deku_bridge_safe"), Entry::Plain("skip_tower_escape"), Entry::Plain("faster_blocks")]),
+];
 
 const DUNGEONS_TAB: &[PortSection] = &[
             port(
@@ -465,10 +509,9 @@ const DUNGEONS_TAB: &[PortSection] = &[
                     Entry::View(&BOSS_KEYS),
                     Entry::View(&DUNGEON_REWARDS),
                     Entry::View(&GERUDO_KEYS),
-                    Entry::Plain(crate::boss_souls::SETTING),
-                    Entry::Plain(crate::boss_souls::GANON_SETTING),
                 ],
             ),
+            port("Boss Souls", &[Entry::Plain(crate::boss_souls::SETTING), Entry::Plain(crate::boss_souls::GANON_SETTING)]),
             port("Keyrings", &[Entry::View(&KEY_RINGS), Entry::View(&KEY_RING_COUNT), Entry::Plain(crate::key_rings::PICK)]),
         ];
 
@@ -638,25 +681,6 @@ const LOCATIONS_TAB: &[PortSection] = &[
         ],
     ),
     port(
-        "Items",
-        &[
-            Entry::Plain("shuffle_songs"),
-            Entry::Plain("song_harp_colors"),
-            Entry::Plain("shuffle_ocarinas"),
-            Entry::Plain("shuffle_kokiri_sword"),
-            Entry::Plain(crate::master_sword::SETTING),
-            Entry::Plain("shuffle_gerudo_card"),
-            Entry::View(&SKULLTULAS),
-            Entry::Plain(crate::skull_repeat::SETTING),
-            Entry::Plain(crate::skull_repeat::TOKENS),
-            Entry::Plain(crate::skull_repeat::SHOPS),
-            Entry::Plain(crate::frost::SETTING),
-            Entry::Plain(crate::frost::COUNT),
-            Entry::View(&BOMBCHU_BAG),
-            Entry::Plain(crate::chu_drops::SETTING),
-        ],
-    ),
-    port(
         "Shops",
         &[
             Entry::View(&SHOPSANITY),
@@ -672,6 +696,25 @@ const LOCATIONS_TAB: &[PortSection] = &[
         ],
     ),
     port(
+        "Items",
+        &[
+            Entry::Plain("shuffle_songs"),
+            Entry::Plain("song_harp_colors"),
+            Entry::Plain("shuffle_ocarinas"),
+            Entry::Plain("shuffle_kokiri_sword"),
+            Entry::Plain(crate::master_sword::SETTING),
+            Entry::Plain("shuffle_gerudo_card"),
+        ],
+    ),
+    port(
+        "Gold Skulltulas",
+        &[Entry::View(&SKULLTULAS), Entry::Plain(crate::skull_repeat::SETTING), Entry::Plain(crate::skull_repeat::TOKENS), Entry::Plain(crate::skull_repeat::SHOPS)],
+    ),
+    port(
+        "Item Pool",
+        &[Entry::Plain(crate::frost::SETTING), Entry::Plain(crate::frost::COUNT), Entry::View(&BOMBCHU_BAG), Entry::Plain(crate::chu_drops::SETTING)],
+    ),
+    port(
         "Rewards",
         &[
             Entry::Plain("shuffle_treasure_reward"),
@@ -684,6 +727,7 @@ const LOCATIONS_TAB: &[PortSection] = &[
             Entry::View(&BIG_POE),
         ],
     ),
+    port("Reward triggers", &[Entry::Plain("door_of_time_escape"), Entry::Plain("nocturne_trigger"), Entry::Plain("prelude_trigger")]),
 ];
 
 const EXPERIMENTAL_TAB: &[PortSection] = &[
@@ -746,19 +790,14 @@ pub const MENU: &[Page] = &[
         id: "starting",
         label: "Starting inventory",
         heading: RANDOMIZER,
-        sections: &[sec("Start", &["starting_hearts", "start_reward"]), sec("Songs", &["starting_songs"]), sec("Items", &["starting_items"])],
+        sections: &[],
     },
     Page { id: "excluded", label: "Excluded locations", heading: RANDOMIZER, sections: &[sec("Excluded locations", &["disabled_locations"])] },
     Page {
         id: "timesavers",
         label: "Time savers",
         heading: GAMEPLAY,
-        sections: &[
-            sec("Cutscenes", &["skip_intro", "skip_cutscenes", "skip_story_scenes", "faster_chests", "skip_first_pickup_text", "skip_area_intros"]),
-            sec("Side quests", &["skip_mask_quest", "anju_one_cucco", "skulls_by_day", "free_scarecrow"]),
-            sec("Dungeons", &["deku_bridge_safe", "skip_tower_escape"]),
-            sec("Puzzles", &["faster_blocks"]),
-        ],
+        sections: &[],
     },
     Page {
         id: "tweaks",
@@ -766,14 +805,15 @@ pub const MENU: &[Page] = &[
         heading: GAMEPLAY,
         sections: &[sec("Time of day", &["early_beds"]), sec("Link and Navi", &["navi_return", "bunny_hood", "disable_low_health_warnings"]), sec("Time travel", &[crate::sot_swap::SETTING])],
     },
-    Page { id: "hints", label: "Hints", heading: GAMEPLAY, sections: &[sec("Hints", &["gossip_hints", "chests_match_contents", "misc_hints", "scrub_hint_text", "prize_text", "prize_reveal"])] },
+    Page { id: "hints", label: "Hints", heading: GAMEPLAY, sections: &[sec("Hints", &["gossip_hints", "misc_hints", "scrub_hint_text"]), sec("Reward text", &["prize_text", "prize_reveal", "chests_match_contents"])] },
     Page {
         id: "difficulty",
         label: "Difficulty",
         heading: GAMEPLAY,
         sections: &[
-            sec("Enemies", &["enemy_health", "enemy_damage", "damage_taken", "enemy_speed", "enemy_regen", "enemy_backup", "more_enemies", "enemy_randomizer", "enemy_sizes", "enemy_sizes_health", "enemies_respawn_sooner", "enemy_gates", "volvagia_roams"]),
-            sec("Player", &["no_z_targeting", "lose_heart_on_death", "random_fuses"]),
+            sec("Enemy strength", &["enemy_health", "enemy_damage", "enemy_speed", "enemy_regen", "enemies_respawn_sooner"]),
+            sec("Enemy behavior", &["enemy_backup", "more_enemies", "enemy_randomizer", "enemy_sizes", "enemy_sizes_health", "enemy_gates", "volvagia_roams"]),
+            sec("Player", &["damage_taken", "no_z_targeting", "lose_heart_on_death", "random_fuses"]),
             sec("Environment", &["cucco_revenge", "fireball_storms", "shorter_timers"]),
             sec("Drops and healing", &["no_heart_drops", "no_ammo_drops", "no_gossip_fairies", "no_bottles_in_combat", "no_dupe_items", "fairy_helps_enemies"]),
             sec("Boss fights", &["boss_minibosses", "boss_minions"]),
@@ -1193,8 +1233,8 @@ mod tests {
     #[test]
     fn the_random_trials_setting_is_hidden_in_the_section_of_the_trials_count() {
         assert_eq!(problems(schema()), Vec::<String>::new());
-        let hidden: usize = AREA_ACCESS.entries.iter().filter(|e| matches!(e, Entry::Hidden("trials_random"))).count();
-        let count: usize = AREA_ACCESS.entries.iter().filter(|e| matches!(e, Entry::View(v) if v.id == "trials")).count();
+        let hidden: usize = GANONS_CASTLE.entries.iter().filter(|e| matches!(e, Entry::Hidden("trials_random"))).count();
+        let count: usize = GANONS_CASTLE.entries.iter().filter(|e| matches!(e, Entry::View(v) if v.id == "trials")).count();
         assert_eq!((hidden, count), (1, 1));
         let j: Json = menu_json(schema());
         let mut shown: usize = 0;
