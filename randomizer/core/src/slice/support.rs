@@ -106,6 +106,7 @@ pub struct Plan {
     /// The Kokiri Sword chest joins the pool (crate::slice::pick::SWORD).
     pub kokiri_sword: bool,
     pub master_sword: bool,
+    pub sot_swap: bool,
     pub short: bool,
     pub first_pickups: bool,
     pub area_intros: bool,
@@ -421,6 +422,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let ocarinas: bool = toggle(s, crate::slice::pick::OCARINAS, &mut bad);
     let kokiri_sword: bool = toggle(s, crate::slice::pick::SWORD, &mut bad);
     let master_sword: bool = toggle(s, crate::master_sword::SETTING, &mut bad);
+    let sot_swap: bool = toggle(s, crate::sot_swap::SETTING, &mut bad);
     let trap_chests: bool = toggle(s, crate::frost::SETTING, &mut bad);
     let arrows: crate::arrow_gimmicks::Opts = crate::arrow_gimmicks::Opts { blue: toggle(s, crate::arrow_gimmicks::BLUE, &mut bad), sun: toggle(s, crate::arrow_gimmicks::SUN, &mut bad) };
     let no_logic: bool = crate::slice::no_logic::read(s, &mut bad);
@@ -539,7 +541,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(h.note());
     }
     if rainbow.is_some() {
-        notes.push(crate::rainbow_bridge::NOTE.to_string());
+        notes.push(crate::rainbow_bridge::note(s).to_string());
     }
     notes.extend(door.notes());
     notes.push(crate::bombchu_open::NOTE.to_string());
@@ -576,6 +578,9 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     if master_sword {
         notes.push(crate::master_sword::NOTE.to_string());
     }
+    if sot_swap {
+        notes.push(crate::sot_swap::NOTE.to_string());
+    }
     if skull_repeat.is_some() {
         notes.push(crate::skull_repeat::NOTE.to_string());
     }
@@ -584,7 +589,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(crate::medal_gate::LACS_NOTE.to_string());
     }
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
-    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, skull_repeat })
+    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, sot_swap, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, skull_repeat })
 }
 
 #[cfg(test)]
@@ -717,13 +722,35 @@ mod tests {
         let mut s: Settings = Settings::default();
         s.set("shuffle_scrubs", Value::s("low")).unwrap();
         s.set("shuffle_smallkeys", Value::s("remove")).unwrap();
-        s.set("bridge", Value::s("open")).unwrap();
+        s.set("bridge", Value::s("stones")).unwrap();
         s.set("starting_hearts", Value::Int(5)).unwrap();
         let e: String = plan(&s).err().unwrap().to_string();
         assert!(e.contains("shuffle_scrubs is low"));
         assert!(e.contains("shuffle_smallkeys is remove"));
-        assert!(e.contains("bridge is open"));
+        assert!(e.contains("bridge is stones"));
         assert!(!e.contains("starting_hearts"));
+    }
+
+    #[test]
+    fn the_bridge_note_is_the_open_note_only_for_the_open_value() {
+        let mut s: Settings = Settings::default();
+        s.set(crate::rainbow_bridge::SETTING, Value::s(crate::rainbow_bridge::OPEN)).unwrap();
+        let p: Plan = plan(&s).unwrap();
+        assert!(p.notes.iter().any(|n| n == crate::rainbow_bridge::OPEN_NOTE));
+        assert!(!p.notes.iter().any(|n| n == crate::rainbow_bridge::NOTE));
+        let cases: [(&str, &str, i64); 3] = [
+            (crate::rainbow_bridge::VALUE, crate::rainbow_bridge::REWARDS, 3),
+            (crate::rainbow_bridge::VALUE, crate::rainbow_bridge::REWARDS, 0),
+            (crate::rainbow_bridge::MEDALLIONS_VALUE, crate::rainbow_bridge::MEDALLIONS, 0),
+        ];
+        for (v, k, n) in cases {
+            let mut t: Settings = Settings::default();
+            t.set(crate::rainbow_bridge::SETTING, Value::s(v)).unwrap();
+            t.set(k, Value::Int(n)).unwrap();
+            let q: Plan = plan(&t).unwrap();
+            assert!(q.notes.iter().any(|x| x == crate::rainbow_bridge::NOTE), "{v} {n}");
+            assert!(!q.notes.iter().any(|x| x == crate::rainbow_bridge::OPEN_NOTE), "{v} {n}");
+        }
     }
 
     #[test]

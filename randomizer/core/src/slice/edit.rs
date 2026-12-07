@@ -184,6 +184,9 @@ pub fn build_with(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Ho
 #[allow(clippy::too_many_arguments)]
 pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, extra: &Extra, mut hook: Option<&mut Hook>) -> Res<Built> {
     let loaded = seed.settings()?;
+    if crate::ganon_trials::unsettled(&loaded.settings) {
+        return Err(E::Msg(crate::ganon_trials::UNSETTLED.to_string()));
+    }
     let p = plan(&loaded.settings)?;
     let d: Data = crate::slice::treasure::with(d, p.treasure);
     let mut rf: Romfs = Romfs::open(romfs)?;
@@ -518,7 +521,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
                 }
             }
         }
-        if o.path == crate::key_log::MENU_PACK && (crate::key_log::silver_on(seed) || p.souls.on()) {
+        if o.path == crate::key_log::MENU_PACK && (crate::key_log::silver_on(seed) || p.souls.on() || p.triforce.is_some()) {
             if rst.is_none() {
                 rst = Some(rsizetable::load(&mut rf)?);
             }
@@ -548,7 +551,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         if p.gates.zelda {
             outs.push(crate::start_state::stage_free_quest(&mut rf)?);
         }
-        crate::key_log::stage_table(&mut rf, &mut outs, &crate::quest_events::plan(&p), p.souls, crate::key_log::silver_on(seed))?;
+        crate::key_log::stage_table(&mut rf, &mut outs, &crate::quest_events::plan(&p), p.souls, crate::key_log::silver_on(seed), p.triforce.is_some())?;
         for o in outs {
             pk.write_romfs(&o.path, &o.z)?;
             extra += 1;
@@ -649,6 +652,9 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     if p.master_sword {
         crate::master_sword::stage(&mut rf, &mut late, &work, &give_for(crate::master_sword::LOC))?;
     }
+    if p.sot_swap {
+        crate::sot_swap::stage(&mut rf, &mut late, &work, &p.door)?;
+    }
     crate::ganon_door::stage(&mut rf, &mut late, &work, &crate::ganon_door::needs(p.master_sword, p.qol.skip_escape, p.souls.ganon()))?;
     if p.npc.has(crate::npc_hints::Kind::Skulltulas) {
         crate::skull_dad::stage(&mut rf, &mut late, &work, p.skull_repeat.map_or(100, |r| i32::from(r.tokens)))?;
@@ -696,7 +702,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         crate::short_get::stage(&mut rf, &mut late, &work)?;
     }
     crate::entr::story::stage(&mut rf, seed, &mut late, &work)?;
-    crate::key_log::stage_flows(&mut rf, &mut late, &work, &crate::quest_events::plan(&p), p.souls, crate::key_log::silver_on(seed))?;
+    crate::key_log::stage_flows(&mut rf, &mut late, &work, &crate::quest_events::plan(&p), p.souls, crate::key_log::silver_on(seed), p.triforce.is_some())?;
     crate::open_world::stage_last(&mut rf, &mut late, &work)?;
     // The forest exit's first-visit write is cleared on top of the castle flow as the build left it
     // (it holds Malon's gift, Saria's gift and the owl cuts): rewriting it from the game's file here
@@ -1089,6 +1095,52 @@ mod tests {
         assert_eq!(ours.get("OotrrTest/only_in_other.bin"), Some(4321));
         assert!(b.report.contains("Written for Longshot"), "{}", b.report);
         let _ = std::fs::remove_dir_all(&load);
+    }
+
+    fn trials_seed(random: bool) -> SeedFile {
+        let d: Data = Data::load().unwrap();
+        let mut s: crate::settings::Settings = crate::settings::Settings::default();
+        s.set(crate::ganon_trials::RANDOM, crate::settings::Value::Bool(random)).unwrap();
+        let f: SeedFile = SeedFile::new("hand made random", &s, &d.scan.game, BM::new()).unwrap();
+        assert_eq!(crate::ganon_trials::unsettled(&f.settings().unwrap().settings), random);
+        f
+    }
+
+    fn build_err(seed: &SeedFile) -> String {
+        let none: PB = std::env::temp_dir().join("ootrr-no-such-romfs");
+        let load: PB = std::env::temp_dir().join("ootrr-t4-none");
+        let r: Res<Built> = build_data(Data::load().unwrap(), seed, &none, &load, "ootrr-t4", Host::Eden, &Extra::default(), None);
+        r.err().unwrap().to_string()
+    }
+
+    #[test]
+    fn a_seed_file_that_still_says_random_trials_is_refused_before_the_game_is_read() {
+        let e: String = build_err(&trials_seed(true));
+        assert_eq!(e, crate::ganon_trials::UNSETTLED);
+    }
+
+    #[test]
+    fn a_seed_file_without_random_trials_is_not_refused_as_unsettled() {
+        let e: String = build_err(&trials_seed(false));
+        assert_ne!(e, crate::ganon_trials::UNSETTLED);
+    }
+
+    #[test]
+    fn a_generated_random_trials_seed_builds() {
+        let Some(root) = real() else {
+            return;
+        };
+        let d: Data = Data::load().unwrap();
+        let mut s: crate::settings::Settings = crate::settings::Settings::default();
+        s.set(crate::ganon_trials::RANDOM, crate::settings::Value::Bool(true)).unwrap();
+        let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &s, "random trials build", &crate::slice::generate::GenOpts::default()).unwrap();
+        assert!(!crate::ganon_trials::unsettled(&g.seed_file.settings().unwrap().settings));
+        let load: PB = std::env::temp_dir().join("ootrr-t4");
+        let _ = std::fs::remove_dir_all(&load);
+        let r: Res<Built> = build_for(&g.seed_file, &root, &load, "ootrr-t4", Host::Eden);
+        let _ = std::fs::remove_dir_all(&load);
+        let b: Built = r.unwrap();
+        assert!(b.counts.placed > 0, "{:?}", b.counts);
     }
 
     fn actor(hash: u64, drop: &str) -> Node {
