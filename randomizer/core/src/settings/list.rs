@@ -67,7 +67,7 @@ fn bridge() -> Vec<Setting> {
         Setting::choice(24, "bridge", "goal", "Rainbow Bridge", "vanilla")
             .tag(Tag::Core)
             .tip("What it takes to make the Rainbow Bridge to Ganon's Castle appear.")
-            .opt("open", "Always open", "The bridge is there from the start.")
+            .opt("open", "Always open", "Needs nothing. The bridge appears when you walk up to it as an adult. Untested in game.")
             .opt("vanilla", "Vanilla", "The Shadow and Spirit Medallions and the Light Arrows are needed."),
     )
     .opt("random", "Random", "A random requirement other than tokens is chosen.")
@@ -391,6 +391,17 @@ pub fn build() -> Schema {
             .when_on(crate::frost::SETTING),
     );
     s.push(
+        Setting::choice(crate::bombchu_bag::NUM, crate::bombchu_bag::SETTING, "shuffle", "Bombchu Bag", "off")
+            .wire_as(Value::s("one"))
+            .tip("Whether Bombchus need their own bag.")
+            .opt("off", "None", "Bombchus use your Bomb Bag, as in the original game.")
+            .opt("one", "One Bag", "Adds a Bombchu Bag that holds 40 Bombchus. Bombchus found before it turn into rupees. Untested in game."),
+    );
+    s.push(
+        Setting::toggle(crate::chu_drops::NUM, crate::chu_drops::SETTING, "shuffle", "Bombchu drops", true)
+            .tip("Pots, grass, crates, small rocks and trees can drop Bombchus. Untested in game."),
+    );
+    s.push(
         Setting::toggle(crate::slice::skull_day::NUM, crate::slice::skull_day::SETTING, "world", "Skulltulas by day", false)
             .tip("Night-only Gold Skulltulas are out at any time."),
     );
@@ -512,6 +523,11 @@ pub fn build() -> Schema {
     s.push(
         Setting::toggle(30, crate::ganon_trials::SKIP, "goal", "Skip Ganon's Trials", false)
             .tip("The barrier in Ganon's Castle starts dispelled, so the tower is open without clearing any of the six trials. The trial rooms stay open and their chests and pots can still be checked. Experimental, untested in the game."),
+    );
+    s.push(
+        Setting::toggle(crate::ganon_trials::RANDOM_NUM, crate::ganon_trials::RANDOM, "goal", "Random Ganon's Trials count", false)
+            .tip("The seed picks how many of the six trials you need to clear, from 0 to 6. The seed's report shows the number. Untested in game.")
+            .when_off(crate::ganon_trials::SKIP),
     );
     s.push(
         Setting::toggle(crate::first_pickups::NUM, crate::first_pickups::SETTING, "world", "Skip first pickup text", false)
@@ -761,8 +777,7 @@ pub fn build() -> Schema {
         Setting::choice(crate::bombchu_open::NUM, crate::bombchu_open::SETTING, "world", "Bombchu Bowling", "vanilla")
             .tip("When the Bombchu Bowling Alley in Castle Town opens. The Bombchu Shop is open from the start either way.")
             .opt("vanilla", "Vanilla", "Opens once Dodongo's Cavern is cleared, as in the original game.")
-            .opt("bomb_bag", "Bomb Bag", "Opens once you have your first Bomb Bag.")
-            .opt("bombchu_bag", "Bombchu Bag", "Opens once you have the Bombchu Bag."),
+            .opt("bomb_bag", "Bomb Bag", "Opens once you have your first Bomb Bag, or the Bombchu Bag when the seed has one."),
     );
     s.push(
         Setting::toggle(57, "bombchus_in_logic", "world", "Bombchus in logic (experimental)", false)
@@ -844,6 +859,10 @@ pub fn build() -> Schema {
     s.push(
         Setting::toggle(crate::master_sword::NUM, crate::master_sword::SETTING, "shuffle", "Master Sword Shuffle", false)
             .tip("The Master Sword is somewhere in the world. Pulling the pedestal as a child gives a random item and still sends you through time. Adult Link has no sword until he finds it, and only the Master Sword can finish Ganon. Untested in game."),
+    );
+    s.push(
+        Setting::toggle(crate::sot_swap::NUM, crate::sot_swap::SETTING, "world", "Song of Time Age Swap", false)
+            .tip("Once the Door of Time is open, play the Song of Time away from a Song of Time block to swap ages. You stay where you are, though the other age's map can put you in a wall or in the air. Doesn't work in Gerudo's Fortress, the Haunted Wasteland or boss rooms."),
     );
     s.extend(crate::progression_places::settings());
     s.push(Setting::toggle(crate::full_wallet::NUM, crate::full_wallet::SETTING, "world", "Full Wallets", false).tip("Wallets start full, and every wallet upgrade comes full."));

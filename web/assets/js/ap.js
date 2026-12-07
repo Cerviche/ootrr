@@ -240,6 +240,7 @@ async function build() {
       mod_name: ap.sum.mod_name,
       host: p.host || "eden",
       title_logo: state.cosmetic.title !== false,
+      hud_icon: state.cosmetic.icon !== false,
       music: state.cosmetic.music,
       sfx: state.cosmetic.sfx,
       ...color_request(state.cosmetic),
