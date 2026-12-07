@@ -8,7 +8,7 @@ pub const SCHEMA_VERSION: u32 = 1;
 /// ins gave one extra item, the trade items stayed) turns 171 on instead
 /// (crate::open_world::trade_shuffle::merge_old). 52 (Gold Skulltulas with confident or pooled
 /// matches) became 220 (crate::slice::skulls::merge_old). 153 (More owl rides) is gone and always off.
-pub const RETIRED: [(u16, &str); 14] = [
+pub const RETIRED: [(u16, &str); 15] = [
     (crate::difficulty::ENCOUNTERS_NUM, crate::difficulty::ENCOUNTERS),
     (crate::difficulty::ZORA_AMBUSH_NUM, crate::difficulty::ZORA_AMBUSH),
     (crate::difficulty::BEAN_PITCH_NUM, crate::difficulty::BEAN_PITCH),
@@ -23,6 +23,7 @@ pub const RETIRED: [(u16, &str); 14] = [
     crate::shops::plan::OLD[1],
     crate::shops::plan::OLD[2],
     crate::shops::plan::OLD[3],
+    crate::skull_repeat::OLD,
 ];
 
 pub fn retired_num(num: u16) -> Option<&'static str> {

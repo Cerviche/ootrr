@@ -400,6 +400,7 @@ const LOGIC: PortSection = port(
         Entry::Plain(crate::dungeon_blockages::SETTING),
         Entry::Plain("bombchus_in_logic"),
         Entry::Plain("night_skulls_suns_song"),
+        Entry::Plain(crate::skull_repeat::SHOPS),
     ],
 );
 
@@ -718,7 +719,7 @@ const LOCATIONS_TAB: &[PortSection] = &[
     ),
     port(
         "Gold Skulltulas",
-        &[Entry::View(&SKULLTULAS), Entry::Plain(crate::skull_repeat::SETTING), Entry::Plain(crate::skull_repeat::TOKENS), Entry::Plain(crate::skull_repeat::SHOPS)],
+        &[Entry::View(&SKULLTULAS), Entry::Plain(crate::skull_repeat::SETTING), Entry::Plain(crate::skull_repeat::TOKENS)],
     ),
     port(
         "Item Pool",
