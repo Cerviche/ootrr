@@ -397,6 +397,10 @@ const LOGIC: PortSection = port(
 const WIN_CONDITION: PortSection = port(
                 "Goal",
                 &[
+                    Entry::Plain("triforce_hunt"),
+                    Entry::Plain("triforce_count_per_world"),
+                    Entry::Plain("triforce_goal_per_world"),
+                    Entry::Plain(crate::triforce::GANON_SETTING),
                     gray_pick(
                         "Triforce Hunt Pieces Location",
                         &["Any Dungeon", "Overworld", "Anywhere"],
@@ -406,6 +410,7 @@ const WIN_CONDITION: PortSection = port(
                     Entry::View(&GANON_BK),
                     Entry::Plain("lacs_rewards"),
                     Entry::Plain("lacs_medallions"),
+                    Entry::Plain(crate::triforce::LACS_COUNT),
                     Entry::Hidden("ganon_bosskey_stones"),
                     Entry::Hidden("ganon_bosskey_medallions"),
                     Entry::Hidden("ganon_bosskey_rewards"),
@@ -417,12 +422,7 @@ const WIN_CONDITION: PortSection = port(
                         0,
                         "Standard Reward - Greg doesn't count.\n\nGreg as Reward - Greg counts as one more reward, and the logic may expect him.\n\nGreg as Wildcard - Greg counts, but the logic never expects him.",
                     ),
-                    gray_pick(
-                        "Ganon's Soul",
-                        &["Start With", "Any Dungeon", "Overworld", "Anywhere", "Trigger-Stones", "Trigger-Medallions", "Trigger-Rewards", "Trigger-Dungeons", "Trigger-Tokens", "Trigger-Triforce Pieces"],
-                        0,
-                        "Where Ganon's Soul is. Ganon won't appear until you have it.",
-                    ),
+                    Entry::Plain(crate::boss_souls::GANON_SETTING),
                     gray_pick(
                         "Win Condition",
                         &["Defeat Ganon", "Anywhere", "Trigger-Stones", "Trigger-Medallions", "Trigger-Rewards", "Trigger-Dungeons", "Trigger-Tokens", "Trigger-Triforce Pieces"],
@@ -445,6 +445,7 @@ const AREA_ACCESS: PortSection = port(
                     // Always on now (open_world::read); kept for old settings strings.
                     Entry::Hidden("time_always_passes"),
                     Entry::View(&ZORAS_FOUNTAIN),
+                    Entry::Plain(crate::open_world::WATERFALL),
                     Entry::View(&JABU),
                     Entry::Plain(crate::bombchu_open::SETTING),
                     gray_check("Lock Overworld Doors", "Wooden overworld doors are locked and need small keys."),
@@ -453,6 +454,7 @@ const AREA_ACCESS: PortSection = port(
                     Entry::View(&RAINBOW_BRIDGE),
                     Entry::Plain("bridge_rewards"),
                     Entry::Plain("bridge_medallions"),
+                    Entry::Plain(crate::triforce::BRIDGE_COUNT),
                     Entry::Hidden("bridge_stones"),
                     Entry::Hidden("bridge_tokens"),
                     Entry::Hidden("bridge_hearts"),
@@ -657,6 +659,10 @@ const LOCATIONS_TAB: &[PortSection] = &[
             Entry::Plain(crate::master_sword::SETTING),
             Entry::Plain("shuffle_gerudo_card"),
             Entry::View(&SKULLTULAS),
+            Entry::Plain(crate::skull_repeat::SETTING),
+            Entry::Plain(crate::skull_repeat::TOKENS),
+            Entry::Plain(crate::skull_repeat::SHOPS),
+            Entry::Plain(crate::boss_souls::SETTING),
             Entry::Plain(crate::frost::SETTING),
             Entry::Plain(crate::frost::COUNT),
             Entry::View(&BOMBCHU_BAG),
@@ -771,9 +777,9 @@ pub const MENU: &[Page] = &[
         id: "tweaks",
         label: "Tweaks",
         heading: GAMEPLAY,
-        sections: &[sec("Time of day", &["early_beds"]), sec("Link and Navi", &["navi_return", "bunny_hood", "disable_low_health_warnings"])],
+        sections: &[sec("Time of day", &["early_beds"]), sec("Link and Navi", &["navi_return", "bunny_hood", "disable_low_health_warnings"]), sec("Time travel", &[crate::sot_swap::SETTING])],
     },
-    Page { id: "hints", label: "Hints", heading: GAMEPLAY, sections: &[sec("Hints", &["gossip_hints", "chests_match_contents", "misc_hints", "scrub_hint_text"])] },
+    Page { id: "hints", label: "Hints", heading: GAMEPLAY, sections: &[sec("Hints", &["gossip_hints", "chests_match_contents", "misc_hints", "scrub_hint_text", "prize_text", "prize_reveal"])] },
     Page {
         id: "difficulty",
         label: "Difficulty",
@@ -788,22 +794,6 @@ pub const MENU: &[Page] = &[
         ],
     },
     Page { id: "cosmetics", label: "Cosmetics", heading: GAMEPLAY, sections: &[sec("Looks", &["mega_like_likes"])] },
-    Page { id: "prizes", label: "Minigame prizes", heading: IN_DEV, sections: &[sec("Prize text", &["prize_text", "prize_reveal"])] },
-    Page { id: "sleeping_waterfall", label: "Sleeping Waterfall", heading: IN_DEV, sections: &[sec("Area Access", &["sleeping_waterfall"])] },
-    Page { id: "boss_souls", label: "Boss Souls", heading: IN_DEV, sections: &[sec("Boss Souls", &[crate::boss_souls::SETTING, crate::boss_souls::GANON_SETTING])] },
-    Page {
-        id: "triforce_hunt",
-        label: "Triforce Hunt",
-        heading: IN_DEV,
-        sections: &[sec("Triforce Hunt", &["triforce_hunt", "triforce_count_per_world", "triforce_goal_per_world", crate::triforce::GANON_SETTING, crate::triforce::BRIDGE_COUNT, crate::triforce::LACS_COUNT])],
-    },
-    Page {
-        id: "skull_repeat",
-        label: "Skulltula Repeat Reward",
-        heading: IN_DEV,
-        sections: &[sec("Skulltula Repeat Reward", &[crate::skull_repeat::SETTING, crate::skull_repeat::TOKENS, crate::skull_repeat::SHOPS])],
-    },
-    Page { id: "sot_swap", label: "Song of Time Age Swap", heading: IN_DEV, sections: &[sec("Song of Time Age Swap", &[crate::sot_swap::SETTING])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names", crate::difficulty::ONE_HIT]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];
 
@@ -1023,22 +1013,23 @@ mod tests {
     }
 
     #[test]
-    fn sleeping_waterfall_sits_alone_on_its_in_dev_page_and_the_area_access_placeholder_is_gone() {
-        let p: &Page = MENU.iter().find(|p| p.id == "sleeping_waterfall").unwrap();
-        assert_eq!(p.label, "Sleeping Waterfall");
-        assert_eq!(p.heading, IN_DEV);
-        let ids: Vec<&str> = p.sections.iter().flat_map(|s| s.ids.iter().copied()).collect();
-        assert_eq!(ids, vec!["sleeping_waterfall"]);
-        let homes: usize = MENU.iter().flat_map(|p| p.sections.iter()).filter(|s| s.ids.contains(&"sleeping_waterfall")).count();
-        assert_eq!(homes, 1);
-        let stubs: Vec<&str> = AREA_ACCESS.entries.iter().filter_map(|e| match e {
-            Entry::Stub(label, _, _) => Some(*label),
-            _ => None,
-        }).collect();
-        assert!(!stubs.contains(&"Sleeping Waterfall"), "{stubs:?}");
+    fn former_in_dev_settings_have_their_homes_and_no_in_dev_pages_remain() {
+        assert!(!MENU.iter().any(|p| p.heading == IN_DEV));
+        for (id, page) in [
+            ("sleeping_waterfall", "world"),
+            ("triforce_hunt", "win"),
+            (crate::triforce::BRIDGE_COUNT, "world"),
+            (crate::triforce::LACS_COUNT, "win"),
+            (crate::boss_souls::GANON_SETTING, "win"),
+            (crate::boss_souls::SETTING, "locations"),
+            (crate::skull_repeat::SETTING, "locations"),
+            (crate::sot_swap::SETTING, "tweaks"),
+            ("prize_text", "hints"),
+            ("prize_reveal", "hints"),
+        ] {
+            assert_eq!(control(id).map(|c| c.page.id), Some(page), "{id}");
+        }
         let j: Json = menu_json(schema());
-        let page: &Json = j.as_arr().unwrap().iter().find(|x| x.get("id").and_then(|v| v.as_str()) == Some("sleeping_waterfall")).unwrap();
-        assert_eq!(page.get("heading").and_then(|v| v.as_str()), Some(IN_DEV));
         assert!(!j.as_arr().unwrap().iter().any(|x| x.get("id").and_then(|v| v.as_str()) == Some("other")));
     }
 
