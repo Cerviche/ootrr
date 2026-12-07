@@ -6,6 +6,8 @@ use crate::staging::Out;
 use crate::start_state::{query_slot, slot};
 use crate::story_skip::SceneGive;
 
+pub mod item;
+
 pub const SETTING: &str = "shuffle_master_sword";
 pub const NUM: u16 = 213;
 pub const LOC: &str = "ToT Master Sword";

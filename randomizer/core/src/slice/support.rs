@@ -122,6 +122,8 @@ pub struct Plan {
     /// crate::slice::no_logic::GUARD: with No Logic, reroll fills that lock an item behind itself.
     pub lockout_guard: bool,
     pub blockages: bool,
+    /// crate::spawn: the seed rolls where a new save starts and where Navi's trip home leads.
+    pub spawn: bool,
     pub places: crate::progression_places::Opts,
     pub skull_repeat: Option<crate::skull_repeat::Repeat>,
     pub rings: crate::key_rings::Opts,
@@ -455,6 +457,14 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let no_logic: bool = crate::slice::no_logic::read(s, &mut bad);
     let lockout_guard: bool = no_logic && toggle(s, crate::slice::no_logic::GUARD, &mut bad);
     let blockages: bool = crate::dungeon_blockages::read(s, &mut bad);
+    let spawn: bool = crate::spawn::read(s, &mut bad);
+    // The schema locks the setting off without these two; a value set directly is refused here.
+    if spawn && gates.forest != Forest::Open {
+        bad.push(crate::spawn::NEEDS_FOREST.to_string());
+    }
+    if spawn && qol.navi != crate::qol::navi_return::Mode::Everywhere {
+        bad.push(crate::spawn::NEEDS_NAVI.to_string());
+    }
     let given: Vec<&'static str> = crate::start_age::gifts(age, &door, songs != Songs::Off, ocarinas && rewards.on, &mut kit);
     let excluded: Vec<String> = s.items("disabled_locations").map(|v| v.to_vec()).unwrap_or_default();
     let places: crate::progression_places::Opts = crate::progression_places::read(s, &mut bad);
@@ -596,6 +606,9 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(crate::adult_well::NOTE.to_string());
         notes.push(crate::child_temple_walls::NOTE.to_string());
     }
+    if spawn {
+        notes.push(crate::spawn::NOTE.to_string());
+    }
     if short {
         notes.push(crate::short_get::NOTE.to_string());
     }
@@ -632,7 +645,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     }
     notes.extend(given.iter().map(|n| n.to_string()));
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
-    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, bag, chu_drops, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, child_wallet, sot_swap, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, skull_repeat, rings, age })
+    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, bag, chu_drops, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, child_wallet, sot_swap, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, spawn, skull_repeat, rings, age })
 }
 
 #[cfg(test)]

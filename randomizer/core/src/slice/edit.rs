@@ -201,6 +201,15 @@ pub fn build_with(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Ho
 #[allow(clippy::too_many_arguments)]
 pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, extra: &Extra, mut hook: Option<&mut Hook>) -> Res<Built> {
     let loaded = seed.settings()?;
+    let mut p = plan(&loaded.settings)?;
+    let spawn: Option<crate::spawn::Roll> = crate::spawn::Roll::from_map(&seed.spawns)?;
+    if p.spawn != spawn.is_some() {
+        return Err(E::Format("this seed's start location does not match its settings, generate it again with this build"));
+    }
+    if let Some(r) = &spawn {
+        p.qol.homes = r.homes()?;
+    }
+    let d: Data = crate::slice::treasure::with(d, p.treasure);
     if crate::ganon_trials::unsettled(&loaded.settings) {
         return Err(E::Msg(crate::ganon_trials::UNSETTLED.to_string()));
     }
@@ -564,9 +573,13 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         crate::start_state::add_is_get(&mut state, |n| l.by_hash(crate::flags::hash_name(n) as u64).is_some());
     }
     let clock: bool = p.gates.zelda || p.open.time;
-    if p.intro || !state.is_empty() || p.opening_step().is_some() || clock {
+    let start: Option<crate::spawn::pool::Leg> = spawn.as_ref().map(|r| r.start()).transpose()?;
+    if p.intro || !state.is_empty() || p.opening_step().is_some() || clock || start.is_some() {
         let o: crate::intro_skip::Opts = if p.intro { crate::intro_skip::Opts::FULL } else { crate::intro_skip::Opts::default() };
-        let (mut outs, _): (Vec<crate::staging::Out>, crate::intro_skip::Report) = crate::intro_skip::stage_with(&mut rf, o, &state)?;
+        let (mut outs, _): (Vec<crate::staging::Out>, crate::intro_skip::Report) = crate::intro_skip::stage_all(&mut rf, o, &state, start.is_some())?;
+        if let Some(to) = start {
+            outs.extend(crate::spawn::boot::stage(&mut rf, to)?);
+        }
         if let Some(st) = p.opening_step() {
             crate::start_defaults::opening::stage(&mut rf, &mut outs, st)?;
         }
@@ -709,6 +722,8 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     // A Bow or Slingshot from any gift or pickup brings its starting bag, as a chest's does.
     crate::starter_bags::stage(&mut rf, &mut late, &work)?;
     crate::dungeon_packs::stage(&mut rf, &mut late, &work, &crate::dungeon_packs::credits(&d, seed))?;
+    // The Master Sword as an item: held up standing like the other swords, and with a pickup pack.
+    crate::master_sword::item::stage(&mut rf, &mut late, &work)?;
     crate::bombchu_bag::stage(&mut rf, &mut late, &work, p.bag)?;
     crate::pickup_tiers::stage(&mut rf, &mut late, &work, &crate::pickup_tiers::families(&d, seed))?;
     crate::bombchu_bag::guard::stage(&mut rf, &mut late, &work, p.bag)?;

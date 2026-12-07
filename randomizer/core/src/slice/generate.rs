@@ -260,6 +260,8 @@ pub struct Prep {
     pub vanilla: Placement,
     pub pk: Pick,
     pub gates: Option<crate::entr::Layout>,
+    /// The rolled start of each age (crate::spawn), with `w` wired to it.
+    pub spawn: Option<crate::spawn::Roll>,
     pub base: Placement,
 }
 
@@ -293,9 +295,15 @@ pub fn prepare(d: &Data, s: &Settings, seed: &str, plando: &[Entry]) -> Res<Prep
     }
     let base: Placement = pooled(d, &w, &mut p, &vanilla, &pk.free, seed)?;
     let gates: Option<crate::entr::Layout> = crate::entr::choose(s, &mut w, seed, &base, &pk.free)?;
+    let spawn: Option<crate::spawn::Roll> = if p.spawn && p.no_logic {
+        let mut real: World = crate::slice::no_logic::real_world(d, &p, lay.as_ref(), seed, gates.as_ref(), None)?;
+        crate::spawn::choose_blind(true, &mut w, &mut real, seed)?
+    } else {
+        crate::spawn::choose(p.spawn, &mut w, seed, &base, &pk.free)?
+    };
     crate::progression_places::check(d, &w, &p, &pk.free, &base)?;
     p.notes.extend(p.places.note());
-    Ok(Prep { p, lay, owned, w, vanilla, pk, gates, base })
+    Ok(Prep { p, lay, owned, w, vanilla, pk, gates, spawn, base })
 }
 
 pub fn shuffled(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>, seed: &str) -> Res<(World, Placement, Pick)> {
@@ -380,7 +388,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     let settled: Option<crate::ganon_trials::Settled> = crate::ganon_trials::settle(s, seed)?;
     let s: &Settings = settled.as_ref().map(|t| &t.settings).unwrap_or(s);
     let forced: Vec<Entry> = o.plando.iter().cloned().chain(gt.iter().flat_map(|m| m.entries())).collect();
-    let Prep { p, mut lay, owned, w, vanilla, pk, gates, mut base } = prepare(d, s, seed, &forced)?;
+    let Prep { p, mut lay, owned, w, vanilla, pk, gates, spawn, mut base } = prepare(d, s, seed, &forced)?;
     let door: bool = crate::start_age::needs_door(p.age, &p.door);
     if door && !crate::start_age::crosses(&w, &base, &pk.free)? {
         return Err(E::Msg(crate::start_age::stuck(&p.door).to_string()));
@@ -551,7 +559,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     // which changes nothing, and the assumed fill cannot place them since the logic counts
     // hearts. They keep their own spots.
     // No Logic with the lockout guard: the real (glitchless) world judges each fill.
-    let real: Option<World> = if p.lockout_guard { Some(crate::slice::no_logic::real_world(d, &p, lay.as_ref(), seed, gates.as_ref())?) } else { None };
+    let real: Option<World> = if p.lockout_guard { Some(crate::slice::no_logic::real_world(d, &p, lay.as_ref(), seed, gates.as_ref(), spawn.as_ref())?) } else { None };
     let mut guarded: u32 = 0;
     let got: Placement = loop {
         let g: Placement = if pk.free.is_empty() || hearts_only {
@@ -666,6 +674,9 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     if let Some(l) = &gates {
         seed_file.entrances = l.to_map();
     }
+    if let Some(r) = &spawn {
+        seed_file.spawns = r.to_map();
+    }
     let priced: Vec<(String, i32)> = crate::wallet_prices::priced(d, &p, seed);
     crate::wallet_prices::check(d, &seed_file, &priced)?;
     if o.extras {
@@ -697,6 +708,9 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
         if let Some(l) = &gates {
             t.insert_str(0, &crate::entr::text::spoiler(l));
         }
+        if let Some(r) = &spawn {
+            t.insert_str(0, &crate::spawn::spoiler(r));
+        }
         (Some(t), st)
     } else {
         (None, Vec::new())
@@ -714,6 +728,9 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     seed_file.giver_test = mark;
     if let Some(l) = gates.as_ref().filter(|_| !o.race) {
         rep.push_str(&crate::entr::text::report(l));
+    }
+    if let Some(r) = spawn.as_ref().filter(|_| !o.race) {
+        rep.push_str(&crate::spawn::report(r));
     }
     let mut places: crate::progression_places::Opts = p.places.clone();
     places.need = match &need {

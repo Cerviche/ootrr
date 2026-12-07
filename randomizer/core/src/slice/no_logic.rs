@@ -75,12 +75,15 @@ pub const GUARD_TRIES: u32 = 20;
 
 /// The world the seed would have under the real logic: the same settings, shop layout, starting
 /// items and entrances as the No Logic world `p` was filled on, with the rules left as they are.
-pub fn real_world(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &str, gates: Option<&crate::entr::Layout>) -> Res<World> {
+pub fn real_world(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &str, gates: Option<&crate::entr::Layout>, spawn: Option<&crate::spawn::Roll>) -> Res<World> {
     let logic: Vec<(&'static str, &'static str)> = p.logic().into_iter().filter(|(k, _)| *k != LOGIC_KEY).collect();
     let mut w: World = crate::slice::logic::world_for(d, &logic, lay, &crate::wallet_prices::priced(d, p, seed))?;
     crate::slice::starts::add(d, p, &mut w, seed)?;
     if let Some(g) = gates {
         crate::entr::restore(&mut w, &g.to_map())?;
+    }
+    if let Some(r) = spawn {
+        crate::spawn::logic::apply(&mut w, r)?;
     }
     Ok(w)
 }

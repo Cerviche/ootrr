@@ -331,6 +331,13 @@ pub fn build() -> Schema {
             .tip("Start after the castle visit. You get Zelda's and Impa's items right away, and the Kakariko gate is open. Needs Kokiri Forest set to Open."),
     );
     s.push(
+        Setting::toggle(crate::spawn::NUM, crate::spawn::SETTING, "world", crate::spawn::LABEL, false)
+            .dep("open_forest", super::model::Cond::Is(super::model::Value::s("open")))
+            .dep(crate::qol::NAVI, super::model::Cond::Is(super::model::Value::s("everywhere")))
+            .disabled_as(super::model::Value::Bool(false))
+            .tip(crate::spawn::TIP),
+    );
+    s.push(
         // Skip Zelda Meeting opens the gate whatever this says (Gates::read); a dep cannot name it,
         // since a setting may only depend on one listed before it.
         Setting::choice(4, "open_kakariko", "world", "Kakariko Gate", "closed")
