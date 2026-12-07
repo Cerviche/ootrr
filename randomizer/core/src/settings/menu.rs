@@ -300,7 +300,7 @@ const KEY_RING_COUNT: View = View {
     id: crate::key_rings::COUNT,
     label: "Keyring Dungeon Count",
     tip: "How many dungeons have a keyring when Keyrings is Count. The dungeons are picked at random.",
-    kind: Kind::Number(1, 7, true),
+    kind: Kind::Number(1, 7, true, ""),
     opts: &[],
 };
 

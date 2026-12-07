@@ -1186,7 +1186,7 @@ mod tests {
         ];
         for (owned, want) in cases {
             let mut f: Flow = flow();
-            guard(&mut f, "Item_BombBundle_Small").unwrap();
+            guard(&mut f, "Item_BombBundle_Small", Bag::One).unwrap();
             assert_eq!(f.entries[1].name, "Success_Prog_AmmoGuard_Item_BombBundle_Small");
             let main: u16 = f.entries[1].main;
             assert_eq!(walk(&f, main, owned), want, "{owned:?}");
@@ -1204,18 +1204,18 @@ mod tests {
         ];
         for (actor, owned, want) in cases {
             let mut f: Flow = flow();
-            guard(&mut f, actor).unwrap();
+            guard(&mut f, actor, Bag::One).unwrap();
             let main: u16 = f.entries[1].main;
             assert_eq!(walk(&f, main, owned), want, "{actor} {owned:?}");
         }
-        assert!(guard(&mut flow(), "Item_Hookshot").is_err());
+        assert!(guard(&mut flow(), "Item_Hookshot", Bag::One).is_err());
     }
 
     #[test]
     fn an_ammo_gift_gives_a_rupee_without_a_bag_and_other_gifts_stay() {
         for (item, bag) in [("Item_BombBundle_Small", "Item_BombBag_Medium"), ("Item_Bomb", "Item_BombBag_Small"), ("TBox_ArrowBundle_Large", "Item_Quiver_Large"), ("TBox_DekuSeedBundle", "Item_BulletBag_Small")] {
             let mut f: Flow = prize_flow(item, ("Dm_SY_GetInEvent", "GetInEvent_NotTurn"));
-            assert!(ammo_guard(&mut f, 0, "Event378", "ReveiveItem").unwrap());
+            assert!(ammo_guard(&mut f, 0, "Event378", "ReveiveItem", Bag::One).unwrap());
             // Event 1 is the extra rupees of the no-bag give, so the kept give and the rupee are 2 and 3.
             assert_eq!(f.entries[0].subs, vec![2, 3]);
             let pick = |owned: &[&str]| -> (String, u16) {
@@ -1241,14 +1241,14 @@ mod tests {
             assert_eq!(skip_extra_rupees(&f, after), 7, "{item}");
             assert_eq!(pick(&[bag]), (item.to_string(), 7), "{item}");
             let before: Flow = f.clone();
-            assert!(!ammo_guard(&mut f, 0, "Event378", "ReveiveItem").unwrap());
+            assert!(!ammo_guard(&mut f, 0, "Event378", "ReveiveItem", Bag::One).unwrap());
             assert_eq!(f, before);
         }
         let mut f: Flow = prize_flow("Item_Hookshot", ("Dm_SY_GetInEvent", "GetInEvent_NotTurn"));
         let before: Flow = f.clone();
-        assert!(!ammo_guard(&mut f, 0, "Event378", "ReveiveItem").unwrap());
+        assert!(!ammo_guard(&mut f, 0, "Event378", "ReveiveItem", Bag::One).unwrap());
         assert_eq!(f, before);
-        assert!(ammo_guard(&mut f, 0, "Other", "ReveiveItem").is_err());
+        assert!(ammo_guard(&mut f, 0, "Other", "ReveiveItem", Bag::One).is_err());
     }
 
     #[test]
@@ -1256,7 +1256,7 @@ mod tests {
         let item: &str = "TBox_ArrowBundle_Medium";
         let mut f: Flow = prize_flow(item, ("Dm_SY_GetInEvent", "GetInEvent_NotTurn"));
         let n: usize = f.events.len();
-        assert!(ammo_shown(&mut f, 0, "Event378", "ReveiveItem").unwrap());
+        assert!(ammo_shown(&mut f, 0, "Event378", "ReveiveItem", Bag::One).unwrap());
         assert!(f.events[n..].iter().all(|e| !matches!(e.kind, Kind::Action { .. })));
         let mut shown: Vec<Option<Val>> = Vec::new();
         for e in &f.events[n..] {
@@ -1270,14 +1270,14 @@ mod tests {
     #[test]
     fn guarding_twice_changes_nothing_and_each_actor_gets_its_own_entry() {
         let mut f: Flow = flow();
-        guard(&mut f, "Item_Bomb").unwrap();
+        guard(&mut f, "Item_Bomb", Bag::One).unwrap();
         let before: Flow = f.clone();
-        guard(&mut f, "Item_Bomb").unwrap();
+        guard(&mut f, "Item_Bomb", Bag::One).unwrap();
         assert_eq!(f, before);
-        guard(&mut f, "Item_BombBundle_Small").unwrap();
+        guard(&mut f, "Item_BombBundle_Small", Bag::One).unwrap();
         assert_eq!(f.entries.len(), 3);
-        assert!(guarded("Item_Bomb") && guarded("Item_BombBundle_Small"));
-        assert!(guarded("Item_BombchuBundle_Small") && !guarded(crate::bombchu_bag::ACTOR) && !guarded("Item_BombBag_Small"));
+        assert!(guarded("Item_Bomb", Bag::One) && guarded("Item_BombBundle_Small", Bag::One));
+        assert!(guarded("Item_BombchuBundle_Small", Bag::One) && !guarded(crate::bombchu_bag::ACTOR, Bag::One) && !guarded("Item_BombBag_Small", Bag::One));
         assert_eq!(guard_of(&guard_family("Item_Bomb")), Some("Item_Bomb"));
         assert_eq!(guard_of("Hookshot"), None);
     }

@@ -10,11 +10,11 @@ use crate::start_items::pool::JUNK;
 use crate::world::{LocId, Placement, World};
 
 pub const MODE: &str = "key_rings";
-pub const MODE_NUM: u16 = 250;
+pub const MODE_NUM: u16 = 260;
 pub const COUNT: &str = "key_rings_count";
-pub const COUNT_NUM: u16 = 251;
+pub const COUNT_NUM: u16 = 261;
 pub const PICK: &str = "key_rings_dungeons";
-pub const PICK_NUM: u16 = 252;
+pub const PICK_NUM: u16 = 262;
 pub const SMALL: &str = "shuffle_smallkeys";
 pub const KIND: &str = "SmallKeyRing";
 pub const KEY_KIND: &str = "SmallKey";

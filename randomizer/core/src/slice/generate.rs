@@ -1393,6 +1393,7 @@ mod tests {
             all.extend_from_slice(pairs);
             let mut s: Settings = with(&all);
             s.set(crate::open_world::TIME, Value::Bool(false)).unwrap();
+            s.set(crate::bombchu_bag::SETTING, Value::s("one")).unwrap();
             let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap();
             got.insert(seed.to_string(), format!("{} {:016x}", g.seed_file.placements.len(), digest(&g.seed_file.placements)));
         }
@@ -1620,6 +1621,7 @@ mod tests {
             s.set(crate::open_world::TIME, Value::Bool(false)).unwrap();
             s.set(crate::deku_bridge::KEY, Value::Bool(false)).unwrap();
             // The defaults these strings were written with.
+            s.set(crate::bombchu_bag::SETTING, Value::s("one")).unwrap();
             s.set("shuffle_boss_hearts", Value::Bool(false)).unwrap();
             s.set(crate::flow_extra::SETTING, Value::Bool(false)).unwrap();
             s.set(crate::qol::NAVI, Value::s("off")).unwrap();
@@ -1651,6 +1653,7 @@ mod tests {
         let d: Data = Data::load().unwrap();
         let mut hives: Settings = Settings::default();
         crate::slice::pick::shuffle_both(&mut hives);
+        hives.set(crate::bombchu_bag::SETTING, Value::s("one")).unwrap();
         hives.set(crate::pot_slice::plan::HIVES, Value::Bool(true)).unwrap();
         let mut both: Settings = hives.clone();
         both.set("shuffle_pots", Value::s("all")).unwrap();
