@@ -377,11 +377,10 @@ fn soul_text(m: &mut Msbt, p: &Pack, own: &str, english: bool) -> Res<()> {
     Ok(())
 }
 
-fn tcg_text(m: &mut Msbt, own: &str) -> Res<()> {
-    m.put_markup(&format!("{own}_Name"), crate::slice::tcg_keys::KEY_ITEM)?;
-    m.put_markup(&format!("{own}_GetMessage"), crate::slice::tcg_keys::GET_TEXT)?;
-    m.put_markup(&format!("{own}_GetCaption"), crate::slice::tcg_keys::GET_TEXT)?;
-    m.put_markup(&crate::shelf::text::caption(own), crate::slice::tcg_keys::SHELF_TEXT)?;
+fn tcg_text(m: &mut Msbt, own: &str, english: bool) -> Res<()> {
+    let (name, get): (Vec<Tok>, Vec<Tok>) = crate::slice::tcg_keys::key_texts(m, english, false)?;
+    m.put_tokens(&format!("{own}_Name"), &name)?;
+    m.put_tokens(&format!("{own}_GetMessage"), &get)?;
     Ok(())
 }
 
@@ -394,7 +393,7 @@ pub fn put_texts(m: &mut Msbt, places: &Msbt, own: &str, p: Pack, english: bool)
     if p.kind == Kind::Soul {
         soul_text(m, &p, own, english)?;
     } else if p.kind == Kind::Tcg {
-        tcg_text(m, own)?;
+        tcg_text(m, own, english)?;
     } else {
         let item: Vec<Tok> = text_of(m, &format!("{v}_Name"))?;
         let place: Vec<Tok> = text_of(places, place_label(p.dungeon))?;
@@ -823,14 +822,16 @@ mod tests {
             for sfx in ["_Name", "_GetMessage", "_GetCaption"] {
                 assert!(m.raw(&format!("{TCG_NAME}{sfx}")).is_some(), "{l} {sfx}");
             }
-            assert!(m.raw(&crate::shelf::text::caption(TCG_NAME)).is_some(), "{l} shelf caption");
-            assert_eq!(msbt::to_markup(&m.text(&format!("{TCG_NAME}_Name")).unwrap()), "Small Key (Treasure Chest Game)", "{l}");
+            let vm: Msbt = msbt_of(&sarc::parse(&raw).unwrap(), NAMES).unwrap();
+            let (name, get): (Vec<Tok>, Vec<Tok>) = crate::slice::tcg_keys::key_texts(&vm, is_english(&l), false).unwrap();
+            assert_eq!(msbt::to_markup(&m.text(&format!("{TCG_NAME}_Name")).unwrap()), msbt::to_markup(&name), "{l}");
+            assert_eq!(msbt::to_markup(&m.text(&format!("{TCG_NAME}_GetMessage")).unwrap()), msbt::to_markup(&get), "{l}");
+            if is_english(&l) {
+                assert_eq!(msbt::to_markup(&name), "Small Key (Treasure Chest Game)", "{l}");
+            }
             let cap: String = msbt::to_markup(&m.text(&format!("{TCG_NAME}_GetCaption")).unwrap());
             let small: String = msbt::to_markup(&m.text("Item_Dungeon_SmallKey_GetCaption").unwrap());
-            assert_ne!(cap, small, "{l}: the get caption is the dungeon small key's");
-            for lab in [format!("{TCG_NAME}_GetMessage"), format!("{TCG_NAME}_GetCaption"), format!("{TCG_NAME}_ShopCaption")] {
-                assert_eq!(msbt::to_markup(&m.text(&lab).unwrap()), "You got a Treasure Chest Game Key!", "{l} {lab}");
-            }
+            assert_eq!(cap, small, "{l}: the get caption is not the dungeon small key's");
             n += 1;
         }
         assert!(n > 0);

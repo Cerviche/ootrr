@@ -113,10 +113,6 @@ fn ask(name: String) -> Cont {
 
 pub const PACK_TAG: &str = "Market";
 
-pub const GET_TEXT: &str = "You got a Treasure Chest Game Key!";
-
-pub const SHELF_TEXT: &str = "You got a Treasure Chest Game Key!";
-
 pub fn doors(f: &mut Flow, end: u16) -> Res<u16> {
     let (qa, qi): (u16, u16) = query_slot(f, HOLDER, ASK)?;
     let (sa, si): (u16, u16) = action_slot(f, HOLDER, SET)?;
@@ -335,14 +331,14 @@ pub fn gate_doors(y: &mut Byml) -> Res<usize> {
     Ok(n)
 }
 
-pub fn set_view(y: &mut Byml, hash: u64, actor: &str) -> usize {
+pub fn set_view(y: &mut Byml, hash: u64, actor: &str, item: &str) -> usize {
     if !ROOMS.contains(&hash) {
         return 0;
     }
     let Some(list) = y.root.get_mut("Actors").and_then(|a| a.as_arr_mut()) else {
         return 0;
     };
-    let view: String = if actor == KEY_ACTOR { KEY_ACTOR.to_string() } else { crate::slice::treasure::view_of(actor) };
+    let view: String = if actor == KEY_ACTOR { KEY_ACTOR.to_string() } else { crate::slice::treasure::view_for(actor, item) };
     let mut n: usize = 0;
     for a in list.iter_mut().filter(|a| hash_of(a) == Some(hash)) {
         let Some(d) = a.get_mut("Dynamic") else {
@@ -412,7 +408,17 @@ pub const KEY_NAME: &str = "Obj_MiniGame_SmallKey_Name";
 
 pub const KEY_GET: &str = "Obj_MiniGame_SmallKey_GetMessage";
 
-fn key_text(raw: &[u8]) -> Res<Vec<u8>> {
+pub const PLACE: &str = "Treasure Chest Game";
+
+pub const COUNT_PLACE: &str = "FinalBattleField";
+
+pub fn key_texts(names: &crate::msbt::Msbt, english: bool, count: bool) -> Res<(Vec<crate::msbt::Tok>, Vec<crate::msbt::Tok>)> {
+    let item: Vec<crate::msbt::Tok> = crate::dungeon_text::name(names, &format!("{}_Name", crate::dungeon_packs::Kind::Tcg.vanilla()))?;
+    let place: Vec<crate::msbt::Tok> = crate::msbt::from_markup(PLACE)?;
+    Ok((crate::dungeon_packs::title(&item, &place)?, crate::dungeon_text::compose_counted(PACK_TAG, count.then_some(COUNT_PLACE), &item, &place, english)?))
+}
+
+fn key_text(raw: &[u8], english: bool) -> Res<Vec<u8>> {
     let mut es: Vec<crate::sarc::Entry> = crate::sarc::parse(raw)?;
     let names: &str = crate::dungeon_text::NAMES;
     let e: &crate::sarc::Entry = crate::sarc::get(&es, names).ok_or_else(|| Error::Msg(format!("tcg keys: the language archive has no {names}, the game files differ")))?;
@@ -422,15 +428,17 @@ fn key_text(raw: &[u8]) -> Res<Vec<u8>> {
             return Err(Error::Msg(format!("tcg keys: the language archive has no {l}, the game files differ")));
         }
     }
-    m.put_markup(KEY_NAME, KEY_ITEM)?;
-    m.put_markup(KEY_GET, GET_TEXT)?;
+    let (name, get): (Vec<crate::msbt::Tok>, Vec<crate::msbt::Tok>) = key_texts(&m, english, true)?;
+    m.put_tokens(KEY_NAME, &name)?;
+    m.put_tokens(KEY_GET, &get)?;
     crate::sarc::set(&mut es, names, m.write()?);
     crate::sarc::write(&es)
 }
 
 pub fn stage_key_text(rf: &mut Romfs, outs: &mut Vec<Out>) -> Res<()> {
     for l in crate::hints::languages(rf)? {
-        crate::dungeon_grant::merge(rf, outs, &l, key_text)?;
+        let english: bool = crate::dungeon_text::is_english(&l);
+        crate::dungeon_grant::merge(rf, outs, &l, |raw: &[u8]| key_text(raw, english))?;
     }
     Ok(())
 }
@@ -1875,12 +1883,12 @@ mod tests {
     #[test]
     fn set_view_on_a_room_chest_sets_the_view_and_turns_off_repeat_open() {
         let mut y: Byml = hand_market();
-        assert_eq!(set_view(&mut y, ROOMS[0], "Item_Hammer"), 1);
+        assert_eq!(set_view(&mut y, ROOMS[0], "Item_Hammer", ""), 1);
         let d: Node = dyn_of(&y, ROOMS[0]);
         assert_eq!(ntext(&d, crate::slice::treasure::VIEW), crate::slice::treasure::view_of("Item_Hammer"));
         assert_eq!(d.get(crate::slice::treasure::REPEAT_OPEN), Some(&Node::Bool(false)));
         let mut k: Byml = hand_market();
-        assert_eq!(set_view(&mut k, ROOMS[0], KEY_ACTOR), 1);
+        assert_eq!(set_view(&mut k, ROOMS[0], KEY_ACTOR, ""), 1);
         assert_eq!(ntext(&dyn_of(&k, ROOMS[0]), crate::slice::treasure::VIEW), KEY_ACTOR);
         assert_eq!(dyn_of(&k, ROOMS[0]).get(crate::slice::treasure::REPEAT_OPEN), Some(&Node::Bool(false)));
     }
@@ -1889,9 +1897,9 @@ mod tests {
     fn set_view_outside_the_room_chests_changes_nothing() {
         let old: Byml = hand_market();
         let mut y: Byml = old.clone();
-        assert_eq!(set_view(&mut y, crate::slice::treasure::FIRST, "Item_Hammer"), 0);
-        assert_eq!(set_view(&mut y, OTHER, "Item_Hammer"), 0);
-        assert_eq!(set_view(&mut y, DOORS[0], "Item_Hammer"), 0);
+        assert_eq!(set_view(&mut y, crate::slice::treasure::FIRST, "Item_Hammer", ""), 0);
+        assert_eq!(set_view(&mut y, OTHER, "Item_Hammer", ""), 0);
+        assert_eq!(set_view(&mut y, DOORS[0], "Item_Hammer", ""), 0);
         assert_eq!(y, old);
     }
 
@@ -1949,7 +1957,7 @@ mod tests {
         let Some(r) = real() else { return };
         for (i, h) in ROOMS.iter().enumerate() {
             let mut y: Byml = game_market(&r);
-            assert_eq!(set_view(&mut y, *h, "Item_Hammer"), 1, "{}", room_name(i));
+            assert_eq!(set_view(&mut y, *h, "Item_Hammer", ""), 1, "{}", room_name(i));
             let d: Node = dyn_of(&y, *h);
             assert_eq!(ntext(&d, crate::slice::treasure::VIEW), "Item_Hammer", "{}", room_name(i));
             assert_eq!(d.get(crate::slice::treasure::REPEAT_OPEN), Some(&Node::Bool(false)), "{}", room_name(i));
@@ -2097,7 +2105,7 @@ mod tests {
             assert_eq!(ntext(&d, "Drop__DropActor"), want, "{name} holding {placed}");
             assert!(!ntext(&d, "GetEventName").starts_with(ROOM_EVENT), "{name} still starts {}", ntext(&d, "GetEventName"));
             assert_eq!(d.get(crate::slice::treasure::REPEAT_OPEN), Some(&Node::Bool(false)), "{name}");
-            let view: String = if want == KEY_ACTOR { KEY_ACTOR.to_string() } else { crate::slice::treasure::view_of(&want) };
+            let view: String = if want == KEY_ACTOR { KEY_ACTOR.to_string() } else { crate::slice::treasure::view_for(&want, placed) };
             assert_eq!(ntext(&d, crate::slice::treasure::VIEW), view, "{name}");
         }
         for (i, a) in pins {
@@ -3392,7 +3400,6 @@ mod tests {
         assert_eq!(cases.iter().map(|c| (c.val, c.ev)).collect::<Vec<(u32, u16)>>(), want);
     }
 
-    const ONE_LINE: &str = "You got a Treasure Chest Game Key!";
     const FULL_NAME: &str = "Small Key (Treasure Chest Game)";
     const MINI_NAME: &str = "Obj_MiniGame_SmallKey_Name";
     const MINI_GET: &str = "Obj_MiniGame_SmallKey_GetMessage";
@@ -3404,10 +3411,35 @@ mod tests {
     const GET_CAP: &str = "ActorMsg/PouchContent:Obj_MiniGame_SmallKey_GetCaption";
     const SECOND_CAP: &str = "ActorMsg/PouchContent:Obj_MiniGame_SmallKey_SecondGetCaption";
 
+    fn want_texts(van: &[u8], l: &str) -> (String, String) {
+        let vm: crate::msbt::Msbt = msbt_in(van, crate::dungeon_text::NAMES);
+        let (n, g): (Vec<crate::msbt::Tok>, Vec<crate::msbt::Tok>) = key_texts(&vm, crate::dungeon_text::is_english(l), true).unwrap();
+        (crate::msbt::to_markup(&n), crate::msbt::to_markup(&g))
+    }
+
     #[test]
-    fn the_key_pack_get_message_and_shelf_caption_are_both_the_one_line() {
-        assert_eq!(GET_TEXT, ONE_LINE);
-        assert_eq!(SHELF_TEXT, ONE_LINE);
+    fn the_key_texts_read_like_a_dungeon_small_key_with_the_treasure_chest_game_as_its_place() {
+        let Some(r) = real() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let raw: Vec<u8> = rf.read_zs(USEN).unwrap();
+        let names: crate::msbt::Msbt = msbt_in(&raw, crate::dungeon_text::NAMES);
+        let places: crate::msbt::Msbt = msbt_in(&raw, crate::dungeon_text::PLACES);
+        let (name, get): (Vec<crate::msbt::Tok>, Vec<crate::msbt::Tok>) = key_texts(&names, true, false).unwrap();
+        assert_eq!(crate::msbt::to_markup(&name), FULL_NAME);
+        let item: Vec<crate::msbt::Tok> = crate::dungeon_text::name(&names, "Item_Dungeon_SmallKey_Name").unwrap();
+        let fire: Vec<crate::msbt::Tok> = crate::dungeon_text::name(&places, crate::dungeon_text::place_label("FireTemple")).unwrap();
+        let fire_get: String = crate::msbt::to_markup(&crate::dungeon_text::compose("FireTemple", &item, &fire, true, false).unwrap());
+        let fire_name: String = crate::msbt::to_markup(&fire);
+        assert!(fire_get.contains(&fire_name), "{fire_get}");
+        assert_eq!(crate::msbt::to_markup(&get), fire_get.replace(&fire_name, PLACE));
+        assert!(crate::msbt::to_markup(&get).starts_with("You got a "), "{}", crate::msbt::to_markup(&get));
+        let (_, counted): (Vec<crate::msbt::Tok>, Vec<crate::msbt::Tok>) = key_texts(&names, true, true).unwrap();
+        let fire_counted: String = crate::msbt::to_markup(&crate::dungeon_text::compose("FireTemple", &item, &fire, true, true).unwrap());
+        let fire_tag: String = crate::dungeon_text::count_tag("FireTemple").unwrap();
+        let own_tag: String = crate::dungeon_text::count_tag(COUNT_PLACE).unwrap();
+        assert_eq!(crate::msbt::to_markup(&counted), fire_counted.replace(&fire_name, PLACE).replace(&fire_tag, &own_tag));
+        assert!(crate::msbt::to_markup(&counted).contains("Small Keys held for that place: "), "{}", crate::msbt::to_markup(&counted));
+        assert_eq!(format!("DungeonInfo.{COUNT_PLACE}.SmallKeyNum"), COUNT);
     }
 
     fn msbt_in(raw: &[u8], name: &str) -> crate::msbt::Msbt {
@@ -3450,8 +3482,12 @@ mod tests {
             let m: crate::msbt::Msbt = crate::msbt::parse(data).unwrap();
             assert_eq!(&m.write().unwrap(), data, "{l}: the names file does not rewrite byte for byte");
             let vm: crate::msbt::Msbt = msbt_in(&van, crate::dungeon_text::NAMES);
-            assert_eq!(markup(&m, MINI_NAME), FULL_NAME, "{l}");
-            assert_eq!(markup(&m, MINI_GET), ONE_LINE, "{l}");
+            let (wn, wg): (String, String) = want_texts(&van, l);
+            assert_eq!(markup(&m, MINI_NAME), wn, "{l}");
+            assert_eq!(markup(&m, MINI_GET), wg, "{l}");
+            if crate::dungeon_text::is_english(l) {
+                assert_eq!(wn, FULL_NAME, "{l}");
+            }
             assert_eq!(label_names(&m), label_names(&vm), "{l}: labels added or lost");
             for n in label_names(&vm).iter().filter(|n| n.as_str() != MINI_NAME && n.as_str() != MINI_GET) {
                 assert_eq!(m.raw(n), vm.raw(n), "{l}: {n} changed");
@@ -3498,8 +3534,9 @@ mod tests {
         for l in &ls {
             let raw: Vec<u8> = mod_raw(&mut rf, &x.b, l).unwrap_or_else(|| panic!("the mod has no {l}"));
             let m: crate::msbt::Msbt = msbt_in(&raw, crate::dungeon_text::NAMES);
-            assert_eq!(markup(&m, MINI_NAME), FULL_NAME, "{l}");
-            assert_eq!(markup(&m, MINI_GET), ONE_LINE, "{l}");
+            let (wn, wg): (String, String) = want_texts(&rf.read_zs(l).unwrap(), l);
+            assert_eq!(markup(&m, MINI_NAME), wn, "{l}");
+            assert_eq!(markup(&m, MINI_GET), wg, "{l}");
         }
     }
 
@@ -3548,7 +3585,8 @@ mod tests {
             let raw: Vec<u8> = mod_raw(&mut rf, &x.b, l).unwrap_or_else(|| panic!("the mod has no {l}"));
             let m: crate::msbt::Msbt = msbt_in(&raw, ENEMY_MSG);
             let t: String = markup(&m, SCRUB_LABEL);
-            assert!(t.contains(FULL_NAME), "{l}: {t}");
+            let (wn, _): (String, String) = want_texts(&rf.read_zs(l).unwrap(), l);
+            assert!(t.contains(&wn), "{l}: {t}");
         }
     }
 
