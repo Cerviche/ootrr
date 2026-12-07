@@ -581,7 +581,7 @@ const SCRUBS: View = View {
 const SCRUB_PRICES: View = View {
     id: "scrub_prices",
     label: "Scrubs Prices",
-    tip: "Vanilla - The usual price.\n\nCheap Balanced - 0 to 95 rupees.\n\nFixed - The price set below.\n\nBalanced, Range and Set By Wallet aren't built yet.",
+    tip: "Vanilla - The usual price.\n\nCheap Balanced - 0 to 95 rupees.\n\nFixed - The price set below.\n\nSet By Wallet - Each price needs a wallet picked by the weights on the Set By Wallet prices page. Only scrubs with a single sale. Scrubs with a menu keep their price.\n\nBalanced and Range aren't built yet. Untested in game.",
     kind: Kind::Pick,
     opts: &[
         yes("Vanilla", "vanilla"),
@@ -589,7 +589,7 @@ const SCRUB_PRICES: View = View {
         missing("Balanced"),
         yes("Fixed", "fixed"),
         missing("Range"),
-        missing("Set By Wallet"),
+        yes("Set By Wallet", "wallet"),
     ],
 };
 
@@ -604,7 +604,7 @@ const SCRUB_FIXED: View = View {
 const MERCHANT_PRICES: View = View {
     id: "merchant_prices",
     label: "Merchant Prices",
-    tip: "Vanilla - The usual price.\n\nCheap Balanced - 0 to 95 rupees.\n\nFixed - The price set below.\n\nBalanced, Range and Set By Wallet aren't built yet.",
+    tip: "Vanilla - The usual price.\n\nCheap Balanced - 0 to 95 rupees.\n\nFixed - The price set below.\n\nSet By Wallet - Each price needs a wallet picked by the weights on the Set By Wallet prices page.\n\nBalanced and Range aren't built yet. Untested in game.",
     kind: Kind::Pick,
     opts: &[
         yes("Vanilla", "vanilla"),
@@ -612,7 +612,7 @@ const MERCHANT_PRICES: View = View {
         missing("Balanced"),
         yes("Fixed", "fixed"),
         missing("Range"),
-        missing("Set By Wallet"),
+        yes("Set By Wallet", "wallet"),
     ],
 };
 
@@ -627,7 +627,7 @@ const MERCHANT_FIXED: View = View {
 const FAIRY_PRICES: View = View {
     id: "fairy_prices",
     label: "Great Fairy Prices",
-    tip: "What Great Fairies ask for.\n\nVanilla - Their usual offering.\n\nCheap Balanced - 0 to 95 rupees.\n\nFixed - The price set below.\n\nBalanced, Range and Set By Wallet aren't built yet.",
+    tip: "What Great Fairies ask for.\n\nVanilla - Their usual offering.\n\nCheap Balanced - 0 to 95 rupees.\n\nFixed - The price set below.\n\nSet By Wallet - Each price needs a wallet picked by the weights on the Set By Wallet prices page.\n\nBalanced and Range aren't built yet. Untested in game.",
     kind: Kind::Pick,
     opts: &[
         yes("Vanilla", "vanilla"),
@@ -635,7 +635,7 @@ const FAIRY_PRICES: View = View {
         missing("Balanced"),
         yes("Fixed", "fixed"),
         missing("Range"),
-        missing("Set By Wallet"),
+        yes("Set By Wallet", "wallet"),
     ],
 };
 
@@ -663,7 +663,7 @@ const MERCHANTS: View = View {
 const SHOPSANITY: View = View {
     id: "shuffle_shops",
     label: "Shopsanity",
-    tip: "Off - Shops sell their usual items.\n\n0 Items - Shop items are shuffled between shops.\n\n1-4 Items - Also 1 to 4 special deals per shop.\n\nRandom - Also 0 to 4 special deals per shop.\n\nA special deal sells a random item once.",
+    tip: "Off - Shops sell their usual items.\n\n0 Items - Shop items are shuffled between shops.\n\n1-8 Items - Also 1 to 8 special deals per shop. From 5, some refills (bugs, fish, blue fire, potions) may not be sold anywhere. At 8 only one Bombchu shelf in the Bombchu Shop is not a deal.\n\nRandom - Also 0 to 8 special deals per shop, the Bombchu Shop at most 7 and the Kokiri Shop at least one.\n\nA special deal sells a random item once. Untested in game.",
     kind: Kind::Pick,
     opts: &[
         yes("Off", "off"),
@@ -672,6 +672,10 @@ const SHOPSANITY: View = View {
         yes("2 Items", "deals_2"),
         yes("3 Items", "deals_3"),
         yes("4 Items", "deals_4"),
+        yes("5 Items", "deals_5"),
+        yes("6 Items", "deals_6"),
+        yes("7 Items", "deals_7"),
+        yes("8 Items", "deals_8"),
         yes("Random", "random"),
     ],
 };
@@ -693,9 +697,9 @@ Progressive Bag - Not available yet.",
 const SHOPSANITY_PRICES: View = View {
     id: "shopsanity_prices",
     label: "Shopsanity Prices",
-    tip: "What special deals cost.\n\nAffordable - 10 rupees each.\n\nCheap - Up to 95 rupees.\n\nAdult Wallet - Up to 500 rupees.\n\nGiant's Wallet - Up to 995 rupees.",
+    tip: "What special deals cost.\n\nAffordable - 10 rupees each.\n\nCheap - Up to 95 rupees.\n\nAdult Wallet - Up to 500 rupees.\n\nGiant's Wallet - Up to 995 rupees.\n\nSet By Wallet - Each deal needs a wallet picked by the weights on the Set By Wallet prices page. Untested in game.",
     kind: Kind::Pick,
-    opts: &[yes("Affordable", "affordable"), yes("Cheap", "cheap"), yes("Adult Wallet", "adult"), yes("Giant's Wallet", "giant")],
+    opts: &[yes("Affordable", "affordable"), yes("Cheap", "cheap"), yes("Adult Wallet", "adult"), yes("Giant's Wallet", "giant"), yes("Set By Wallet", "wallet")],
 };
 
 const LOCATIONS_TAB: &[PortSection] = &[
@@ -851,9 +855,36 @@ pub const MENU: &[Page] = &[
         ],
     },
     Page { id: "cosmetics", label: "Cosmetics", heading: GAMEPLAY, sections: &[sec("Looks", &["mega_like_likes"])] },
+    Page { id: "prizes", label: "Minigame prizes", heading: IN_DEV, sections: &[sec("Prize text", &["prize_text", "prize_reveal"])] },
+    Page { id: "sleeping_waterfall", label: "Sleeping Waterfall", heading: IN_DEV, sections: &[sec("Area Access", &["sleeping_waterfall"])] },
+    Page { id: "boss_souls", label: "Boss Souls", heading: IN_DEV, sections: &[sec("Boss Souls", &[crate::boss_souls::SETTING, crate::boss_souls::GANON_SETTING])] },
+    Page {
+        id: "triforce_hunt",
+        label: "Triforce Hunt",
+        heading: IN_DEV,
+        sections: &[sec("Triforce Hunt", &["triforce_hunt", "triforce_count_per_world", "triforce_goal_per_world", crate::triforce::GANON_SETTING, crate::triforce::BRIDGE_COUNT, crate::triforce::LACS_COUNT])],
+    },
+    Page {
+        id: "skull_repeat",
+        label: "Skulltula Repeat Reward",
+        heading: IN_DEV,
+        sections: &[sec("Skulltula Repeat Reward", &[crate::skull_repeat::SETTING, crate::skull_repeat::TOKENS, crate::skull_repeat::SHOPS])],
+    },
+    Page { id: "child_wallet", label: "Child wallet", heading: IN_DEV, sections: &[sec("Child wallet", &[crate::child_wallet::SETTING])] },
+    Page {
+        id: "wallet_prices",
+        label: "Set By Wallet prices",
+        heading: IN_DEV,
+        sections: &[
+            sec("Shops", &["shop_wallet_none", "shop_wallet_child", "shop_wallet_adult", "shop_wallet_giant", "shop_wallet_affordable"]),
+            sec("Scrubs", &["scrub_wallet_none", "scrub_wallet_child", "scrub_wallet_adult", "scrub_wallet_giant", "scrub_wallet_affordable"]),
+            sec("Merchants", &["merchant_wallet_none", "merchant_wallet_child", "merchant_wallet_adult", "merchant_wallet_giant", "merchant_wallet_affordable"]),
+            sec("Great Fairies", &["fairy_wallet_none", "fairy_wallet_child", "fairy_wallet_adult", "fairy_wallet_giant", "fairy_wallet_affordable"]),
+        ],
+    },
+    Page { id: "sot_swap", label: "Song of Time Age Swap", heading: IN_DEV, sections: &[sec("Song of Time Age Swap", &[crate::sot_swap::SETTING])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names", crate::difficulty::ONE_HIT]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];
-
 pub fn problems(sch: &Schema) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut placed: Set<&str> = Set::new();
@@ -1396,6 +1427,84 @@ mod tests {
             }
         }
         assert_eq!((shown, hid), (0, 1));
+    }
+
+    fn view_of(j: &Json, id: &str) -> Json {
+        let vs: Vec<(String, Json)> = json_views(j);
+        let hits: Vec<&(String, Json)> = vs.iter().filter(|(x, _)| x == id).collect();
+        assert_eq!(hits.len(), 1, "{id}");
+        hits[0].1.clone()
+    }
+
+    #[test]
+    fn the_wallet_settings_sit_on_the_set_by_wallet_prices_page_under_in_dev() {
+        let p: &Page = MENU.iter().find(|p| p.id == "wallet_prices").unwrap();
+        assert_eq!(p.label, "Set By Wallet prices");
+        assert_eq!(p.heading, IN_DEV);
+        let labels: Vec<&str> = p.sections.iter().map(|s| s.label).collect();
+        assert_eq!(labels, vec!["Shops", "Scrubs", "Merchants", "Great Fairies"]);
+        for (s, key) in p.sections.iter().zip(["shop", "scrub", "merchant", "fairy"]) {
+            let want: Vec<String> = ["none", "child", "adult", "giant", "affordable"].iter().map(|k| format!("{key}_wallet_{k}")).collect();
+            let got: Vec<String> = s.ids.iter().map(|x| x.to_string()).collect();
+            assert_eq!(got, want, "{}", s.label);
+        }
+        let on_page: Vec<&str> = p.sections.iter().flat_map(|s| s.ids.iter().copied()).collect();
+        for n in 263..=282u16 {
+            let s: &super::super::model::Setting = schema().by_num(n).unwrap_or_else(|| panic!("no setting {n}"));
+            assert!(on_page.contains(&s.id.as_str()), "{n} {}", s.id);
+        }
+        assert_eq!(problems(schema()), Vec::<String>::new());
+        let j: Json = menu_json(schema());
+        let page: &Json = j.as_arr().unwrap().iter().find(|x| x.get("id").and_then(|v| v.as_str()) == Some("wallet_prices")).unwrap();
+        assert_eq!(page.get("heading").and_then(|v| v.as_str()), Some(IN_DEV));
+    }
+
+    #[test]
+    fn the_shopsanity_view_lists_off_0_to_8_items_and_random_all_live() {
+        let j: Json = menu_json(schema());
+        let rows: Vec<(String, String, bool)> = opt_rows(&view_of(&j, "shuffle_shops")).into_iter().map(|(l, o, _, live, _)| (l, o, live)).collect();
+        let want: Vec<(String, String, bool)> = [
+            ("Off", "off"),
+            ("0 Items", "shuffle"),
+            ("1 Item", "deals_1"),
+            ("2 Items", "deals_2"),
+            ("3 Items", "deals_3"),
+            ("4 Items", "deals_4"),
+            ("5 Items", "deals_5"),
+            ("6 Items", "deals_6"),
+            ("7 Items", "deals_7"),
+            ("8 Items", "deals_8"),
+            ("Random", "random"),
+        ]
+        .iter()
+        .map(|(l, o)| (l.to_string(), o.to_string(), true))
+        .collect();
+        assert_eq!(rows, want);
+    }
+
+    #[test]
+    fn each_price_view_has_a_live_set_by_wallet_option_and_none_is_not_built() {
+        let j: Json = menu_json(schema());
+        for id in ["shopsanity_prices", "scrub_prices", "merchant_prices", "fairy_prices"] {
+            let rows: Vec<(String, String, String, bool, String)> = opt_rows(&view_of(&j, id));
+            let hits: Vec<&(String, String, String, bool, String)> = rows.iter().filter(|r| r.0 == "Set By Wallet").collect();
+            assert_eq!(hits.len(), 1, "{id}: {rows:?}");
+            assert_eq!((hits[0].1.as_str(), hits[0].3), ("wallet", true), "{id}");
+            assert!(schema().get(id).unwrap().choice_index("wallet").is_some(), "{id}");
+        }
+        for (id, v) in json_views(&j) {
+            for (label, _, _, live, _) in opt_rows(&v) {
+                assert!(!(label == "Set By Wallet" && !live), "{id} lists Set By Wallet as not built");
+            }
+        }
+    }
+
+    #[test]
+    fn the_shop_and_price_view_tips_end_untested_in_game_with_no_semicolon_or_em_dash() {
+        for v in [&SHOPSANITY, &SHOPSANITY_PRICES, &SCRUB_PRICES, &MERCHANT_PRICES, &FAIRY_PRICES] {
+            assert!(v.tip.ends_with("Untested in game."), "{}: {}", v.id, v.tip);
+            assert!(!v.tip.contains(';') && !v.tip.contains('\u{2014}'), "{}: {}", v.id, v.tip);
+        }
     }
 
     #[test]

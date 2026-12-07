@@ -17,6 +17,7 @@ pub type Rule = fn(&Spot) -> Option<bool>;
 
 /// The rules the settings ask for: they stay when every item may go everywhere.
 pub const SETTING_RULES: [(&str, Rule); 9] = [
+    ("the child wallet off pickup spots", crate::child_wallet::spot),
     ("door items off saria's gift on an adult start", saria),
     ("ganon's boss key on the light arrows cutscene", lacs_key),
     ("dungeon rewards at the end of dungeons", end_of_dungeons),
@@ -286,6 +287,36 @@ mod tests {
         assert!(generate_data(&d, &closed, "plando key", &o).is_ok());
     }
 
+    fn loose(child: bool) -> Settings {
+        let v: &str = if child { "true" } else { "false" };
+        with(&[("shuffle_pots", "all"), ("shuffle_crates", "all"), ("shuffle_freestanding_items", "all"), ("shuffle_skulltulas", "all"), (crate::child_wallet::SETTING, v)])
+    }
+
+    fn wallet_verdicts(child: bool) -> Vec<(String, u8, Option<bool>, Option<bool>)> {
+        let s: Settings = loose(child);
+        let d: Data = crate::child_wallet::load(&s).unwrap();
+        let p: Plan = crate::slice::support::plan(&s).unwrap();
+        let w: World = crate::slice::logic::world_with(&d, &p.logic()).unwrap();
+        let free: Vec<crate::world::LocId> = crate::slice::pick::pick(&d, &w, &p).free;
+        let it: crate::logic_items::ItemId = w.item("Progressive Wallet").unwrap();
+        let mut out: Vec<(String, u8, Option<bool>, Option<bool>)> = Vec::new();
+        for l in free {
+            let name: &str = &w.locs[l].name;
+            let kind: u8 = if crate::boss_souls::carrier::lost(&d, name) {
+                1
+            } else if d.cat.by_name(name).is_some_and(crate::slice::pickups::is_world) {
+                2
+            } else if crate::slice::skulls::is_skull(&d, name) {
+                3
+            } else if d.cat.by_name(name).is_some_and(|c| c.kind == "chest") {
+                4
+            } else {
+                continue;
+            };
+            let spot: super::Spot = super::Spot { d: &d, w: &w, p: &p, it, l, name, item: "Progressive Wallet" };
+            out.push((name.to_string(), kind, super::SETTING_RULES[0].1(&spot), super::setting_verdict(&spot)));
+      }
+      
     const SARIA_ITEMS: [&str; 8] = ["Song of Time", "Ocarina", "Zeldas Lullaby", "Progressive Hookshot", "Bomb Bag", "Rupee (1)", "Kokiri Sword", "Time Travel"];
 
     fn saria_answers(s: &Settings) -> Vec<(String, String, Option<bool>)> {
@@ -305,6 +336,27 @@ mod tests {
         out
     }
 
+    #[test]
+    fn the_child_wallet_rule_comes_first_and_keeps_wallets_off_pots_crates_freestanding_and_skulltula_spots() {
+        assert_eq!(super::SETTING_RULES.len(), 9);
+        let on: Vec<(String, u8, Option<bool>, Option<bool>)> = wallet_verdicts(true);
+        for k in 1..=4u8 {
+            assert!(on.iter().any(|x| x.1 == k), "no spot of kind {k}");
+        }
+        for (name, kind, first, all) in &on {
+            if *kind == 4 {
+                assert_eq!(*first, None, "{name}");
+            } else {
+                assert_eq!(*first, Some(false), "{name}");
+                assert_eq!(*all, Some(false), "{name}");
+            }
+        }
+        let off: Vec<(String, u8, Option<bool>, Option<bool>)> = wallet_verdicts(false);
+        assert!(!off.is_empty());
+        for (name, _, first, _) in &off {
+            assert_eq!(*first, None, "{name}");
+        }
+    }
     fn door(age: &str, d: &str) -> Settings {
         with(&[("starting_age", age), ("door_of_time_condition", d)])
     }

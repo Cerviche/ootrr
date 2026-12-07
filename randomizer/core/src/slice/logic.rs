@@ -59,6 +59,10 @@ fn unique(files: Vec<Json>) -> Vec<Json> {
 const HEART_GOALS: [&str; 3] = ["bridge", "lacs_condition", "shuffle_ganon_bosskey"];
 
 pub fn spec(d: &Data, over: &[(&str, &str)]) -> Res<Spec> {
+    spec_with(d, over, &[])
+}
+
+pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     let mut s: Spec = Spec::from_bundle(SHIMS)?;
     s.settings = Settings::from_json(&parse(SETTINGS)?)?;
     for (k, v) in over {
@@ -78,10 +82,8 @@ pub fn spec(d: &Data, over: &[(&str, &str)]) -> Res<Spec> {
     if crate::key_rings::wanted(over) {
         s.counts_as = crate::key_rings::counts();
     }
-    match crate::skull_repeat::wallets_of(over) {
-        Some(m) => s.add_helpers(&crate::skull_repeat::gate(HELPERS, m))?,
-        None => s.add_helpers(HELPERS)?,
-    }
+    let child: bool = crate::child_wallet::wanted(over);
+    let skull: Option<u8> = crate::skull_repeat::wallets_of(over).map(|m| m + u8::from(child));
     if let Some(g) = crate::triforce::goal_rule(over) {
         s.goal = g;
     }
@@ -103,8 +105,17 @@ pub fn spec(d: &Data, over: &[(&str, &str)]) -> Res<Spec> {
     if let Some(n) = crate::skull_repeat::tokens_of(over) {
         crate::skull_repeat::apply(&mut files, n)?;
     }
-    if let Some(m) = crate::skull_repeat::wallets_of(over) {
-        crate::skull_repeat::gate_all(&mut files, m);
+    crate::wallet_prices::strip(&mut files, own)?;
+    let mut helpers: String = HELPERS.to_string();
+    if child {
+        crate::child_wallet::gate_all(&mut files, &mut helpers, own);
+    }
+    match skull {
+        Some(m) => {
+            s.add_helpers(&crate::skull_repeat::gate(&helpers, m))?;
+            crate::skull_repeat::gate_all(&mut files, m);
+        }
+        None => s.add_helpers(&helpers)?,
     }
     if crate::pot_slice::strict::wanted(over) {
         let mut base: Spec = s.clone();
@@ -127,9 +138,22 @@ pub fn world(d: &Data) -> Res<World> {
 /// A world with the shops left as they are. The vanilla shops still charge their vanilla prices
 /// (both tunics cost 600 rupees), so their slots need the same wallet rules a shuffled shop gets.
 pub fn world_with(d: &Data, over: &[(&str, &str)]) -> Res<World> {
-    let mut s: Spec = spec(d, over)?;
-    crate::shops::logic::patch(&mut s, &crate::shops::layout::home()?)?;
-    // The shop rules come after spec() opened the No Logic world, so open it again.
+    world_for(d, over, None, &[])
+}
+
+pub fn world_for(d: &Data, over: &[(&str, &str)], lay: Option<&crate::shops::Layout>, priced: &[(String, i32)]) -> Res<World> {
+    let own: Vec<&str> = priced.iter().map(|(n, _)| n.as_str()).collect();
+    let mut s: Spec = spec_with(d, over, &own)?;
+    let home: crate::shops::Layout;
+    let l: &crate::shops::Layout = match lay {
+        Some(l) => l,
+        None => {
+            home = crate::shops::layout::home()?;
+            &home
+        }
+    };
+    crate::shops::logic::patch(&mut s, l)?;
+    crate::wallet_prices::patch(&mut s, priced)?;
     if crate::slice::no_logic::wanted(over) {
         crate::slice::no_logic::open_all(&mut s.regions);
     }
@@ -568,6 +592,61 @@ mod tests {
         let rich: Search = explore(&w, &vanilla_place(&w, &d).unwrap(), &every);
         let bare: Search = explore(&w, &vanilla_without(&w, &d, &["Magic Meter"]), &without);
         assert!(reached(&bare) < reached(&rich));
+    }
+
+    const FOUNTAINS: [&str; 2] = ["Colossus Great Fairy Reward", "OGC Great Fairy Reward"];
+
+    #[test]
+    fn with_nothing_owned_the_two_wallet_fountains_keep_their_rules() {
+        let d: Data = Data::load().unwrap();
+        let plain: Spec = spec_with(&d, &[], &[]).unwrap();
+        let kid: Spec = spec_with(&d, &[(crate::child_wallet::LOGIC, "true")], &[]).unwrap();
+        for f in FOUNTAINS {
+            assert_eq!(crate::shops::logic::tests::rule_in(&plain, f), "can_play(Zeldas_Lullaby) and Progressive_Wallet", "{f}");
+            assert_eq!(crate::shops::logic::tests::rule_in(&kid, f), "can_play(Zeldas_Lullaby) and (Progressive_Wallet, 2)", "{f}");
+        }
+    }
+
+    #[test]
+    fn an_owned_wallet_fountain_loses_its_fixed_wallet_need_with_and_without_the_child_wallet() {
+        let d: Data = Data::load().unwrap();
+        for over in [vec![], vec![(crate::child_wallet::LOGIC, "true")]] {
+            let s: Spec = spec_with(&d, &over, &FOUNTAINS).unwrap();
+            for f in FOUNTAINS {
+                assert_eq!(crate::shops::logic::tests::rule_in(&s, f), "can_play(Zeldas_Lullaby)", "{over:?} {f}");
+            }
+        }
+    }
+
+    fn rule_hash(w: &World) -> u64 {
+        let t: String = w.locs.iter().map(|l| format!("{}|{}|{}|{:?}\n", l.name, l.rule.always, l.rule.never, l.rule.node)).collect();
+        crate::rng::Rng::from_text(&t).next_u64()
+    }
+
+    const WORLD_PINS: [u64; 8] = [
+        2996388919537988144, 12725889282804660095, 9324168325190743447, 9324168325190743447,
+        11566549178965622566, 11656926295352762324, 9324168325190743447, 9324168325190743447,
+    ];
+
+    #[test]
+    fn an_empty_priced_list_builds_the_same_rules_as_before() {
+        let d: Data = Data::load().unwrap();
+        let m: crate::shops::Layout = crate::shops::layout::make(
+            &crate::shops::plan::Opts { level: crate::shops::plan::Level::Deals(4), prices: crate::shops::plan::Prices::Weighted, min: 10, max: 300, kinds: crate::shops::plan::Kinds::default() },
+            "world pin",
+            crate::shops::layout::Room::any(64),
+        )
+        .unwrap();
+        let md: Data = crate::shops::logic::data_with(&d, &m).unwrap();
+        let nl: (&str, &str) = (crate::slice::no_logic::LOGIC_KEY, "true");
+        let c: (&str, &str) = (crate::child_wallet::LOGIC, "true");
+        let overs: [Vec<(&str, &str)>; 4] = [vec![], vec![nl], vec![c], vec![nl, c]];
+        let mut got: Vec<u64> = Vec::new();
+        for o in &overs {
+            got.push(rule_hash(&world_for(&d, o, None, &[]).unwrap()));
+            got.push(rule_hash(&world_for(&md, o, Some(&m), &[]).unwrap()));
+        }
+        assert_eq!(got, WORLD_PINS.to_vec());
     }
 
     #[test]

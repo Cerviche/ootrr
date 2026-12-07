@@ -183,8 +183,8 @@ pub fn build_for_with(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host
     let b: Built = crate::giver_test::story::after(&seed, romfs, load, mod_name, host, b)?;
     let b: Built = crate::giver_test::scrub::after(&seed, romfs, load, mod_name, host, b)?;
     let b: Built = crate::giver_test::spots::after(&seed, romfs, load, mod_name, host, b)?;
-    let on: bool = crate::slice::support::plan(&seed.settings()?.settings)?.full_wallet;
-    let mut b: Built = crate::full_wallet::after(on, romfs, load, mod_name, host, b)?;
+    let sp: crate::slice::support::Plan = crate::slice::support::plan(&seed.settings()?.settings)?;
+    let mut b: Built = crate::full_wallet::after(sp.full_wallet, sp.child_wallet, romfs, load, mod_name, host, b)?;
     if let Some(full) = &race {
         b.report = crate::race::build_report(&b.root, full);
         b.chests.clear();
@@ -209,6 +209,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         return Err(E::Msg(format!("this seed's {} is still random, generate the seed again to settle it", crate::start_age::SETTING)));
     }
     let d: Data = crate::bombchu_bag::pool::with(crate::slice::treasure::with(d, p.treasure), p.bag);
+    let d: Data = crate::child_wallet::with(d, p.child_wallet);
     let mut rf: Romfs = Romfs::open(romfs)?;
     let have: String = fingerprint(&rf, &d.scan.files)?;
     if have != seed.game {
@@ -871,6 +872,9 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     let mut key_outs: Vec<crate::staging::Out> = Vec::new();
     crate::key_colors::actor::stage(&mut rf, &work, &mut key_outs, colors)?;
+    if p.child_wallet {
+        crate::child_wallet::look::stage(&mut rf, &work, &mut key_outs)?;
+    }
     crate::pot_slice::twin::stage(&mut rf, &work, &mut key_outs, &twins)?;
     for o in key_outs {
         pk.write_romfs(&o.path, &o.z)?;

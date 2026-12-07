@@ -1,4 +1,5 @@
 use crate::bfevfl::flow::NONE;
+use crate::bool_exp::{tok, OP_BOOL, OP_NOT, OP_OR};
 use crate::boss_souls::{Boss, Mode};
 use crate::bfevfl::{Bf, Case, Cont, Entry, Event, Flow, Kind, Val};
 use crate::byml::{Byml, Node};
@@ -35,7 +36,6 @@ const ROW_ID: &str = "__RowId";
 const TEMPLATE_ROW: &str = "Work/Challenge/SubEvent_GetMelodySun.game__challenge__Challenge.gyml";
 const TEMPLATE_FLAG: &str = "Step_SubEvent_GetMelodySun";
 const TEMPLATE_TEXT: &str = "ChallengeMsg/Info_Meet_DekuTree.msbt";
-const EXP_TEMPLATE: &str = "SageOfForest_IsCompleted_Exp";
 const ANY_FLAG: &str = "IsGet.Weapon_Sword_Kokiri";
 const ALWAYS: &str = "OOTRR_Keys_Always_Exp";
 const DESCRIPTION: &str = "Total keys earned for this location.";
@@ -56,9 +56,6 @@ const PREFIX: &str = "OOTRRKeys";
 const CHECKLIST_KEYS: [&str; 3] = ["NextActionContent", "UseNextActionContentStep", "IsDisplayGameDataFalse"];
 const TRUE: u32 = 0;
 const FALSE: u32 = 1;
-const OP_BOOL: u64 = 0;
-const OP_OR: u64 = 4;
-const OP_NOT: u64 = 5;
 pub const PARSE_ROOM: u64 = 0x400;
 pub const SILVER_ONLY: Dungeon = dg("IceCavern", "Ice Cavern", "Ice Cavern", false);
 const SILVER_HEADING: &str = "Silver Rupees";
@@ -449,10 +446,6 @@ pub fn added_hashes(souls: Mode) -> Vec<u32> {
     ids(souls, false).iter().map(|q| hash_name(&flag(q))).chain(formula_names(souls).iter().map(|n| hash_name(n))).collect()
 }
 
-fn tok(op: u64, a: Option<u64>) -> Node {
-    Node::Arr(std::iter::once(Node::U64(op)).chain(a.map(Node::U64)).collect())
-}
-
 pub fn add_flags(y: &mut Byml, evs: &[Ev], souls: Mode, silver: bool, tri: bool) -> Res<usize> {
     let list: &mut Vec<Node> = y.root.get_mut("Data").and_then(|d| d.get_mut("Enum")).and_then(Node::as_arr_mut).ok_or(Error::Format("key log: the game data list has no Enum table"))?;
     let k: u32 = hash_name(TEMPLATE_FLAG);
@@ -472,9 +465,6 @@ pub fn add_flags(y: &mut Byml, evs: &[Ev], souls: Mode, silver: bool, tri: bool)
         r.set("SaveFileIndex", Node::I32(-1));
         list.push(r);
     }
-    let k: u32 = hash_name(EXP_TEMPLATE);
-    let exps: &mut Vec<Node> = y.root.get_mut("Data").and_then(|d| d.get_mut("BoolExp")).and_then(Node::as_arr_mut).ok_or(Error::Format("key log: the game data list has no BoolExp table"))?;
-    let base: Node = exps.iter().find(|r| hash_of(r) == Some(k)).cloned().ok_or(Error::Format("key log: no template formula"))?;
     let mut formulas: Vec<(String, Vec<Node>)> = vec![(ALWAYS.to_string(), always())];
     for dn in DUNGEONS.iter().filter(|d| d.boss) {
         formulas.push((no_boss(dn), vec![tok(OP_BOOL, Some(hash_name(&key_flag(dn, "IsGetBossKey")) as u64)), tok(OP_NOT, None)]));
@@ -485,16 +475,7 @@ pub fn add_flags(y: &mut Byml, evs: &[Ev], souls: Mode, silver: bool, tri: bool)
     for b in souls.bosses() {
         formulas.push((no_soul(b), vec![tok(OP_BOOL, Some(hash_name(b.flag) as u64)), tok(OP_NOT, None)]));
     }
-    for (name, terms) in &formulas {
-        let h: u32 = hash_name(name);
-        if exps.iter().any(|r| hash_of(r) == Some(h)) {
-            return Err(Error::Msg(format!("key log: {name} clashes with a game formula")));
-        }
-        let mut r: Node = base.clone();
-        r.set("Hash", Node::U32(h));
-        r.set("Values", Node::Arr(terms.clone()));
-        exps.push(r);
-    }
+    crate::bool_exp::add(y, &formulas, "key log")?;
     Ok(qs.len() + formulas.len())
 }
 

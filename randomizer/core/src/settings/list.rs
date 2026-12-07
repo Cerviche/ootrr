@@ -660,14 +660,16 @@ pub fn build() -> Schema {
             .tip("What the shuffled scrubs charge.")
             .opt("vanilla", "Vanilla", "The scrub's original price.")
             .opt("cheap", "Cheap Balanced", "0 to 95 rupees, favoring low prices.")
-            .opt("fixed", "Fixed", "One price for every shuffled scrub."),
+            .opt("fixed", "Fixed", "One price for every shuffled scrub.")
+            .opt("wallet", "Set By Wallet", "Each scrub price gets a wallet by the weights on the Set By Wallet prices page. Only the scrubs with a single sale. Scrubs with a menu keep their price. Untested in game."),
     );
     s.push(
         Setting::choice(crate::merchant_prices::NUM, crate::merchant_prices::SETTING, "shuffle", "Merchant Prices", "vanilla")
             .tip("What the shuffled merchants charge.")
             .opt("vanilla", "Vanilla", "The merchant's usual price.")
             .opt("cheap", "Cheap Balanced", "0 to 95 rupees, favoring low prices.")
-            .opt("fixed", "Fixed", "One price for every shuffled merchant."),
+            .opt("fixed", "Fixed", "One price for every shuffled merchant.")
+            .opt("wallet", "Set By Wallet", "Each merchant price gets a wallet by the weights on the Set By Wallet prices page. Untested in game."),
     );
     s.push(
         Setting::number(crate::merchant_prices::FIXED_NUM, crate::merchant_prices::FIXED, "shuffle", "Merchant Fixed Price", 10, 0, 99)
@@ -679,7 +681,8 @@ pub fn build() -> Schema {
             .tip("What the six Great Fairies ask as an offering before they grant their reward.")
             .opt("vanilla", "Vanilla", "The fairy's usual offering: 25, 50, 100, 200, 300 or 500 rupees.")
             .opt("cheap", "Cheap Balanced", "0 to 95 rupees, favoring low prices.")
-            .opt("fixed", "Fixed", "One price for every Great Fairy."),
+            .opt("fixed", "Fixed", "One price for every Great Fairy.")
+            .opt("wallet", "Set By Wallet", "Each Great Fairy price gets a wallet by the weights on the Set By Wallet prices page. Untested in game."),
     );
     s.push(
         Setting::number(crate::fairy_prices::FIXED_NUM, crate::fairy_prices::FIXED, "shuffle", "Great Fairy Fixed Price", 10, 0, 99)
@@ -862,10 +865,15 @@ pub fn build() -> Schema {
             .tip("The Master Sword is somewhere in the world. Pulling the pedestal as a child gives a random item and still sends you through time. With Master Sword Shuffle on, an adult has no sword until you find it, also on an adult start. Until the adult has the Master Sword or the Biggoron Sword, the logic only expects fights the Megaton Hammer, Bombs, Bow or Din's Fire can win. Only the Master Sword can finish Ganon. Untested in game."),
     );
     s.push(
+        Setting::toggle(crate::child_wallet::NUM, crate::child_wallet::SETTING, "shuffle", "Shuffle Child Wallet", false)
+            .tip("You start with no wallet and cannot hold rupees. The first wallet you find is the child wallet (200 rupees), then the Adult's and Giant's Wallets. Untested in game."),
+    );
+    s.push(
         Setting::toggle(crate::sot_swap::NUM, crate::sot_swap::SETTING, "world", "Song of Time Age Swap", false)
             .tip("Once the Door of Time is open, play the Song of Time away from a Song of Time block to swap ages. You stay where you are, though the other age's map can put you in a wall or in the air. Doesn't work in Gerudo's Fortress, the Haunted Wasteland or boss rooms."),
     );
     s.extend(crate::progression_places::settings());
+    s.extend(crate::wallet_prices::settings());
     s.push(Setting::toggle(crate::full_wallet::NUM, crate::full_wallet::SETTING, "world", "Full Wallets", false).tip("Wallets start full, and every wallet upgrade comes full."));
     s.push(Setting::toggle(crate::arrow_gimmicks::BLUE_NUM, crate::arrow_gimmicks::BLUE, "world", "Blue Fire Arrows", false).tip("Ice Arrows melt red ice like Blue Fire, in the Ice Cavern, on King Zora and in the Ganon's Castle water trial. The logic counts on it, so Ice Arrows may be needed to progress. Experimental."));
     s.push(Setting::toggle(crate::arrow_gimmicks::SUN_NUM, crate::arrow_gimmicks::SUN, "world", "Sunlight Arrows", false).tip("A Light Arrow lights a sun switch like sunlight from the Mirror Shield, in the Spirit Temple and the Ganon's Castle spirit trial. The logic counts on it, so Light Arrows may be needed to progress. Experimental."));
