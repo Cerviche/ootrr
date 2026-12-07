@@ -849,6 +849,10 @@ pub fn build() -> Schema {
         Setting::toggle(crate::master_sword::NUM, crate::master_sword::SETTING, "shuffle", "Master Sword Shuffle", false)
             .tip("The Master Sword is somewhere in the world. Pulling the pedestal as a child gives a random item and still sends you through time. Adult Link has no sword until he finds it, and only the Master Sword can finish Ganon. Untested in game."),
     );
+    s.push(
+        Setting::toggle(crate::sot_swap::NUM, crate::sot_swap::SETTING, "world", "Song of Time Age Swap", false)
+            .tip("Once the Door of Time is open, play the Song of Time away from a Song of Time block to swap ages. You stay where you are, though the other age's map can put you in a wall or in the air. Doesn't work in Gerudo's Fortress, the Haunted Wasteland or boss rooms."),
+    );
     s.extend(crate::progression_places::settings());
     s.push(Setting::toggle(crate::full_wallet::NUM, crate::full_wallet::SETTING, "world", "Full Wallets", false).tip("Wallets start full, and every wallet upgrade comes full."));
     s.push(Setting::toggle(crate::arrow_gimmicks::BLUE_NUM, crate::arrow_gimmicks::BLUE, "world", "Blue Fire Arrows", false).tip("Ice Arrows melt red ice like Blue Fire, in the Ice Cavern, on King Zora and in the Ganon's Castle water trial. The logic counts on it, so Ice Arrows may be needed to progress. Experimental, untested in the game."));
