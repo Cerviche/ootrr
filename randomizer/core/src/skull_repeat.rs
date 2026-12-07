@@ -72,9 +72,9 @@ pub fn settings() -> Vec<Setting> {
             .tip("The House of Skulltula's 100 token reward is a random item. After it, the father gives 200 Rupees every time you talk to him.")
             .when("shuffle_rewards", "supported"),
         Setting::number(TOKENS_NUM, TOKENS, "shuffle", "Tokens for the 100 GS Reward", DEFAULT_TOKENS, 1, MAX_TOKENS)
-            .tip("How many Gold Skulltula Tokens the 100 GS Reward needs. The 200 Rupees after it need the same. Below 100 is untested in game."),
+            .tip("How many Gold Skulltula Tokens the 100 GS Reward needs. The 200 Rupees after it need the same."),
         Setting::choice(SHOPS_NUM, SHOPS, "shuffle", "Expensive purchases need the 100 GS Reward", "off")
-            .tip("The logic won't expect you to buy anything expensive until you have the tokens for the 100 GS Reward, so its 200 Rupees can pay. Untested in game.")
+            .tip("The logic won't expect you to buy anything expensive until you have the tokens for the 100 GS Reward, so its 200 Rupees can pay.")
             .opt("off", "Off", "The logic never counts on the 200 Rupees.")
             .opt("adult", "Adult's Wallet or bigger", "Anything that needs the Adult's Wallet or bigger also needs the 100 GS Reward.")
             .opt("giant", "Giant's Wallet only", "Anything that needs the Giant's Wallet also needs the 100 GS Reward."),

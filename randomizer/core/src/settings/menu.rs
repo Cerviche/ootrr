@@ -147,7 +147,7 @@ const RAINBOW_BRIDGE: View = View {
 const GANON_BK: View = View {
     id: "shuffle_ganon_bosskey",
     label: "Ganon's Boss Key",
-    tip: "Where Ganon's Boss Key is.\n\nVanilla - Its usual spot.\n\nOwn dungeon - Anywhere in Ganon's Castle.\n\nStart with - You start with it.\n\nAny dungeon - Inside any dungeon.\n\nOverworld - Outside dungeons.\n\nAnywhere - Anywhere.\n\nTrigger - Given once you have the set number of Stones, Medallions, rewards, cleared dungeons, Skulltula tokens or Triforce Pieces.\n\nLACS - Dungeon Rewards - Zelda gives it in the Light Arrows Cutscene once you hold the set number of Stones and Medallions. Untested in game.\n\nLACS - Medallions - The same, counting only Medallions. Untested in game.\n\nSame Region - In Ganon's Castle or an area near it.",
+    tip: "Where Ganon's Boss Key is.\n\nVanilla - Its usual spot.\n\nOwn dungeon - Anywhere in Ganon's Castle.\n\nStart with - You start with it.\n\nAny dungeon - Inside any dungeon.\n\nOverworld - Outside dungeons.\n\nAnywhere - Anywhere.\n\nTrigger - Given once you have the set number of Stones, Medallions, rewards, cleared dungeons, Skulltula tokens or Triforce Pieces.\n\nLACS - Dungeon Rewards - Zelda gives it in the Light Arrows Cutscene once you hold the set number of Stones and Medallions.\n\nLACS - Medallions - The same, counting only Medallions.\n\nSame Region - In Ganon's Castle or an area near it.",
     kind: Kind::Pick,
     opts: &[
         yes("Vanilla", "vanilla"),
@@ -181,7 +181,7 @@ const FOREST: View = View {
 const GV_BRIDGE: View = View {
     id: "gerudo_bridge_open",
     label: "Gerudo Valley Bridge",
-    tip: "Vanilla - The Gerudo Valley bridge is broken until the carpenters are rescued.\n\nRepaired - The bridge is fixed from the start. Untested in game.",
+    tip: "Vanilla - The Gerudo Valley bridge is broken until the carpenters are rescued.\n\nRepaired - The bridge is fixed from the start.",
     kind: Kind::Pick,
     opts: &[yes("Vanilla", "false"), yes("Repaired", "true")],
 };
@@ -230,7 +230,7 @@ const CARPENTERS: View = View {
 const TRIALS: View = View {
     id: "skip_ganon_trials",
     label: "Ganon's Trials",
-    tip: "Skip - No trials.\n\nSet Number - Clear the set number of trials, any of the six.\n\nRandom - The seed picks a number from 0 to 6. The seed's report shows it. Untested in game.",
+    tip: "Skip - No trials.\n\nSet Number - Clear the set number of trials, any of the six.\n\nRandom - The seed picks a number from 0 to 6. The seed's report shows it.",
     kind: Kind::Pick,
     opts: &[also("Skip", "true", "trials_random=false"), also("Set Number", "false", "trials_random=false"), also("Random", "false", "trials_random=true")],
 };
@@ -254,7 +254,7 @@ const DUNGEON_ENTRANCES: View = View {
 const WIN_CONDITION_PICK: View = View {
     id: "triforce_hunt",
     label: "Win Condition",
-    tip: "What finishes the game.\n\nDefeat Ganon - Beat Ganon, as usual.\n\nTriforce Hunt - Collect the needed Triforce Pieces.\n\nTriforce Hunt, then Ganon - The last needed piece gives Ganon's Boss Key, and you win by beating Ganon. Untested in game.\n\nThe other choices aren't available yet.",
+    tip: "What finishes the game.\n\nDefeat Ganon - Beat Ganon, as usual.\n\nTriforce Hunt - Collect the needed Triforce Pieces.\n\nTriforce Hunt, then Ganon - The last needed piece gives Ganon's Boss Key, and you win by beating Ganon.\n\nThe other choices aren't available yet.",
     kind: Kind::Pick,
     opts: &[
         also("Defeat Ganon", "false", "triforce_hunt_ganon=false"),
@@ -269,7 +269,7 @@ const WIN_CONDITION_PICK: View = View {
     ],
 };
 
-const RAINBOW_BRIDGE_TIP: &str = "What opens the Rainbow Bridge to Ganon's Castle.\n\nVanilla - The Shadow and Spirit Medallions and the Light Arrows.\n\nAlways open - Nothing. The bridge appears when you walk up to it as an adult. Untested in game.\n\nStones - The set number of Spiritual Stones.\n\nMedallions - The set number of Medallions.\n\nDungeon rewards - The set number of Stones and Medallions together.\n\nDungeons - The set number of cleared dungeons (step into the blue warp).\n\nTokens - The set number of Skulltula tokens.";
+const RAINBOW_BRIDGE_TIP: &str = "What opens the Rainbow Bridge to Ganon's Castle.\n\nVanilla - The Shadow and Spirit Medallions and the Light Arrows.\n\nAlways open - Nothing. The bridge appears when you walk up to it as an adult.\n\nStones - The set number of Spiritual Stones.\n\nMedallions - The set number of Medallions.\n\nDungeon rewards - The set number of Stones and Medallions together.\n\nDungeons - The set number of cleared dungeons (step into the blue warp).\n\nTokens - The set number of Skulltula tokens.";
 
 
 const MAPS: View = View {
@@ -553,7 +553,7 @@ const COWS: View = View {
 const SCRUBS: View = View {
     id: "shuffle_scrubs_a",
     label: "Shuffle Scrubs",
-    tip: "Off - Only the Hyrule Field grotto scrub.\n\nOne-Time Sales - Also the Death Mountain Crater scrub and the two Lost Woods upgrade scrubs.\n\nAll - Every Business Scrub. Each sells its item once. Untested in game.",
+    tip: "Off - Only the Hyrule Field grotto scrub.\n\nOne-Time Sales - Also the Death Mountain Crater scrub and the two Lost Woods upgrade scrubs.\n\nAll - Every Business Scrub. Each sells its item once.",
     kind: Kind::Pick,
     opts: &[also("Off", "false", "shuffle_scrubs_b=false"), also("One-Time Sales", "true", "shuffle_scrubs_b=false"), also("All", "true", "shuffle_scrubs_b=true")],
 };
@@ -607,7 +607,7 @@ const MERCHANT_FIXED: View = View {
 const FAIRY_PRICES: View = View {
     id: "fairy_prices",
     label: "Great Fairy Prices",
-    tip: "What Great Fairies ask for.\n\nVanilla - Their usual offering.\n\nCheap Balanced - 0 to 95 rupees.\n\nFixed - The price set below.\n\nBalanced, Range and Set By Wallet aren't built yet. Untested in game.",
+    tip: "What Great Fairies ask for.\n\nVanilla - Their usual offering.\n\nCheap Balanced - 0 to 95 rupees.\n\nFixed - The price set below.\n\nBalanced, Range and Set By Wallet aren't built yet.",
     kind: Kind::Pick,
     opts: &[
         yes("Vanilla", "vanilla"),
@@ -643,7 +643,7 @@ const MERCHANTS: View = View {
 const SHOPSANITY: View = View {
     id: "shuffle_shops",
     label: "Shopsanity",
-    tip: "Off - Shops sell their usual items.\n\n0 Items - Shop items are shuffled between shops.\n\n1-4 Items - Also 1 to 4 special deals per shop.\n\nRandom - Also 0 to 4 special deals per shop.\n\nA special deal sells a random item once. Untested in game.",
+    tip: "Off - Shops sell their usual items.\n\n0 Items - Shop items are shuffled between shops.\n\n1-4 Items - Also 1 to 4 special deals per shop.\n\nRandom - Also 0 to 4 special deals per shop.\n\nA special deal sells a random item once.",
     kind: Kind::Pick,
     opts: &[
         yes("Off", "off"),
@@ -663,7 +663,7 @@ const BOMBCHU_BAG: View = View {
 
 None - Bombchus use your Bomb Bag, as in the original game.
 
-One Bag - Adds a Bombchu Bag that holds 40 Bombchus. Bombchus found before it turn into rupees. Untested in game.
+One Bag - Adds a Bombchu Bag that holds 40 Bombchus. Bombchus found before it turn into rupees.
 
 Progressive Bag - Not available yet.",
     kind: Kind::Pick,
@@ -816,7 +816,7 @@ pub const MENU: &[Page] = &[
         heading: GAMEPLAY,
         sections: &[sec("Time of day", &["early_beds"]), sec("Link and Navi", &["navi_return", "bunny_hood", "disable_low_health_warnings"]), sec("Time travel", &[crate::sot_swap::SETTING])],
     },
-    Page { id: "hints", label: "Hints", heading: GAMEPLAY, sections: &[sec("Hints", &["gossip_hints", "misc_hints", "scrub_hint_text"]), sec("Reward text", &["prize_text", "prize_reveal", "chests_match_contents"])] },
+    Page { id: "hints", label: "Hints", heading: GAMEPLAY, sections: &[sec("Gossip Stones", &["gossip_hints"]), sec("Characters", &["misc_hints"]), sec("Shops and rewards", &["prize_text", "prize_reveal", "scrub_hint_text"]), sec("Chests", &["chests_match_contents"])] },
     Page {
         id: "difficulty",
         label: "Difficulty",
@@ -1189,7 +1189,7 @@ mod tests {
     }
 
     #[test]
-    fn the_shuffle_scrubs_tip_has_one_line_per_option_and_says_all_is_untested() {
+    fn the_shuffle_scrubs_tip_has_one_line_per_option() {
         let lines: Vec<&str> = SCRUBS.tip.split("\n\n").collect();
         assert_eq!(lines.len(), SCRUBS.opts.len());
         for (l, o) in lines.iter().zip(SCRUBS.opts) {
@@ -1197,7 +1197,7 @@ mod tests {
         }
         assert!(!SCRUBS.tip.contains("Not built yet"));
         assert!(lines[2].contains("Every Business Scrub") && lines[2].contains("sells its item once"), "{}", lines[2]);
-        assert!(SCRUBS.tip.ends_with("Untested in game."));
+        assert!(!SCRUBS.tip.contains("ntested"));
     }
 
     #[test]
