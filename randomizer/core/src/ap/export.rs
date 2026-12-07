@@ -407,10 +407,17 @@ fn probes(w: &World, free: &[LocId], fixed: &Placement, pool: &[ItemId], n: usiz
 }
 
 pub fn export_with(d0: &Data, s: &Settings, preset: &str, seed: &str, n: usize) -> Res<(Json, Json)> {
+    crate::start_age::child_only(s)?;
+    if crate::ganon_trials::unsettled(s) {
+        return Err(E::Msg(crate::ganon_trials::NO_AP.to_string()));
+    }
     let Prep { p, lay: _, owned, w, vanilla, pk, gates: _, spawn: _, base } = prepare(d0, s, seed, &[])?;
     // Another world cannot send a Triforce Piece yet: it has no mailbox record.
     if p.triforce.is_some() {
         return Err(E::Msg("archipelago: Triforce Hunt is not supported yet, turn it off for an Archipelago world".to_string()));
+    }
+    if p.rings.on() {
+        return Err(E::Msg("archipelago: Keyrings are not supported yet, set Keyrings to Off for an Archipelago world".to_string()));
     }
     let d: &Data = owned.as_ref().unwrap_or(d0);
     let warnings: Vec<String> = Vec::new();
@@ -815,6 +822,28 @@ mod tests {
         assert!(local(&def, "Small Key (Forest Temple)"));
     }
 
+    fn trials(random: bool) -> Settings {
+        let mut s: Settings = Settings::default();
+        s.set(crate::ganon_trials::RANDOM, crate::settings::Value::Bool(random)).unwrap();
+        s
+    }
+
+    #[test]
+    fn random_ganon_trials_is_refused_for_an_archipelago_world() {
+        let d: Data = Data::load().unwrap();
+        let e: String = export_with(&d, &trials(true), "custom", SEED, 4).err().unwrap().to_string();
+        assert_eq!(e, crate::ganon_trials::NO_AP);
+    }
+
+    #[test]
+    fn ganon_trials_without_random_exports_as_before() {
+        let d: Data = Data::load().unwrap();
+        let off: Json = export(&d, &trials(false), "custom").unwrap();
+        let def: Json = export(&d, &Settings::default(), "custom").unwrap();
+        assert_eq!(off, def);
+        assert!(!arr(&off, "free").is_empty());
+    }
+
     #[test]
     fn rolled_settings_only_shuffle_named_locations_and_items() {
         let d: Data = Data::load().unwrap();
@@ -893,6 +922,18 @@ mod tests {
         let b: Json = export(&d, &s.finish().unwrap(), "custom").unwrap();
         for r in &crate::slice::silver::ROOMS {
             assert!(local(&b, r.item), "{}", r.item);
+        }
+    }
+
+    #[test]
+    fn an_adult_or_random_start_is_refused_by_the_archipelago_export() {
+        let d: Data = Data::load().unwrap();
+        for age in ["adult", "random"] {
+            let mut s: Settings = Settings::default();
+            s.set(crate::start_age::SETTING, crate::settings::model::Value::s(age)).unwrap();
+            s.set(crate::door_gate::SETTING, crate::settings::model::Value::s(crate::door_gate::OPEN)).unwrap();
+            let e: String = export(&d, &s, "custom").err().unwrap_or_else(|| panic!("{age} was exported")).to_string();
+            assert!(e.contains("Archipelago"), "{age}: {e}");
         }
     }
 

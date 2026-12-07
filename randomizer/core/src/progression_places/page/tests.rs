@@ -181,7 +181,7 @@ fn the_default_counts_and_notes_match_the_census() {
     let d: Data = Data::load().unwrap();
     let got: PagePlaces = matches_census(&d, &Settings::default());
     assert_eq!(got.warning, "");
-    assert_eq!(got.boxes.iter().filter_map(|b| b.count).sum::<usize>(), 244);
+    assert_eq!(got.boxes.iter().filter_map(|b| b.count).sum::<usize>(), 246);
     for (id, n) in [("chests", 173), ("hearts", 15), ("boss_hearts", 8), ("loose", 1), ("skulltulas", 6), ("scrubs", 1)] {
         assert_eq!(of(&got, id).count, Some(n), "{id}");
     }
@@ -306,8 +306,10 @@ fn random_shopsanity_shows_the_most_deals_ticked_or_not() {
     let s: Settings = with(Settings::default(), "shuffle_shops", "random");
     let got: PagePlaces = places(&d, &s, &[]);
     let n: usize = of(&got, "shops").count.unwrap();
+    let eight: PagePlaces = places(&d, &with(Settings::default(), "shuffle_shops", "deals_8"), &[]);
     let four: PagePlaces = places(&d, &with(Settings::default(), "shuffle_shops", "deals_4"), &[]);
-    assert_eq!(Some(n), of(&four, "shops").count);
+    assert_eq!(Some(n), of(&eight, "shops").count);
+    assert!(n > of(&four, "shops").count.unwrap(), "{n}");
     let said: String = format!("Shopsanity is Random, so the number of deals varies from game to game. {n} is the most.");
     assert_eq!(noted(&got, "shops"), said);
     assert_eq!(noted(&places(&d, &without(s.clone(), &["shops"]), &[]), "shops"), said);

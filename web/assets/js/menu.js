@@ -1,9 +1,9 @@
 import { $, h, fill, notice, copy, debounce } from "./dom.js";
 import { post } from "./api.js";
 import { state, touch, on_change } from "./store.js";
-import { defaults, effective, enabled, from_preset, match_preset, changed, with_value, bulk_set, clone, same, dep_text } from "./rules.js";
+import { defaults, effective, enabled, from_preset, match_preset, changed, with_value, bulk_set, clone, same, dep_text, needs_met } from "./rules.js";
 import { make_row, is_wide } from "./controls.js";
-import { FIELDS, field_el, gen_line, gen_missing, page_fields } from "./config.js";
+import { FIELDS, field_el, gen_line, gen_missing, install_on, page_fields } from "./config.js";
 import { build_index, search, grouped } from "./search.js";
 import { generate, busy, on_run, render_seed, set_pages, load_seed_file } from "./run.js";
 import { panel as plando_panel } from "./plando.js";
@@ -26,8 +26,10 @@ function tracker_link() {
 }
 
 function version_text(v) {
-  const m = /^(\d+\.\d+\.\d+)-nightly\.\d+\.(\d+)$/.exec(v);
-  return m ? `v${m[1]} \u00b7 nightly ${m[2]}` : `v${v}`;
+  const m = /^(\d+\.\d+\.\d+)-nightly\.\d+(?:\.(\d+))?(\.g[0-9a-f]+)?$/.exec(v);
+  if (!m) return `v${v}`;
+  if (!m[2]) return `v${m[1]} \u00b7 nightly`;
+  return `v${m[1]} \u00b7 nightly ${m[2]}${m[3] ? "+" : ""}`;
 }
 
 function version_link(v) {
@@ -123,14 +125,19 @@ function settings_secs(p) {
   const secs = p.sections.map((sec) => {
     const items = sec.items || sec.ids.map((id) => ({ id }));
     if (!items.length) return null;
-    const ss = sec.ids.map((id) => by_id.get(id)).filter(Boolean);
-    const kids = items.map((it) => {
+    const ss = sec.ids.map((id) => by_id.get(id)).filter((s) => s && !items.some((it) => it.each && it.id === s.id));
+    const kids = items.flatMap((it) => {
       if (it.stub) {
         stubs++;
         return stub_row(it);
       }
       const s = by_id.get(it.id);
       if (!s) return null;
+      if (it.each) {
+        const rs = s.choices.map((c) => each_row(s, c));
+        rows.push(...rs);
+        return rs.map((r) => r.el);
+      }
       if (it.view) {
         const r = view_row(s, it.view);
         rows.push(r);
@@ -174,17 +181,6 @@ function bulk_bar(p) {
   );
 }
 
-// An option's needs: "id" (a toggle that must be on), "!id" (a toggle that must be off),
-// "id=value" or "id!=value".
-function needs_met(n, eff) {
-  if (n.startsWith("!")) return eff[n.slice(1)] !== true;
-  const ne = n.indexOf("!=");
-  if (ne >= 0) return eff[n.slice(0, ne)] !== n.slice(ne + 2);
-  const eq = n.indexOf("=");
-  if (eq >= 0) return eff[n.slice(0, eq)] === n.slice(eq + 1);
-  return eff[n] === true;
-}
-
 function view_row(s, v) {
   const val = (x) => (s.kind === "toggle" ? x === "true" : x);
   if (v.kind === "check") return check_row(s, v, val);
@@ -198,12 +194,15 @@ function view_row(s, v) {
   opts.forEach((o, i) => (o.disabled = !v.opts[i].live));
   if (!v.opts.some((o) => o.needs)) return r;
   const sync = r.sync;
+  const why = r.el.querySelector(".why");
   r.sync = (eff, ok) => {
     sync(eff, ok);
     opts.forEach((o, i) => {
       const n = v.opts[i].needs;
       o.disabled = !v.opts[i].live || (n !== "" && !needs_met(n, eff));
     });
+    const locked = v.opts.some((o) => o.needs !== "" && !needs_met(o.needs, eff));
+    if (v.note && locked && why && why.textContent === "") why.textContent = v.note;
   };
   return r;
 }
@@ -263,6 +262,28 @@ function check_row(s, v, val) {
   };
 }
 
+function each_row(s, c) {
+  const key = `c_${s.id}_${c.id}`;
+  const box = h("input", { type: "checkbox", id: key });
+  box.onchange = () => {
+    const now = effective(state.schema, state.vals)[s.id] || [];
+    const want = new Set(box.checked ? [...now, c.id] : now.filter((x) => x !== c.id));
+    ctx.set(s.id, s.choices.map((x) => x.id).filter((x) => want.has(x)));
+  };
+  const why = h("div", { class: "why" });
+  const el = h("div", { class: "w", "data-id": s.id }, h("div", { class: "wl" }, h("label", { class: "chk", for: key }, box, h("span", null, c.label)), tip_of(c.label, c.tip)), why);
+  return {
+    s,
+    el,
+    sync(eff, ok) {
+      box.checked = (eff[s.id] || []).includes(c.id);
+      box.disabled = !ok;
+      el.classList.toggle("off", !ok);
+      why.textContent = ok ? "" : `Needs ${dep_text(state.schema, s)}`;
+    },
+  };
+}
+
 function steps_row(s, v, val) {
   const pts = v.opts.map((o) => ({ n: Number(o.label), v: val(o.ours), live: o.live }));
   const shown = h("span", { class: "val" });
@@ -303,10 +324,13 @@ function steps_row(s, v, val) {
 
 function number_row(s, v) {
   const r = make_row(state.schema, { ...s, label: v.label, tip: v.tip, min: v.min, max: v.max }, ctx, { keep: true });
-  if (v.live) return r;
+  if (v.live && !v.needs) return r;
   const sync = r.sync;
   r.sync = (eff, ok) => {
-    sync(eff, ok);
+    const met = !v.needs || needs_met(v.needs, eff);
+    sync(eff, ok && met);
+    if (ok && !met) r.el.querySelector(".why").textContent = "";
+    if (v.live) return;
     r.el.querySelectorAll("input, button").forEach((x) => (x.disabled = true));
     r.el.classList.add("off");
   };
@@ -342,7 +366,7 @@ function config_page(id, title, sub) {
       gen_draw = g.draw;
       kids.push(g.el);
     }
-    secs.push(section(label, kids, (id === "cosmetics" && label === "Colours") || label === "Folders" || label === "Mods"));
+    secs.push(section(label, kids, (id === "cosmetics" && label === "Colors") || label === "Folders" || label === "Mods"));
   }
   const own = id === "cosmetics" ? pages.find((p) => p.id === "cosmetics") : null;
   if (own) secs.push(...settings_secs(own).secs.filter(Boolean));
@@ -643,14 +667,14 @@ function draw_top() {
   if (reset) reset.disabled = n === 0;
   const miss = gen_missing();
   top.gen.disabled = Boolean(miss) || busy();
-  top.gen.title = miss ? `Fill in ${miss} on the Configuration page first.` : busy() ? "Generating" : "Generate a seed and download the mod as a zip";
+  top.gen.title = miss ? `Fill in ${miss} on the Configuration page first.` : busy() ? "Generating" : install_on() ? "Generate a seed and build it into the install folder" : "Generate a seed and download the mod as a zip";
   refresh_str();
   gen_draw();
 }
 
 export function start_menu() {
   pages = state.schema.menu || [];
-  index = build_index(state.schema, pages, FIELDS.filter((f) => !f.dev || (state.info && state.info.dev)));
+  index = build_index(state.schema, pages, FIELDS);
   set_pages(pages);
   topbar();
   sidebar();

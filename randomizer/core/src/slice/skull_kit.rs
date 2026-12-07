@@ -278,13 +278,13 @@ mod tests {
             .into_keys()
             .filter(|n| !kits.contains(n.as_str()) && !scene.contains(n) && rows::find(&base, n).is_none())
             .collect();
-        // The two item actors every seed builds: the Bombchu Bag and the Master Sword item.
         let made: [String; 2] = [crate::bombchu_bag::ACTOR.to_string(), crate::master_sword::item::ACTOR.to_string()];
-        let want: BS<String> = kits.iter().map(|a| a.to_string()).chain(scene.iter().cloned()).chain(placed.iter().cloned()).chain(made.iter().cloned()).collect();
+        let bag: Option<String> = crate::bombchu_bag::of(&seed).on().then(|| crate::bombchu_bag::ACTOR.to_string());
+        let want: BS<String> = kits.iter().map(|a| a.to_string()).chain(scene.iter().cloned()).chain(placed.iter().cloned()).chain(bag.clone()).collect();
         let shipped: std::collections::HashMap<&str, &Node> = rows::index(&base);
         let added: BS<String> = ys[0].root.as_arr().unwrap().iter().filter_map(rows::id).filter(|n| !shipped.contains_key(n)).map(|n| n.to_string()).collect();
         assert_eq!(added, want);
-        assert_eq!(ys[0].root.as_arr().unwrap().len(), 8363 + kits.len() + scene.len() + placed.len() + made.len());
+        assert_eq!(ys[0].root.as_arr().unwrap().len(), 8363 + kits.len() + scene.len() + placed.len() + usize::from(bag.is_some()));
         for a in &kits {
             let raw: Vec<u8> = rf.zs.decompress(&fs::read(romfs.join(pack_of(a))).unwrap()).unwrap();
             assert_eq!(verify(&sarc::parse(&raw).unwrap(), a, &token).unwrap().len(), 3, "{a}");

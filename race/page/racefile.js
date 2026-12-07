@@ -55,6 +55,20 @@ export function icons(hash) {
   return out;
 }
 
+const iconKey = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, "");
+
+/**
+ * What a seed hash a tracker reports is compared by. Trackers may send the 64-character hash or
+ * the five title-screen icon names ("Deku Nut, Bow, Bottle, Fairy Ocarina, Boss Key"); both turn
+ * into the icons, spelled loosely, so either matches a lobby's race file and each other.
+ */
+export function seedKey(reported) {
+  const text = Array.isArray(reported) ? reported.join(",") : String(reported ?? "").trim();
+  if (/^[0-9a-f]{64}$/i.test(text)) return icons(text.toLowerCase()).map(iconKey).join("|");
+  const parts = text.split(/[,;|\n]+/).map(iconKey).filter(Boolean);
+  return parts.join("|");
+}
+
 async function sha256(text) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");

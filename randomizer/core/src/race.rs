@@ -192,7 +192,7 @@ const ROLLS: usize = 8;
 /// without the game files. A race file must build for everyone, and nobody can look at the
 /// seed to see why it would not, so a seed that fails is rolled again instead of handed out.
 pub fn buildable(d: &crate::slice::data::Data, full: &SeedFile) -> Res<()> {
-    let (prepared, _) = crate::frost::prepare(full)?;
+    let (prepared, _) = crate::frost::prepare(&crate::key_rings::prepare(full))?;
     // The same verdict the build reads (slice::seed_packs::build_hooked): any pickup spot out of
     // upgrade tier order stops the build.
     match crate::slice::tier_order::fixed_actors(d, &prepared)?.bad.first() {
@@ -335,5 +335,31 @@ mod tests {
     fn plando_is_refused_in_race_mode() {
         let o: GenOpts = GenOpts { plando: vec![crate::slice::plando::parse("KF Midos Top Left Chest=Boomerang").unwrap()], ..GenOpts::default() };
         assert!(generate(&small(), "p", &o).unwrap_err().to_string().contains("plandomizer"));
+    }
+
+    #[test]
+    fn a_random_age_race_seed_carries_the_same_settled_age_in_the_race_file_and_the_full_seed() {
+        let mut s: Settings = small();
+        s.set(crate::start_age::SETTING, Value::s("random")).unwrap();
+        s.set(crate::door_gate::SETTING, Value::s(crate::door_gate::OPEN)).unwrap();
+        let (g, rf) = generate(&s, "age", &GenOpts::default()).unwrap_or_else(|e| panic!("{e}"));
+        let full: String = g.seed_file.settings().unwrap().settings.text(crate::start_age::SETTING).unwrap().to_string();
+        let race: String = Settings::decode(&rf.settings_string).unwrap().settings.text(crate::start_age::SETTING).unwrap().to_string();
+        assert!(full == "child" || full == "adult", "{full}");
+        assert_eq!(race, full);
+    }
+
+    #[test]
+    fn a_random_age_race_seed_behind_a_closed_vanilla_door_that_rolls_adult_generates_with_the_same_settings_in_both_files() {
+        let mut s: Settings = small();
+        s.set(crate::start_age::SETTING, Value::s("random")).unwrap();
+        s.set(crate::door_gate::SETTING, Value::s(crate::door_gate::VANILLA)).unwrap();
+        let text: String = (0..64).map(|i| format!("adult {i}")).find(|t| crate::start_age::settle(&s, &rolled(t)).unwrap().text(crate::start_age::SETTING).unwrap() == "adult").unwrap();
+        let (g, rf): (Generated, RaceFile) = generate(&s, &text, &GenOpts::default()).unwrap_or_else(|e| panic!("{text}: {e}"));
+        let full: Settings = g.seed_file.settings().unwrap().settings;
+        assert_eq!(full.text(crate::start_age::SETTING).unwrap(), "adult", "{text}");
+        assert_eq!(full.text(crate::door_gate::SETTING).unwrap(), crate::door_gate::VANILLA, "{text}");
+        assert_eq!(rf.settings_string, g.seed_file.settings_string);
+        assert_eq!(Settings::decode(&rf.settings_string).unwrap().settings, full);
     }
 }

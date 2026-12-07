@@ -199,7 +199,7 @@ mod tests {
     use crate::settings::{Settings, Value};
     use crate::slice::generate::{generate_data, GenOpts, Generated};
 
-    const NEW: [&str; 19] = [
+    const NEW: [&str; 21] = [
         "GC Darunias Joy",
         "Graveyard Dampe Gravedigging Tour",
         "Kak 40 Gold Skulltula Reward",
@@ -219,6 +219,8 @@ mod tests {
         "ZD Diving Minigame",
         "LH Adult Fishing",
         "GC Rolling Goron as Child",
+        "KF Kokiri Weeding Reward",
+        "KF Kokiri Rock Lifting Reward",
     ];
 
     const PINNED: [&str; 4] = [

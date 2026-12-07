@@ -27,7 +27,7 @@ pub struct Ctx<'a> {
 
 pub type Stage = fn(&mut Romfs, &Ctx, &mut Vec<Out>) -> Res<()>;
 
-pub const STAGES: [(&str, Stage); 43] = [
+pub const STAGES: [(&str, Stage); 44] = [
     ("boss heart chests", boss_hearts),
     ("trap chests", trap_chests),
     ("songs", songs),
@@ -56,6 +56,7 @@ pub const STAGES: [(&str, Stage); 43] = [
     ("water temple gate", water_gate),
     ("lake hylia tree wall", lake_tree_wall),
     ("zora river front wall", zr_front_wall),
+    ("crater sheik", crater_sheik),
     ("child temple walls", child_temple_walls),
     ("adult deku tree mouth", adult_deku_tree),
     ("adult bottom of the well", adult_well),
@@ -83,6 +84,7 @@ fn triforce(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 fn key_log(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     let mut kp: crate::key_log::Plan = crate::key_log::plan(c.d, c.seed, c.p.souls)?;
     kp.events = crate::quest_events::plan(c.p);
+    kp.triforce = c.p.triforce.as_ref().map(|h| (h.goal, h.ganon));
     crate::key_log::stage(rf, more, &kp)
 }
 
@@ -243,6 +245,10 @@ fn zr_front_wall(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     crate::zr_front_wall::stage(rf, more, c.work)
 }
 
+fn crater_sheik(rf: &mut Romfs, _: &Ctx, more: &mut Vec<Out>) -> Res<()> {
+    crate::crater_sheik::stage_module(rf, more)
+}
+
 fn child_temple_walls(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     if c.p.blockages {
         crate::child_temple_walls::stage(rf, more, c.work)?;
@@ -355,7 +361,7 @@ fn start_defaults(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
         edits.extend(crate::qol::skull_kid_session::defaults());
     }
     edits.push(crate::always::exp());
-    edits.extend(c.p.skull_repeat.map(|r| r.exp()));
+    edits.extend(c.p.skull_repeat.filter(|r| r.moved()).map(|r| r.exp()));
     edits.extend(c.p.bowl.exp());
     edits.extend(crate::trap_rooms::edits());
     edits.extend(crate::dungeon_scenes::edits());

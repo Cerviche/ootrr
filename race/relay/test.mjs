@@ -6,6 +6,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { seedKey } from "../page/racefile.js";
 
 // A real race file from `ootrr generate races lobbytest Seed.ootrr --race` (OOTRR 0.9.0), and the
 // icons the app printed for it.
@@ -275,6 +276,31 @@ await test("a race file: checked, summed up for all, sent to each person once", 
   assert.match(locked.message, /before the race starts/);
   c.close();
   d.close();
+});
+
+await test("a tracker's seed hash: the 64 characters or the icon names", async () => {
+  const hash = JSON.parse(RACE).hash;
+  const race = seedKey(RACE_ICONS); // what the page compares a lobby's race file by
+  assert.equal(seedKey(hash), race, "the race file's hash");
+  assert.equal(seedKey(hash.toUpperCase()), race);
+  assert.equal(seedKey(RACE_ICONS.join(", ")), race, "the icon names, as the first tracker doc said");
+  assert.equal(seedKey(" zora tunic;BOMB , Small-Key|golden scale,bombchu "), race, "loosely spelled");
+  assert.notEqual(seedKey("Bomb, Zora Tunic, Small Key, Golden Scale, Bombchu"), race, "the order counts");
+  assert.notEqual(seedKey("0".repeat(64)), race);
+
+  const r = await api("/api/lobbies", { method: "POST", body: JSON.stringify({ name: "Icons", raceFile: RACE }) });
+  const c = new Client(r.body.code);
+  await c.join({ name: "Tracked", hostKey: r.body.hostKey });
+  const long = ["Gold Skulltula Token", "Megaton Hammer", "Goron's Bracelet", "Farore's Wind", "Fairy Ocarina"];
+  const sent = await api(`/api/lobbies/${r.body.code}/progress`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${c.you.feedKey}` },
+    body: JSON.stringify({ hash: long }),
+  });
+  assert.equal(sent.status, 204);
+  await sleep(100);
+  assert.equal(c.player("Tracked").progress.hash, long.join(", "), "a list of names arrives whole");
+  c.close();
 });
 
 await test("settings are host-only and cleaned", async () => {
