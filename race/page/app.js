@@ -3,7 +3,7 @@
 // Nothing here needs an account: your name and a per-lobby token live in this
 // browser's storage, so a reload puts you back in your place.
 
-import { readRaceFile } from "./racefile.js";
+import { readRaceFile, seedKey } from "./racefile.js";
 
 const CATS = [
   ["checks", "Checks"],
@@ -37,7 +37,14 @@ const relayOverride = (() => {
   if (q) sessionStorage.setItem("ootrr-race-relay", q);
   return q || sessionStorage.getItem("ootrr-race-relay") || "";
 })();
-const RELAY = (relayOverride || window.OOTRR_RELAY || location.origin).replace(/\/+$/, "");
+// A relay address saved without its scheme (ootrr-race.name.workers.dev) would be read as a
+// path on this site: GitHub Pages then answers 404, or 405 to a POST.
+function relayAddress(a) {
+  a = a.trim().replace(/\/+$/, "");
+  if (/^https?:\/\//i.test(a)) return a;
+  return (/^(localhost|127\.|\[::1\])/i.test(a) ? "http://" : "https://") + a;
+}
+const RELAY = relayAddress(relayOverride || window.OOTRR_RELAY || location.origin);
 
 async function api(path, opts = {}) {
   const r = await fetch(RELAY + path, {
@@ -849,9 +856,10 @@ function renderStandings() {
 
   // Everyone should be on the same seed: point out a tracker's seed hash that differs from the
   // lobby's seed, or from most racers' when the lobby has no seed file.
+  // A tracker may report the 64-character hash or the icon names (seedKey reads both).
   const counts = new Map();
-  for (const p of racers) if (p.progress.hash) counts.set(p.progress.hash.toLowerCase(), (counts.get(p.progress.hash.toLowerCase()) ?? 0) + 1);
-  const common = L.settings.race?.hash ?? [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+  for (const p of racers) if (p.progress.hash) counts.set(seedKey(p.progress.hash), (counts.get(seedKey(p.progress.hash)) ?? 0) + 1);
+  const common = L.settings.race ? seedKey(L.settings.race.icons) : [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
 
   let place = 0;
   const width = 3 + cats.length + (m.host ? 1 : 0);
@@ -875,7 +883,7 @@ function renderStandings() {
           self && h("small", null, "you"),
           p.host && h("small", null, "host"),
           p.tracker && h("small", { title: "Progress comes from a tracker" }, "tracker"),
-          p.progress.hash && common && p.progress.hash.toLowerCase() !== common && h("small", { class: "err", title: `Their tracker reports seed hash ${p.progress.hash}` }, "different seed"),
+          p.progress.hash && common && seedKey(p.progress.hash) !== common && h("small", { class: "err", title: `Their tracker reports seed hash ${p.progress.hash}` }, "different seed"),
         ),
       ),
       h("td", null, statusOf(p, phase)),

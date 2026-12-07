@@ -337,8 +337,14 @@ mod tests {
         assert_eq!(o.family(PW), Some(FAMILY));
         assert_eq!(o.item(PW).unwrap().tiers.len(), 3);
         assert_eq!(crate::shops::rules::class(o, PW), Some(crate::shops::rules::Class::Upgrade));
-        let p: Prep = prepare(&d, &Settings::default(), "child wallet prep", &[]).unwrap();
-        assert!(p.owned.is_none());
+        let mut plain: Settings = Settings::default();
+        plain.set("shuffle_shops", Value::s("deals_4")).unwrap();
+        for s in [Settings::default(), plain] {
+            let p: Prep = prepare(&d, &s, "child wallet prep", &[]).unwrap();
+            let o: &Data = p.owned.as_ref().unwrap_or(&d);
+            assert_eq!(o.family(PW), Some("Wallet"));
+            assert_eq!(o.item(PW).unwrap().tiers.len(), 2);
+        }
     }
 
     #[test]

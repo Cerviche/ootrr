@@ -45,10 +45,10 @@ pub struct Place {
 }
 
 pub const PLACES: [Place; 4] = [
-    Place { key: "shop", label: "Shops", one: "shop deal", on: crate::shops::plan::PRICES, first: 244 },
-    Place { key: "scrub", label: "Scrubs", one: "scrub", on: crate::scrub_prices::SETTING, first: 249 },
-    Place { key: "merchant", label: "Merchants", one: "merchant", on: crate::merchant_prices::SETTING, first: 254 },
-    Place { key: "fairy", label: "Great Fairies", one: "Great Fairy", on: crate::fairy_prices::SETTING, first: 259 },
+    Place { key: "shop", label: "Shops", one: "shop deal", on: crate::shops::plan::PRICES, first: 263 },
+    Place { key: "scrub", label: "Scrubs", one: "scrub", on: crate::scrub_prices::SETTING, first: 268 },
+    Place { key: "merchant", label: "Merchants", one: "merchant", on: crate::merchant_prices::SETTING, first: 273 },
+    Place { key: "fairy", label: "Great Fairies", one: "Great Fairy", on: crate::fairy_prices::SETTING, first: 278 },
 ];
 
 pub fn tier(w: &Weights, roll: u64) -> Tier {
@@ -364,19 +364,19 @@ pub(crate) mod tests {
         assert_eq!(
             got,
             vec![
-                ("shop", "shopsanity_prices", 244),
-                ("scrub", "scrub_prices", 249),
-                ("merchant", "merchant_prices", 254),
-                ("fairy", "fairy_prices", 259),
+                ("shop", "shopsanity_prices", 263),
+                ("scrub", "scrub_prices", 268),
+                ("merchant", "merchant_prices", 273),
+                ("fairy", "fairy_prices", 278),
             ]
         );
     }
 
     #[test]
-    fn settings_are_20_numbered_244_to_263_with_no_gap() {
+    fn settings_are_20_numbered_263_to_282_with_no_gap() {
         let s: Vec<Setting> = settings();
         let nums: Vec<u16> = s.iter().map(|x| x.num).collect();
-        let want: Vec<u16> = (244..=263).collect();
+        let want: Vec<u16> = (263..=282).collect();
         assert_eq!(nums, want);
     }
 
@@ -431,8 +431,8 @@ pub(crate) mod tests {
         }
     }
 
-    const BASE_DEFAULT: &str = "OOTRR1-EYAQCJYBAEZQCAKOAEBGSAIAQ4AQCAFTPI";
-    const BASE_SHOPS: &str = "OOTRR1-EYAQCJYBAEZQCAJ2AEDE4AICL4AQGYQBAJUQCAEHAEAQBC7G";
+    use crate::open_world::tests::NIGHTLY_DEFAULT as BASE_DEFAULT;
+    const BASE_SHOPS: &str = "OOTRR1-EYAQCJYBAEZQCAJ2AEDE4AICL4AQGYQBAJUQCAEHAEAQB6QBAEAD5JY";
     const KINDS: [&str; 5] = ["none", "child", "adult", "giant", "affordable"];
 
     fn on(p: &Place) -> Settings {

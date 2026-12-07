@@ -272,23 +272,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_child_temple_walls_go_only_with_no_logic_and_shuffled_entrances() {
-        let walls = |s: &Settings| {
-            let p: Plan = crate::slice::support::plan(s).unwrap();
-            assert_eq!(p.temple_walls, p.notes.iter().any(|n| n == crate::child_temple_walls::NOTE));
-            p.temple_walls
-        };
-        let shuffled = |base: &Settings| {
-            let mut s: Settings = base.clone();
-            s.set(crate::entr::mode::SETTING, Value::s("dungeons")).unwrap();
-            s.finish().unwrap()
-        };
-        assert!(!walls(&preset()), "the preset leaves the entrances alone");
-        assert!(walls(&shuffled(&preset())));
-        assert!(!walls(&shuffled(&Settings::default())), "glitchless keeps the walls");
-    }
-
-    #[test]
     fn the_guard_is_off_without_no_logic() {
         let mut s: Settings = Settings::default();
         s.set(GUARD, Value::Bool(true)).unwrap();

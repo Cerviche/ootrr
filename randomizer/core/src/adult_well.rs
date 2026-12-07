@@ -1,4 +1,5 @@
-//! No Logic: an adult can walk into the Bottom of the Well, and the adult well holds water
+//! Remove Blockages from Dungeons (crate::dungeon_blockages): an adult can walk into the
+//! Bottom of the Well, and the adult well holds water
 //! until the child drains it.
 //!
 //! The well in Kakariko Village stands at (-25, 100, 44.2). Its shaft drops to a floor at
@@ -14,7 +15,7 @@
 //! put a Tunnel_AdultAttention_Prefab at the mouth instead: a CheckAttentionActor and an
 //! EventRequestActor (Navi_GuideSheik_UnderWell) that tell the adult he does not fit.
 //!
-//! With No Logic, in both adult maps (KakarikoVillage_Adult and _Adult_Alternative):
+//! With the setting, in both adult maps (KakarikoVillage_Adult and _Adult_Alternative):
 //!
 //! * The entrance Area moves from the far end of the crawlspace to the tunnel mouth, so the
 //!   adult walks into the mouth and the banc change starts there. The anchor the banc change
@@ -129,7 +130,7 @@ pub const MAPS: [Map; 2] = [
     },
 ];
 
-pub const NOTE: &str = "No Logic: an adult walks into the Bottom of the Well. In the adult Kakariko maps the well entrance's trigger moves from behind the child's crawlspace to the tunnel mouth at the bottom of the well, the arrival from the dungeon moves out to the well floor, and Navi's \"too small\" stop at the tunnel is gone. The adult well also fills with the child's well water until the child drains it with the Song of Storms in the windmill (HavePlayedEvent.Dm_Kakariko_0050); the adult cannot drain it. With shuffled dungeon entrances the mouth leads wherever the well entrance leads.";
+pub const NOTE: &str = "Remove Blockages from Dungeons: an adult walks into the Bottom of the Well. In the adult Kakariko maps the well entrance's trigger moves from behind the child's crawlspace to the tunnel mouth at the bottom of the well, the arrival from the dungeon moves out to the well floor, and Navi's \"too small\" stop at the tunnel is gone. The adult well also fills with the child's well water until the child drains it with the Song of Storms in the windmill (HavePlayedEvent.Dm_Kakariko_0050); the adult cannot drain it. With shuffled dungeon entrances the mouth leads wherever the well entrance leads.";
 
 fn floats(v: [f32; 3]) -> Node {
     Node::Arr(v.iter().map(|x| Node::F32(*x)).collect())
@@ -595,7 +596,8 @@ mod tests {
                     let theirs: Vec<Vec<u8>> = child.water(sec, *from).unwrap();
                     assert_eq!(mine.len(), theirs.len());
                     for (x, y) in mine.iter().zip(theirs.iter()) {
-                        assert_eq!(x[..sc::WATER_ACTOR], y[..sc::WATER_ACTOR], "{}: the child's water as it is", m.name);
+                        assert_eq!(x[4..sc::WATER_ACTOR], y[4..sc::WATER_ACTOR], "{}: the child's water as it is", m.name);
+                        assert_eq!(x[sc::WATER_GROUP_ID..sc::WATER_GROUP_ID + 4], [0; 4], "{}: the water is in no placement group", m.name);
                         assert_eq!(x[sc::WATER_GROUP..sc::WATER_GROUP + 8], [0; 8]);
                         assert_eq!(x[sc::WATER_GROUP + 8..], y[sc::WATER_GROUP + 8..]);
                         let p: [f32; 3] = f3(x, 0x24);
@@ -604,9 +606,19 @@ mod tests {
                 }
             }
             for (i, (x, y)) in before.secs.iter().zip(t.secs.iter()).enumerate() {
-                if ![sc::ACTORS, sc::SLOTS, sc::INDEX, sc::WATER_BOXES, sc::WATER_CYLINDERS].contains(&i) {
+                if ![0, sc::ACTORS, sc::SLOTS, sc::INDEX, sc::WATER_BOXES, sc::WATER_CYLINDERS].contains(&i) {
                     assert!(x == y, "{}: section {i} is untouched", m.name);
                 }
+            }
+            let was: [usize; 3] = before.counts().unwrap();
+            let now: [usize; 3] = t.counts().unwrap();
+            assert_eq!(now, [was[0] + WATER.len(), was[1] + 1, was[2] + 1], "{}", m.name);
+            assert_eq!(now[1], t.secs[sc::WATER_BOXES].len() / sc::WATER_BOX);
+            assert_eq!(now[2], t.secs[sc::WATER_CYLINDERS].len() / sc::WATER_CYLINDER);
+            assert_eq!(before.secs[0].len(), t.secs[0].len());
+            assert_eq!(before.secs[0].iter().zip(t.secs[0].iter()).filter(|(x, y)| x != y).count(), 5, "{}: section 0 changes in its counts only", m.name);
+            for (sec, size) in [(sc::WATER_BOXES, sc::WATER_BOX), (sc::WATER_CYLINDERS, sc::WATER_CYLINDER)] {
+                assert!(t.secs[sec].chunks_exact(size).all(|r| r[sc::WATER_GROUP_ID..sc::WATER_GROUP_ID + 4] == [0; 4]), "{}: no water waits for a placement group", m.name);
             }
             for a in before.actors() {
                 assert_eq!(t.find(a), before.find(a));
@@ -711,14 +723,18 @@ mod tests {
     }
 
     #[test]
-    fn only_no_logic_lists_the_note_and_the_stage_is_wired() {
+    fn only_the_blockages_setting_lists_the_note_and_the_stage_is_wired() {
         use crate::settings::{Settings, Value};
         assert!(crate::slice::stages::STAGES.iter().any(|(n, _)| *n == "adult bottom of the well"));
         let plain = crate::slice::support::plan(&Settings::default()).unwrap();
-        assert!(!plain.no_logic && !plain.notes.iter().any(|n| n == NOTE));
+        assert!(!plain.blockages && !plain.notes.iter().any(|n| n == NOTE));
         let mut s: Settings = Settings::default();
         s.set(crate::slice::no_logic::SETTING, Value::s(crate::slice::no_logic::ON)).unwrap();
+        let bare = crate::slice::support::plan(&s).unwrap();
+        assert!(bare.no_logic && !bare.notes.iter().any(|n| n == NOTE), "No Logic alone leaves it shut");
+        let mut s: Settings = Settings::default();
+        s.set(crate::dungeon_blockages::SETTING, Value::Bool(true)).unwrap();
         let on = crate::slice::support::plan(&s).unwrap();
-        assert!(on.no_logic && on.notes.iter().any(|n| n == NOTE));
+        assert!(on.blockages && on.notes.iter().any(|n| n == NOTE));
     }
 }
