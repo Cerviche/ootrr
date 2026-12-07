@@ -468,8 +468,11 @@ const WORLD_TAB: &[PortSection] = &[
             Entry::Hidden("open_door_of_time"),
             // Always on now (open_world::read); kept for old settings strings.
             Entry::Hidden("time_always_passes"),
-            Entry::Plain(crate::bombchu_open::SETTING),
         ],
+    ),
+    port(
+        "Triggers",
+        &[Entry::Plain("door_of_time_escape"), Entry::Plain("nocturne_trigger"), Entry::Plain("prelude_trigger"), Entry::Plain(crate::bombchu_open::SETTING)],
     ),
     port("Kokiri Forest and Kakariko", &[Entry::View(&FOREST), Entry::Plain("open_kakariko")]),
     port("Zora's Domain", &[Entry::Plain(crate::open_world::WATERFALL), Entry::View(&ZORAS_FOUNTAIN), Entry::View(&JABU)]),
@@ -747,7 +750,6 @@ const LOCATIONS_TAB: &[PortSection] = &[
             Entry::View(&BIG_POE),
         ],
     ),
-    port("Reward triggers", &[Entry::Plain("door_of_time_escape"), Entry::Plain("nocturne_trigger"), Entry::Plain("prelude_trigger")]),
 ];
 
 const EXPERIMENTAL_TAB: &[PortSection] = &[
