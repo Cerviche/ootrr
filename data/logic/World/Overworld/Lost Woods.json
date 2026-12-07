@@ -103,7 +103,7 @@
         "exits": {
             "LW Beyond Mido": "True",
             "Sacred Forest Meadow": "
-                adult_attack or child_only(Slingshot) or child_only(Sticks) or child_only(Kokiri_Sword) or can_use(Dins_Fire)",
+                is_adult or child_only(Slingshot) or child_only(Sticks) or child_only(Kokiri_Sword) or can_use(Dins_Fire)",
             "SFM Wolfos Grotto": "can_open_bomb_grotto"
         }
     },

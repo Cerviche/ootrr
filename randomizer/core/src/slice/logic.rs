@@ -686,6 +686,15 @@ mod tests {
         holds(&xs[0].rule, &c)
     }
 
+    fn exit_from(w: &World, from: &str, to: &str, a: Age, items: &[&str]) -> bool {
+        let n: String = format!("{from} -> {to}");
+        let xs: Vec<&Exit> = w.exits.iter().filter(|x| x.name == n).collect();
+        assert_eq!(xs.len(), 1, "{n}");
+        let cnt: Vec<u32> = held(w, items);
+        let c: Ctx = Ctx { cnt: &cnt, age: Some(a), tod: 0, region: xs[0].from, q: None };
+        holds(&xs[0].rule, &c)
+    }
+
     fn note(bad: &mut Vec<String>, what: &str, got: bool, want: bool) {
         if got != want {
             bad.push(format!("{what}: got {got}, want {want}"));
@@ -815,7 +824,7 @@ mod tests {
         assert!(bare.is_empty(), "bare child gear: {bare:#?}");
     }
 
-    const KEPT_HELPERS: [(&str, &str); 2] = [("LogicHelpers.json", "can_oi_with_item"), ("LogicHelpers.json", "can_leave_forest")];
+    const KEPT_HELPERS: [(&str, &str); 3] = [("LogicHelpers.json", "can_oi_with_item"), ("LogicHelpers.json", "can_leave_forest"), ("Lost Woods.json", "Sacred Forest Meadow")];
     const KEPT_BARE: [&str; 4] = [
         "Showed Mido Sword & Shield",
         "Spirit Temple GS Hall After Sun Block Room",
@@ -958,6 +967,47 @@ mod tests {
         let n: &str = "Deku Tree Slingshot Room";
         assert!(!exit_at(&w, n, Age::Adult, &[]));
         assert!(exit_at(&w, n, Age::Adult, &["Bomb Bag"]));
+    }
+
+    #[test]
+    fn an_adult_weapon_or_dins_fire_opens_the_deku_tree_slingshot_room_whether_or_not_the_master_sword_is_shuffled() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world_with(&d, &SWORD_ON).unwrap();
+        let n: &str = "Deku Tree Slingshot Room";
+        let cases: [(Age, &[&str], bool); 7] = [
+            (Age::Adult, &[], false),
+            (Age::Adult, &["Bow"], true),
+            (Age::Adult, &["Progressive Hookshot"], true),
+            (Age::Adult, &["Megaton Hammer"], true),
+            (Age::Adult, &["Dins Fire", "Magic Meter"], true),
+            (Age::Adult, &["Bomb Bag"], true),
+            (Age::Child, &["Dins Fire", "Magic Meter"], false),
+        ];
+        let mut bad: Vec<String> = Vec::new();
+        for (a, items, want) in cases {
+            note(&mut bad, &format!("{a:?} {items:?}"), exit_at(&w, n, a, items), want);
+        }
+        let off: World = world_with(&d, &[]).unwrap();
+        let arms: [&[&str]; 4] = [&["Bow"], &["Progressive Hookshot"], &["Megaton Hammer"], &["Dins Fire", "Magic Meter"]];
+        for items in arms {
+            note(&mut bad, &format!("Adult {items:?}, shuffle off"), exit_at(&off, n, Age::Adult, items), true);
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    #[test]
+    fn an_adult_with_no_items_passes_the_sacred_forest_meadow_moblins_whether_or_not_the_master_sword_is_shuffled() {
+        let d: Data = Data::load().unwrap();
+        let on: World = world_with(&d, &SWORD_ON).unwrap();
+        let off: World = world_with(&d, &[]).unwrap();
+        let e: &str = "SFM Entryway";
+        let n: &str = "Sacred Forest Meadow";
+        let mut bad: Vec<String> = Vec::new();
+        note(&mut bad, "adult, no items, shuffle on", exit_from(&on, e, n, Age::Adult, &[]), true);
+        note(&mut bad, "adult, no items, shuffle off", exit_from(&off, e, n, Age::Adult, &[]), true);
+        note(&mut bad, "child, no items, shuffle on", exit_from(&on, e, n, Age::Child, &[]), false);
+        note(&mut bad, "child, Kokiri Sword, shuffle on", exit_from(&on, e, n, Age::Child, &["Kokiri Sword"]), true);
+        assert!(bad.is_empty(), "{bad:#?}");
     }
 
     fn adult_for_sword(text: &str) -> Vec<String> {
