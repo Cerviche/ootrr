@@ -32,6 +32,7 @@ const NAMES: [&str; 4] = ["No Wallet", "Child Wallet", "Adult Wallet", "Giant Wa
 const WALLETS: [&str; 4] = ["", "Child", "Adult's", "Giant's"];
 const STEP: i32 = crate::shops::price::STEP;
 const UNTESTED: &str = "Untested in game.";
+const WEIGHT_STEP: i64 = 5;
 const FIXED: [&str; 2] = ["Colossus Great Fairy Reward", "OGC Great Fairy Reward"];
 const FIXED_NEED: &str = " and Progressive_Wallet";
 
@@ -113,7 +114,7 @@ pub fn settings() -> Vec<Setting> {
             } else {
                 format!("How often a {} price needs the {} wallet. {UNTESTED}", p.one, WALLETS[i])
             };
-            let s: Setting = Setting::number(p.first + i as u16, &id(p, kind), "shuffle", &format!("{} {} Weight", p.label, NAMES[i]), i64::from(DEFAULT.w[i]), 0, 100).tip(&tip);
+            let s: Setting = Setting::number(p.first + i as u16, &id(p, kind), "shuffle", &format!("{} {} Weight", p.label, NAMES[i]), i64::from(DEFAULT.w[i]), 0, 100).multiplier(WEIGHT_STEP, 0).tip(&tip);
             out.push(when(p, s));
         }
         let s: Setting = Setting::toggle(p.first + 4, &id(p, "affordable"), "shuffle", &format!("{} Affordable Prices", p.label), false)
@@ -403,6 +404,43 @@ pub(crate) mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_sixteen_wallet_weights_move_by_5_on_the_page_with_no_times_label_and_still_take_any_value() {
+        let sch: &crate::settings::Schema = crate::settings::schema();
+        let j: crate::json::Json = crate::settings::export::schema_json(sch, &crate::settings::presets::builtin().unwrap());
+        let rows: &[crate::json::Json] = j.get("settings").and_then(|x| x.as_arr()).unwrap();
+        let row = |id: &str| -> &crate::json::Json { rows.iter().find(|r| r.get("id").and_then(|x| x.as_str()) == Some(id)).unwrap_or_else(|| panic!("{id} is not in the page schema")) };
+        let d: [i64; 4] = [0, 50, 30, 20];
+        let mut n: usize = 0;
+        for p in &PLACES {
+            for (k, t) in ["none", "child", "adult", "giant"].iter().enumerate() {
+                let id: String = format!("{}_wallet_{t}", p.key);
+                let x: &Setting = sch.get(&id).unwrap_or_else(|| panic!("{id} is not in the schema"));
+                assert_eq!(x.kind, Kind::Number, "{id}");
+                assert_eq!((x.step, x.times), (5, 0), "{id} step and times");
+                assert_eq!((x.min, x.max), (0, 100), "{id}");
+                assert_eq!(x.default, Value::Int(d[k]), "{id}");
+                let r: &crate::json::Json = row(&id);
+                assert_eq!(r.get("step").and_then(|v| v.as_i64()), Some(5), "{id} page step");
+                assert_eq!(r.get("times"), None, "{id} page times");
+                assert_eq!(r.get("min").and_then(|v| v.as_i64()), Some(0), "{id} page min");
+                assert_eq!(r.get("max").and_then(|v| v.as_i64()), Some(100), "{id} page max");
+                assert_eq!(r.get("default").and_then(|v| v.as_i64()), Some(d[k]), "{id} page default");
+                let mut s: Settings = on(p);
+                s.set(&id, Value::Int(33)).unwrap();
+                trip(&s, &format!("{id} 33"));
+                assert_eq!(Settings::decode(&s.encode().unwrap()).unwrap().settings.get(&id), Some(&Value::Int(33)), "{id}");
+                n += 1;
+            }
+            let a: String = format!("{}_wallet_affordable", p.key);
+            let x: &Setting = sch.get(&a).unwrap();
+            assert_eq!(x.kind, Kind::Toggle, "{a}");
+            assert_eq!(x.default, Value::Bool(false), "{a}");
+            assert_eq!(row(&a).get("step"), None, "{a} page step");
+        }
+        assert_eq!(n, 16);
     }
 
     #[test]
