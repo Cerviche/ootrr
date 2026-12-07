@@ -251,7 +251,23 @@ const DUNGEON_ENTRANCES: View = View {
     opts: &[yes("Off", "off"), yes("On", "dungeons"), missing("On + Ganon")],
 };
 
-const WIN_CONDITION_TIP: &str = "What finishes the game.\n\nDefeat Ganon - Beat Ganon.\n\nAnywhere - Find the Triforce.\n\nTrigger - Reach the set number of Stones, Medallions, rewards, cleared dungeons, Skulltula tokens or Triforce Pieces.";
+const WIN_CONDITION_PICK: View = View {
+    id: "triforce_hunt",
+    label: "Win Condition",
+    tip: "What finishes the game.\n\nDefeat Ganon - Beat Ganon, as usual.\n\nTriforce Hunt - Collect the needed Triforce Pieces.\n\nTriforce Hunt, then Ganon - The last needed piece gives Ganon's Boss Key, and you win by beating Ganon. Untested in game.\n\nThe other choices aren't available yet.",
+    kind: Kind::Pick,
+    opts: &[
+        also("Defeat Ganon", "false", "triforce_hunt_ganon=false"),
+        also("Triforce Hunt", "true", "triforce_hunt_ganon=false"),
+        also("Triforce Hunt, then Ganon", "true", "triforce_hunt_ganon=true"),
+        missing("Anywhere"),
+        missing("Trigger-Stones"),
+        missing("Trigger-Medallions"),
+        missing("Trigger-Rewards"),
+        missing("Trigger-Dungeons"),
+        missing("Trigger-Tokens"),
+    ],
+};
 
 const RAINBOW_BRIDGE_TIP: &str = "What opens the Rainbow Bridge to Ganon's Castle.\n\nVanilla - The Shadow and Spirit Medallions and the Light Arrows.\n\nAlways open - Nothing. The bridge appears when you walk up to it as an adult. Untested in game.\n\nStones - The set number of Spiritual Stones.\n\nMedallions - The set number of Medallions.\n\nDungeon rewards - The set number of Stones and Medallions together.\n\nDungeons - The set number of cleared dungeons (step into the blue warp).\n\nTokens - The set number of Skulltula tokens.";
 
@@ -395,12 +411,8 @@ const ITEM_CHANGES: PortSection = port(
 const WIN_CONDITION: PortSection = port(
     "Win Condition",
     &[
-        gray_pick(
-            "Win Condition",
-            &["Defeat Ganon", "Anywhere", "Trigger-Stones", "Trigger-Medallions", "Trigger-Rewards", "Trigger-Dungeons", "Trigger-Tokens", "Trigger-Triforce Pieces"],
-            0,
-            WIN_CONDITION_TIP,
-        ),
+        Entry::View(&WIN_CONDITION_PICK),
+        Entry::Hidden(crate::triforce::GANON_SETTING),
         Entry::View(&GANON_BK),
         Entry::Plain("lacs_rewards"),
         Entry::Plain("lacs_medallions"),
@@ -416,10 +428,8 @@ const WIN_CONDITION: PortSection = port(
 const TRIFORCE_HUNT: PortSection = port(
     "Triforce Hunt",
     &[
-        Entry::Plain("triforce_hunt"),
         Entry::Plain("triforce_count_per_world"),
         Entry::Plain("triforce_goal_per_world"),
-        Entry::Plain(crate::triforce::GANON_SETTING),
         gray_pick(
             "Triforce Hunt Pieces Location",
             &["Any Dungeon", "Overworld", "Anywhere"],
@@ -446,7 +456,7 @@ const GANONS_CASTLE: PortSection = port(
 );
 
 const WORLD_TAB: &[PortSection] = &[
-    port("Kokiri Forest and Kakariko", &[Entry::View(&FOREST), Entry::Plain("open_kakariko")]),
+    GANONS_CASTLE,
     port(
         "Market",
         &[
@@ -458,9 +468,9 @@ const WORLD_TAB: &[PortSection] = &[
             Entry::Plain(crate::bombchu_open::SETTING),
         ],
     ),
+    port("Kokiri Forest and Kakariko", &[Entry::View(&FOREST), Entry::Plain("open_kakariko")]),
     port("Zora's Domain", &[Entry::Plain(crate::open_world::WATERFALL), Entry::View(&ZORAS_FOUNTAIN), Entry::View(&JABU)]),
     port("Gerudo Valley", &[Entry::View(&GV_BRIDGE), Entry::View(&CARPENTERS)]),
-    GANONS_CASTLE,
     port(
         "Entrances and doors",
         &[Entry::View(&DUNGEON_ENTRANCES), gray_check("Lock Overworld Doors", "Wooden overworld doors are locked and need small keys.")],
@@ -1139,7 +1149,7 @@ mod tests {
     fn every_other_view_has_an_empty_also_on_every_option() {
         let vs: Vec<&View> = rust_views();
         assert!(vs.len() > 5, "{}", vs.len());
-        for v in vs.iter().filter(|v| v.id != "shuffle_scrubs_a" && v.id != "skip_ganon_trials") {
+        for v in vs.iter().filter(|v| v.id != "shuffle_scrubs_a" && v.id != "skip_ganon_trials" && v.id != "triforce_hunt") {
             for o in v.opts {
                 assert_eq!(o.also, "", "{} {}", v.id, o.label);
             }
