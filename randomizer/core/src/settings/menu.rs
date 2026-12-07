@@ -459,6 +459,10 @@ const GANONS_CASTLE: PortSection = port(
 );
 
 const WORLD_TAB: &[PortSection] = &[
+    port(
+        "Triggers",
+        &[Entry::Plain("door_of_time_escape"), Entry::Plain("nocturne_trigger"), Entry::Plain("prelude_trigger"), Entry::Plain(crate::bombchu_open::SETTING)],
+    ),
     GANONS_CASTLE,
     port(
         "Market",
@@ -469,10 +473,6 @@ const WORLD_TAB: &[PortSection] = &[
             // Always on now (open_world::read); kept for old settings strings.
             Entry::Hidden("time_always_passes"),
         ],
-    ),
-    port(
-        "Triggers",
-        &[Entry::Plain("door_of_time_escape"), Entry::Plain("nocturne_trigger"), Entry::Plain("prelude_trigger"), Entry::Plain(crate::bombchu_open::SETTING)],
     ),
     port("Kokiri Forest and Kakariko", &[Entry::View(&FOREST), Entry::Plain("open_kakariko")]),
     port("Zora's Domain", &[Entry::Plain(crate::open_world::WATERFALL), Entry::View(&ZORAS_FOUNTAIN), Entry::View(&JABU)]),
