@@ -26,8 +26,10 @@ function tracker_link() {
 }
 
 function version_text(v) {
-  const m = /^(\d+\.\d+\.\d+)-nightly\.\d+\.(\d+)$/.exec(v);
-  return m ? `v${m[1]} \u00b7 nightly ${m[2]}` : `v${v}`;
+  const m = /^(\d+\.\d+\.\d+)-nightly\.\d+(?:\.(\d+))?(\.g[0-9a-f]+)?$/.exec(v);
+  if (!m) return `v${v}`;
+  if (!m[2]) return `v${m[1]} \u00b7 nightly`;
+  return `v${m[1]} \u00b7 nightly ${m[2]}${m[3] ? "+" : ""}`;
 }
 
 function version_link(v) {
