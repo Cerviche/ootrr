@@ -177,12 +177,13 @@ pub fn settings() -> Vec<Setting> {
             .opt(STONES, "Closed - Classic", "Hold all three Spiritual Stones, as in the original game. Zelda's escape waits for the Stones too.")
             .opt(SONG_ONLY, "Closed - Song Only", "Only the Song of Time is needed. Zelda's escape stays on Dodongo's Cavern and Jabu-Jabu's Belly.")
             .opt(OPEN, "Open", "The Door of Time is open from the start."),
-        Setting::choice(133, ESCAPE, "world", "Zelda's Escape", MOAT_CHOICE)
+        Setting::choice(133, ESCAPE, "world", "Zelda's Escape", VANILLA)
             .tip("When Zelda escapes and drops the Ocarina of Time in the moat. Used with Door of Time set to Open or Song Only.")
             .opt(VANILLA, "Vanilla", "Clear Dodongo's Cavern and Jabu-Jabu's Belly.")
             .opt(STONES, "Classic", "Hold all three Spiritual Stones.")
             .opt(MOAT_CHOICE, "Not Required", "Zelda never escapes. The Ocarina of Time is in the moat from the start.")
-            .dep(SETTING, crate::settings::model::Cond::In(vec![Value::s(OPEN), Value::s(SONG_ONLY)])),
+            .dep(SETTING, crate::settings::model::Cond::In(vec![Value::s(OPEN), Value::s(SONG_ONLY)]))
+            .wire_as(Value::s(MOAT_CHOICE)),
         Setting::toggle(134, SONG, "world", "Additionally requires Song of Time", true)
             .tip("On, play the Song of Time at the altar to open the door. Off, it opens by itself once you meet the requirement.")
             .when_not(SETTING, OPEN)

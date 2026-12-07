@@ -26,8 +26,10 @@ function tracker_link() {
 }
 
 function version_text(v) {
-  const m = /^(\d+\.\d+\.\d+)-nightly\.\d+\.(\d+)$/.exec(v);
-  return m ? `v${m[1]} \u00b7 nightly ${m[2]}` : `v${v}`;
+  const m = /^(\d+\.\d+\.\d+)-nightly\.\d+(?:\.(\d+))?(\.g[0-9a-f]+)?$/.exec(v);
+  if (!m) return `v${v}`;
+  if (!m[2]) return `v${m[1]} \u00b7 nightly`;
+  return `v${m[1]} \u00b7 nightly ${m[2]}${m[3] ? "+" : ""}`;
 }
 
 function version_link(v) {
@@ -123,14 +125,19 @@ function settings_secs(p) {
   const secs = p.sections.map((sec) => {
     const items = sec.items || sec.ids.map((id) => ({ id }));
     if (!items.length) return null;
-    const ss = sec.ids.map((id) => by_id.get(id)).filter(Boolean);
-    const kids = items.map((it) => {
+    const ss = sec.ids.map((id) => by_id.get(id)).filter((s) => s && !items.some((it) => it.each && it.id === s.id));
+    const kids = items.flatMap((it) => {
       if (it.stub) {
         stubs++;
         return stub_row(it);
       }
       const s = by_id.get(it.id);
       if (!s) return null;
+      if (it.each) {
+        const rs = s.choices.map((c) => each_row(s, c));
+        rows.push(...rs);
+        return rs.map((r) => r.el);
+      }
       if (it.view) {
         const r = view_row(s, it.view);
         rows.push(r);
@@ -258,6 +265,28 @@ function check_row(s, v, val) {
       const can = ok && (box.checked ? off.live : on.live);
       box.disabled = !can;
       el.classList.toggle("off", !can);
+      why.textContent = ok ? "" : `Needs ${dep_text(state.schema, s)}`;
+    },
+  };
+}
+
+function each_row(s, c) {
+  const key = `c_${s.id}_${c.id}`;
+  const box = h("input", { type: "checkbox", id: key });
+  box.onchange = () => {
+    const now = effective(state.schema, state.vals)[s.id] || [];
+    const want = new Set(box.checked ? [...now, c.id] : now.filter((x) => x !== c.id));
+    ctx.set(s.id, s.choices.map((x) => x.id).filter((x) => want.has(x)));
+  };
+  const why = h("div", { class: "why" });
+  const el = h("div", { class: "w", "data-id": s.id }, h("div", { class: "wl" }, h("label", { class: "chk", for: key }, box, h("span", null, c.label)), tip_of(c.label, c.tip)), why);
+  return {
+    s,
+    el,
+    sync(eff, ok) {
+      box.checked = (eff[s.id] || []).includes(c.id);
+      box.disabled = !ok;
+      el.classList.toggle("off", !ok);
       why.textContent = ok ? "" : `Needs ${dep_text(state.schema, s)}`;
     },
   };
