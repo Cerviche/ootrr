@@ -33,7 +33,7 @@ const DATA: &str = "GameDataActor";
 const POUCH: &str = "PouchSystemActor";
 const ADD: &str = "PouchSystemActor.EventTriggerAddOrRemovePouchContent";
 
-pub const NOTE: &str = "Master Sword Shuffle: the Master Sword is in the item pool. The first child draw of the pedestal gives the item placed on ToT Master Sword once and no sword, and every draw still sends Link through time. Adult Link holds no sword after the age change unless the Master Sword is in his pouch. In the Ganon fight the sword stuck in the ground is gone and nothing hands it over, and Ganon's final blow only plays when Link has found the Master Sword. Untested in game.";
+pub const NOTE: &str = "Master Sword Shuffle: the Master Sword is in the item pool. The first child draw of the pedestal gives the item placed on ToT Master Sword once and no sword, and every draw still sends Link through time. Adult Link holds no sword after the age change unless the Master Sword is in his pouch. In the Ganon fight the sword stuck in the ground is gone and nothing hands it over, and Ganon's final blow only plays when Link has found the Master Sword. The logic counts an adult as armed with the Master Sword or the Biggoron Sword, and with the Megaton Hammer, Bombs, Bow or Din's Fire only where the rules name them. Untested in game.";
 
 pub fn is(name: &str) -> bool {
     name == LOC
@@ -430,6 +430,14 @@ mod tests {
         assert!(reach(&f, &[0], false).contains(&5));
         assert!(!reach(&f, &[0], false).contains(&2));
         assert!(reach(&f, &[0], true).contains(&2));
+    }
+
+    #[test]
+    fn the_note_names_the_biggoron_sword_and_keeps_the_ganon_blow_line() {
+        let t: &str = NOTE;
+        assert!(t.contains("Biggoron Sword"), "{t}");
+        assert!(t.contains("only plays when Link has found the Master Sword"), "{t}");
+        assert!(t.ends_with("Untested in game."), "{t}");
     }
 
     #[test]
