@@ -1203,7 +1203,7 @@ mod tests {
     #[test]
     fn a_child_start_plans_every_door_choice_as_before() {
         use crate::door_gate::{Need, Opts};
-        let base: [(&str, &str); 5] = [("spirit_key_layout", "shuffled"), FIRE_LOOP, WATER_NORTH, (crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]];
+        let base: [(&str, &str); 6] = [("spirit_key_layout", "shuffled"), FIRE_LOOP, WATER_NORTH, (crate::bombchu_bag::SETTING, "off"), (crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]];
         let flags: Vec<(String, bool)> = vec![(FIRE_LOOP_FLAG.to_string(), true), (WATER_NORTH_FLAG.to_string(), true)];
         let rows: [(&str, Opts, Vec<(&str, &str)>, Vec<(String, bool)>, usize, Vec<&str>); 4] = [
             (

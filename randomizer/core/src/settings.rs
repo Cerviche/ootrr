@@ -459,7 +459,7 @@ mod tests {
         assert!(schema().get("starting_items").unwrap().choices.iter().all(|c| c.label != "Stone of Agony"));
     }
 
-    const NIGHTLY_DEFAULT: &str = "OOTRR1-EYAQCJYBAEZQCAKOAEBGSAIAQ4AQCAFTPI";
+    const NIGHTLY_DEFAULT: &str = "OOTRR1-EYAQCJYBAEZQCAKOAEBGSAIAQ4AQCAH2AEAQB35B";
 
     #[test]
     fn the_default_string_matches_nightly() {

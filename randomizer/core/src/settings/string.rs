@@ -615,16 +615,16 @@ mod tests {
     #[test]
     fn the_default_string_is_unchanged() {
         let t: String = crate::settings::Settings::default().encode().unwrap();
-        assert_eq!(t, "OOTRR1-EYAQCJYBAEZQCAKOAEBGSAIAQ4AQCAFTPI");
+        assert_eq!(t, "OOTRR1-EYAQCJYBAEZQCAKOAEBGSAIAQ4AQCAH2AEAQB35B");
     }
 
     #[test]
     fn child_and_random_strings_with_either_forest_are_unchanged() {
         let want: [(&str, &str, &str); 4] = [
-            ("child", "closed", "OOTRR1-EYAQCJYBAEZQCAKOAEBGSAIAQ4AQCAFTPI"),
-            ("child", "open", "OOTRR1-AMAQAJQBAETQCAJTAEAU4AICNEAQBBYBAEAKYCQ"),
-            ("random", "closed", "OOTRR1-AIAQEJQBAETQCAJTAEAU4AICNEAQBBYBAEAAFTY"),
-            ("random", "open", "OOTRR1-AIAQEAYBAATACAJHAEATGAIBJYAQE2IBACDQCAIA6WRA"),
+            ("child", "closed", "OOTRR1-EYAQCJYBAEZQCAKOAEBGSAIAQ4AQCAH2AEAQB35B"),
+            ("child", "open", "OOTRR1-AMAQAJQBAETQCAJTAEAU4AICNEAQBBYBAEAPUAIBABK4Y"),
+            ("random", "closed", "OOTRR1-AIAQEJQBAETQCAJTAEAU4AICNEAQBBYBAEAPUAIBAAQ3U"),
+            ("random", "open", "OOTRR1-AIAQEAYBAATACAJHAEATGAIBJYAQE2IBACDQCAIA7IAQCAAO2Q"),
         ];
         for (age, f, t) in want {
             assert_eq!(aged(age, f).encode().unwrap(), t, "{age} {f}");
@@ -643,8 +643,9 @@ mod tests {
 
     #[test]
     fn adult_with_an_open_forest_encodes_to_the_adult_closed_string() {
-        assert_eq!(aged("adult", "open").encode().unwrap(), ADULT_CLOSED);
-        assert_eq!(aged("adult", "closed").encode().unwrap(), ADULT_CLOSED);
+        let want: &str = "OOTRR1-AIAQCJQBAETQCAJTAEAU4AICNEAQBBYBAEAPUAIBACNAO";
+        assert_eq!(aged("adult", "open").encode().unwrap(), want);
+        assert_eq!(aged("adult", "closed").encode().unwrap(), want);
     }
 
     fn boxes(ids: &[&str]) -> Schema {
