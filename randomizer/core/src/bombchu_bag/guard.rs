@@ -340,7 +340,7 @@ mod tests {
         for item in ["Bombchus (5)", "Bombchus (10)", "Bombchus (20)", "Bombchus"] {
             let a: String = d.item(item).and_then(|i| i.actor.clone()).unwrap();
             assert!(replays(&a), "{item} is {a}");
-            assert!(crate::progressive::bags_of(&a).is_some(), "{item}");
+            assert!(crate::progressive::bags_of(&a, crate::bombchu_bag::Bag::One).is_some(), "{item}");
             assert!(crate::pot_slice::pickup::of(item).is_none(), "{item} would drop the shipped pickup, which plays its get event once");
             let p: crate::slice::key_spots::Pick = crate::slice::key_spots::resolve(&d, item, None).unwrap();
             let ns: Vec<String> = names(&a);

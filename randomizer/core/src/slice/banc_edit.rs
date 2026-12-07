@@ -201,10 +201,12 @@ mod tests {
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
         let story: Vec<&str> = d.cat.locs.iter().filter(|l| !l.refs.is_empty() && l.refs.iter().all(|r| special::sized(r.hash).is_some() && special::of(r.hash).is_none())).map(|l| l.name.as_str()).collect();
         let o: crate::slice::generate::GenOpts = crate::slice::generate::GenOpts { extras: true, ..Default::default() };
+        let mut old: crate::settings::Settings = crate::settings::Settings::default();
+        old.set(crate::bombchu_bag::SETTING, crate::settings::Value::s("one")).unwrap();
         let mut got: BM<String, String> = BM::new();
         let mut hit: usize = 0;
         for n in 1..=20 {
-            let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &crate::settings::Settings::default(), &n.to_string(), &o).unwrap();
+            let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &old, &n.to_string(), &o).unwrap();
             let here: Vec<String> = story.iter().filter_map(|l| g.seed_file.placements.get(*l).filter(|i| d.family(i).is_some()).map(|i| format!("{l}={i}"))).collect();
             if !here.is_empty() {
                 hit += 1;

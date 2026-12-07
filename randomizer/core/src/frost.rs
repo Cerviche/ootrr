@@ -1090,7 +1090,7 @@ mod tests {
 
     #[test]
     fn prepared_seeds_hold_no_trap_and_pass_the_count_checks() {
-        let d: Data = Data::load().unwrap();
+        let d: Data = crate::bombchu_bag::pool::with(Data::load().unwrap(), crate::bombchu_bag::Bag::None);
         let s: Settings = wide();
         for n in 0..3 {
             let g: Generated = generate_data(&d, &s, &format!("cold prepare {n}"), &on()).unwrap();

@@ -885,7 +885,7 @@ mod tests {
         for item in ["Item_BombBundle_Small", "TBox_ArrowBundle_Medium", "TBox_DekuSeedBundle"] {
             for (loc, flow, entry, shown, sold, price) in cases {
                 let fl: HM<String, Flow> = placed(&r, loc, item);
-                for bag in std::iter::once(None).chain(bags_of(item).unwrap().iter().map(Some)) {
+                for bag in std::iter::once(None).chain(bags_of(item, crate::bombchu_bag::Bag::One).unwrap().iter().map(Some)) {
                     let own: Vec<(&str, i64)> = bag.map(|b| vec![(*b, 1)]).unwrap_or_default();
                     let money: String = start.to_string();
                     let mut set: Vec<(&str, &str)> = vec![(rupee, &money), (sold, "false"), ("Enemy_Scrub_Business_Secret_Success", "true"), ("IsGet.Item_DekuStick", "true")];

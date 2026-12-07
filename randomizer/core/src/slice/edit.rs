@@ -1209,7 +1209,7 @@ mod tests {
         let b: Vec<u8> = raw(vec![heart(1), heart(2)]);
         let chest = |h: u64, new: &str| Target { heart_chest: true, ..target(h, HEART, new) };
         let ts: Vec<Target> = vec![chest(1, "TBox_Rupee_Red"), chest(2, "Item_Hookshot")];
-        let e: Edited = edit_file_with("Banc/Area/a.bcett.byml.zs", &b, &ts, false, &BS::from([1]), &BM::new(), &BS::new()).unwrap().unwrap();
+        let e: Edited = edit_file_with("Banc/Area/a.bcett.byml.zs", &b, &ts, false, &BS::from([1]), &BM::new(), &BS::new(), crate::bombchu_bag::Bag::One).unwrap().unwrap();
         let back: Byml = Byml::parse(&e.bytes).unwrap();
         let g: Vec<&str> = back.root.get("Actors").unwrap().as_arr().unwrap().iter().map(|a| a.get("Gyaml").unwrap().as_str().unwrap()).collect();
         assert_eq!(g, vec!["Obj_TBox_A_01", CHEST]);
@@ -1226,7 +1226,7 @@ mod tests {
             ])
         };
         let b: Vec<u8> = raw(vec![heart(1)]);
-        let e: Edited = edit_file_with("Banc/Area/a.bcett.byml.zs", &b, &[target(1, HEART, "Obj_Hookshot")], false, &BS::new(), &BM::new(), &BS::new()).unwrap().unwrap();
+        let e: Edited = edit_file_with("Banc/Area/a.bcett.byml.zs", &b, &[target(1, HEART, "Obj_Hookshot")], false, &BS::new(), &BM::new(), &BS::new(), crate::bombchu_bag::Bag::One).unwrap().unwrap();
         let back: Byml = Byml::parse(&e.bytes).unwrap();
         let a: &Node = &back.root.get("Actors").unwrap().as_arr().unwrap()[0];
         assert_eq!(a.get("Gyaml").and_then(|v| v.as_str()), Some("Obj_Hookshot"));
@@ -1267,6 +1267,7 @@ mod tests {
         let mut s: Settings = Settings::default();
         s.set("shuffle_rewards", crate::settings::Value::s("off")).unwrap();
         s.set("shuffle_smallkeys", crate::settings::Value::s("vanilla")).unwrap();
+        s.set(crate::bombchu_bag::SETTING, crate::settings::Value::s("one")).unwrap();
         for n in 0..3 {
             let g = generate_data(&d, &s, &format!("tiers {n}"), &GenOpts::default()).unwrap();
             let given: BM<String, String> = actors_for(&d, &g.seed_file).unwrap();
@@ -1306,7 +1307,7 @@ mod tests {
     fn upgrade_chests_route_through_the_wrappers_unless_exact_tiers_matter() {
         use crate::settings::Settings;
         use crate::slice::generate::{generate_data, GenOpts};
-        let d: Data = Data::load().unwrap();
+        let d: Data = crate::bombchu_bag::pool::with(Data::load().unwrap(), crate::bombchu_bag::Bag::None);
         assert!(d.holders("Strength").contains(&"GC Darunias Joy"));
         let mut seen: BS<&'static str> = BS::new();
         for n in 0..4 {
@@ -1339,7 +1340,7 @@ mod tests {
     fn pot_placements_leave_the_chest_actor_pools_balanced() {
         use crate::settings::{Settings, Value};
         use crate::slice::generate::{generate_data, GenOpts};
-        let d: Data = Data::load().unwrap();
+        let d: Data = crate::bombchu_bag::pool::with(Data::load().unwrap(), crate::bombchu_bag::Bag::None);
         let mut s: Settings = Settings::default();
         s.set("shuffle_rewards", Value::s("off")).unwrap();
         s.set("shuffle_pots", Value::s("all")).unwrap();
@@ -1359,7 +1360,7 @@ mod tests {
     fn reward_events_become_flow_choices_with_accepted_actors() {
         use crate::settings::{Settings, Value};
         use crate::slice::generate::{generate_data, GenOpts};
-        let d: Data = Data::load().unwrap();
+        let d: Data = crate::bombchu_bag::pool::with(Data::load().unwrap(), crate::bombchu_bag::Bag::None);
         let mut st: Settings = Settings::default();
         st.set("shuffle_rewards", Value::s("supported")).unwrap();
         let g = generate_data(&d, &st, "rewards", &GenOpts::default()).unwrap();
@@ -1382,7 +1383,7 @@ mod tests {
     fn every_flow_placement_is_a_choice_or_a_wrap_and_rupee_forms_follow_the_destination() {
         use crate::settings::{Settings, Value};
         use crate::slice::generate::{generate_data, GenOpts};
-        let d: Data = Data::load().unwrap();
+        let d: Data = crate::bombchu_bag::pool::with(Data::load().unwrap(), crate::bombchu_bag::Bag::None);
         let mut st: Settings = Settings::default();
         st.set("shuffle_chests", Value::s("all")).unwrap();
         st.set("shuffle_rewards", Value::s("supported")).unwrap();
@@ -1420,14 +1421,14 @@ mod tests {
     fn a_bomb_chest_always_takes_the_bomb_bag_guard() {
         use crate::settings::Settings;
         let d: Data = Data::load().unwrap();
-        let homes: Vec<&crate::catalog::Loc> = d.cat.locs.iter().filter(|l| l.kind == "chest" && guarded(&l.item) && d.state_of(&l.name) == Some(State::Eligible)).collect();
+        let homes: Vec<&crate::catalog::Loc> = d.cat.locs.iter().filter(|l| l.kind == "chest" && guarded(&l.item, crate::bombchu_bag::Bag::One) && d.state_of(&l.name) == Some(State::Eligible)).collect();
         assert!(!homes.is_empty());
         for l in &homes {
             let (home, item): (&str, &str) = (l.name.as_str(), d.vanilla_of(&l.name).unwrap());
             let m: BM<String, String> = [(home.to_string(), item.to_string())].into_iter().collect();
             let s: SeedFile = SeedFile::new("s", &Settings::default(), &d.scan.game, m).unwrap();
             let (ts, _, _): (Vec<Target>, usize, Vec<Choice>) = targets(&d, &s).unwrap();
-            assert!(ts.iter().any(|t| t.name == home && guarded(&t.new_actor)), "{item}");
+            assert!(ts.iter().any(|t| t.name == home && guarded(&t.new_actor, crate::bombchu_bag::Bag::One)), "{item}");
         }
         let s: SeedFile = SeedFile::new("s", &Settings::default(), &d.scan.game, BM::new()).unwrap();
         let (ts, _, _): (Vec<Target>, usize, Vec<Choice>) = targets(&d, &s).unwrap();

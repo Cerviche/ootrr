@@ -167,6 +167,8 @@ pub const WATER_NORTH_FLAG: &str = "IsChainLockDoorOpen.8936252369722474095";
 pub const WATER_SPARE_KEY: &str = "Water Temple Central Bow Target Chest";
 pub const WATER_NORTH_NOTE: &str = "The Water Temple north door, which leads to the Boss Key, starts unlocked. It takes the Longshot to reach it.";
 pub const OWN_KEYS: [(&str, &str); 3] = [OWN_STRICT[0], FIRE_LOOP, WATER_NORTH];
+#[cfg(test)]
+pub const NO_BAG: (&str, &str) = (crate::bombchu_bag::SETTING, "off");
 
 impl Plan {
     pub fn keys_roam(&self) -> bool {
@@ -683,19 +685,19 @@ mod tests {
         s.set("open_kakariko", Value::s("open")).unwrap();
         let p: Plan = plan(&s).unwrap();
         assert!(p.gates.kakariko && !p.gates.zelda);
-        assert_eq!(p.logic(), [&[("open_forest", "open")][..], &OWN_KEYS, &[("open_kakariko", "open"), (crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
+        assert_eq!(p.logic(), [&[("open_forest", "open")][..], &OWN_KEYS, &[NO_BAG, ("open_kakariko", "open"), (crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
         assert!(p.notes.iter().any(|n| n == crate::open_world::zelda::GATE_NOTE));
         s.set(crate::open_world::zelda::SKIP, Value::Bool(true)).unwrap();
         let p: Plan = plan(&s).unwrap();
         assert!(p.gates.kakariko && p.gates.zelda);
-        assert_eq!(p.logic(), [&[("open_forest", "open")][..], &OWN_KEYS, &[("open_kakariko", "open"), ("skip_child_zelda", "true"), (crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
+        assert_eq!(p.logic(), [&[("open_forest", "open")][..], &OWN_KEYS, &[NO_BAG, ("open_kakariko", "open"), ("skip_child_zelda", "true"), (crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
         assert!(p.notes.iter().any(|n| n == crate::open_world::zelda::SKIP_NOTE) && !p.notes.iter().any(|n| n == crate::open_world::zelda::GATE_NOTE));
         s.set(crate::open_world::zelda::SKIP, Value::Bool(false)).unwrap();
         assert_eq!(p.start_flags(), vec![(MIDO_WALL.to_string(), false), (EXIT_WALL.to_string(), false), (FIRE_LOOP_FLAG.to_string(), true), (WATER_NORTH_FLAG.to_string(), true)]);
         s.set("open_kakariko", Value::s("closed")).unwrap();
         let p: Plan = plan(&s).unwrap();
         assert!(!p.gates.kakariko);
-        assert_eq!(p.logic(), [&[("open_forest", "open")][..], &OWN_KEYS, &[(crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
+        assert_eq!(p.logic(), [&[("open_forest", "open")][..], &OWN_KEYS, &[NO_BAG, (crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
         assert!(!p.notes.iter().any(|n| n.contains("Kakariko") && n != crate::open_world::cucco_reset::NOTE), "only the always-on Cucco note may name Kakariko");
     }
 
@@ -775,13 +777,13 @@ mod tests {
         s.set("open_kakariko", Value::s("closed")).unwrap();
         s.set("open_forest", Value::s("closed")).unwrap();
         assert!(!plan(&s).unwrap().keys_roam());
-        assert_eq!(plan(&s).unwrap().logic(), [&OWN_KEYS[..], &[(crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
+        assert_eq!(plan(&s).unwrap().logic(), [&OWN_KEYS[..], &[NO_BAG, (crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
         for v in ["any_dungeon", "keysanity"] {
             s.set("shuffle_smallkeys", Value::s(v)).unwrap();
             let p: Plan = plan(&s).unwrap();
             assert!(p.keys_roam());
-            assert_eq!(p.logic().len(), 5);
-            assert!(p.logic().iter().filter(|(k, _)| *k != crate::open_world::EPONA && *k != crate::open_world::trade::LOGIC[0].0).all(|(k, v)| k.ends_with("_key_layout") && *v == "shuffled"));
+            assert_eq!(p.logic().len(), 6);
+            assert!(p.logic().iter().filter(|(k, _)| *k != crate::open_world::EPONA && *k != crate::open_world::trade::LOGIC[0].0 && *k != NO_BAG.0).all(|(k, v)| k.ends_with("_key_layout") && *v == "shuffled"));
             assert!(p.notes.iter().any(|n| n.contains("Small keys can be found")));
             assert!(!p.start_flags().iter().any(|(f, _)| f == WATER_NORTH_FLAG));
             assert!(!p.notes.iter().any(|n| n == WATER_NORTH_NOTE));
@@ -809,12 +811,12 @@ mod tests {
         s.set("open_door_of_time", Value::Bool(true)).unwrap();
         let p: Plan = plan(&s).unwrap();
         assert_eq!(p.start_flags(), vec![(DOOR_OPENED.to_string(), true), (FIRE_LOOP_FLAG.to_string(), true), (WATER_NORTH_FLAG.to_string(), true)]);
-        assert_eq!(p.logic(), [&[("open_door_of_time", "open")][..], &OWN_KEYS, &[(crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0], ("door_of_time_escape", "moat")]].concat());
+        assert_eq!(p.logic(), [&[("open_door_of_time", "open")][..], &OWN_KEYS, &[NO_BAG, (crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0], ("door_of_time_escape", "moat")]].concat());
         assert!(p.notes.iter().any(|n| n.contains("Door of Time starts open")));
         s.set("open_door_of_time", Value::Bool(false)).unwrap();
         let p: Plan = plan(&s).unwrap();
         assert_eq!(p.start_flags(), vec![(FIRE_LOOP_FLAG.to_string(), true), (WATER_NORTH_FLAG.to_string(), true)]);
-        assert_eq!(p.logic(), [&OWN_KEYS[..], &[(crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
+        assert_eq!(p.logic(), [&OWN_KEYS[..], &[NO_BAG, (crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
         assert!(!p.notes.iter().any(|n| n.contains("Door of Time starts open")));
     }
 
@@ -895,7 +897,7 @@ mod tests {
         s.set("open_forest", Value::s("open")).unwrap();
         let p: Plan = plan(&s).unwrap();
         assert_eq!(p.start_flags().len(), 4);
-        assert_eq!(p.logic(), [&[("open_forest", "open")][..], &OWN_KEYS, &[(crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
+        assert_eq!(p.logic(), [&[("open_forest", "open")][..], &OWN_KEYS, &[NO_BAG, (crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
         assert!(p.notes.iter().any(|n| n.contains("Kokiri Forest starts open")));
     }
 
@@ -904,14 +906,14 @@ mod tests {
         let mut s: Settings = Settings::default();
         assert_eq!(s.text("open_kakariko").unwrap(), "closed");
         let p: Plan = plan(&s).unwrap();
-        assert!(!p.gates.kakariko && p.defaults() == vec![(crate::open_world::TIME, "true")] && p.logic() == [&OWN_KEYS[..], &[(crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
+        assert!(!p.gates.kakariko && p.defaults() == vec![(crate::open_world::TIME, "true")] && p.logic() == [&OWN_KEYS[..], &[NO_BAG, (crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
         assert!(!p.notes.iter().any(|n| n.contains("open_kakariko")));
         s.set("open_forest", Value::s("open")).unwrap();
         s.set("open_kakariko", Value::s("open")).unwrap();
         let p: Plan = plan(&s).unwrap();
         assert!(p.gates.kakariko);
         assert_eq!(p.defaults(), vec![KAKARIKO, (crate::open_world::TIME, "true"), ("open_forest", "open")]);
-        assert_eq!(p.logic(), [&[("open_forest", "open")][..], &OWN_KEYS, &[KAKARIKO, (crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
+        assert_eq!(p.logic(), [&[("open_forest", "open")][..], &OWN_KEYS, &[NO_BAG, KAKARIKO, (crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
         assert!(p.notes.iter().any(|n| n.contains("Death Mountain starts open") && n.contains("Mask Shop")));
         assert_eq!(p.start_flags(), vec![(MIDO_WALL.to_string(), false), (EXIT_WALL.to_string(), false), (FIRE_LOOP_FLAG.to_string(), true), (WATER_NORTH_FLAG.to_string(), true)]);
         s.set("open_kakariko", Value::s("closed")).unwrap();

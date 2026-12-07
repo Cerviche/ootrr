@@ -118,7 +118,7 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&p).unwrap();
         let mut outs: Vec<Out> = Vec::new();
         let r: Record = Record::new("00000000a11e", "Item_Arrow_Fire").unwrap();
-        stage(&mut rf, &mut outs, P::new("nowhere-on-purpose"), "testseed", std::slice::from_ref(&r), &[checks::flag("HC Malon Egg"), checks::flag("Song from Impa")], &[checks::flag("Song from Impa")]).unwrap();
+        stage(&mut rf, &mut outs, P::new("nowhere-on-purpose"), "testseed", std::slice::from_ref(&r), &[checks::flag("HC Malon Egg"), checks::flag("Song from Impa")], &[checks::flag("Song from Impa")], crate::bombchu_bag::Bag::One).unwrap();
         let paths: Vec<&str> = outs.iter().map(|o| o.path.as_str()).collect();
         for want in [crate::chest_slot::LIST, markers::SEED.file, markers::GOAL.file, mailbox::GIVE_FILE, WINDOW_FILE, SETTING_TABLE, ANALYZED_TABLE, watch::MAIN] {
             assert!(paths.contains(&want), "{want} missing from {paths:?}");
