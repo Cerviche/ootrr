@@ -160,7 +160,7 @@ pub fn handles(p: &Plan, kind: &str) -> bool {
 }
 
 pub fn exempt(p: &Plan, kind: &str) -> bool {
-    (p.keys_roam() && kind == "SmallKey") || handles(p, kind)
+    (p.keys_roam() && crate::key_rings::small(kind)) || handles(p, kind)
 }
 
 pub fn group(folder: &str) -> Option<&'static str> {

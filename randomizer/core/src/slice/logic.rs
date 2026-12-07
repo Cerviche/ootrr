@@ -75,6 +75,9 @@ pub fn spec(d: &Data, over: &[(&str, &str)]) -> Res<Spec> {
         let heart: bool = crate::slice::generate::HEARTS.iter().any(|h| it.name.starts_with(h));
         s.add_item(&it.name, it.adv && (hearts || !heart), 0);
     }
+    if crate::key_rings::wanted(over) {
+        s.counts_as = crate::key_rings::counts();
+    }
     match crate::skull_repeat::wallets_of(over) {
         Some(m) => s.add_helpers(&crate::skull_repeat::gate(HELPERS, m))?,
         None => s.add_helpers(HELPERS)?,

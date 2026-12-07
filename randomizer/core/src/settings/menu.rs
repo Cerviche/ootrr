@@ -288,6 +288,22 @@ const SMALL_KEYS: View = View {
     ],
 };
 
+const KEY_RINGS: View = View {
+    id: crate::key_rings::MODE,
+    label: "Keyrings",
+    tip: crate::key_rings::TIP,
+    kind: Kind::Pick,
+    opts: &[yes("Off", "off"), yes("Random", "random"), yes("Count", "count"), yes("Selection", "selection")],
+};
+
+const KEY_RING_COUNT: View = View {
+    id: crate::key_rings::COUNT,
+    label: "Keyring Dungeon Count",
+    tip: "How many dungeons have a keyring when Keyrings is Count. The dungeons are picked at random.",
+    kind: Kind::Number(1, 7, true),
+    opts: &[],
+};
+
 const BOSS_KEYS: View = View {
     id: "shuffle_bosskeys",
     label: "Boss Key Shuffle",
@@ -463,15 +479,7 @@ const DUNGEONS_TAB: &[PortSection] = &[
                     ),
                 ],
             ),
-            port(
-                "Keyrings",
-                &[gray_pick(
-                    "Keyrings",
-                    &["Off", "Random", "Count", "Selection"],
-                    0,
-                    "A keyring gives all of a dungeon's small keys at once.\n\nOff - No keyrings.\n\nRandom - A random number of dungeons.\n\nCount - The set number of dungeons.\n\nSelection - Pick the dungeons.\n\nNo effect with Small Keys set to Start With or Vanilla.",
-                )],
-            ),
+            port("Keyrings", &[Entry::View(&KEY_RINGS), Entry::View(&KEY_RING_COUNT), Entry::Plain(crate::key_rings::PICK)]),
         ];
 
 const FREESTANDING: View = View {
