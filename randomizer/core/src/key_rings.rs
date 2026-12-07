@@ -512,6 +512,7 @@ mod tests {
                 assert!(mine.len() >= 2, "{small} {}: {mine:?}", r.id);
                 assert!(mine.iter().all(|x| x.2 == n), "{small} {}: {mine:?}", r.id);
             }
+            crate::key_colors::whole::rings(&root, &out, &d, &g.seed_file.placements, small == "keysanity");
             assert!(english(&out, &mut rf, "OOTRR_SmallKey_FireTemple").contains("Small Key Ring"));
             assert!(!english(&out, &mut rf, "OOTRR_SmallKey_ForestTemple").contains("Ring"));
             assert_eq!(amount("FireTemple"), 1);
