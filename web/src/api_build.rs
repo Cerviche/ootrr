@@ -205,26 +205,39 @@ pub fn cosmetics(b: &Json) -> Hr<Cosmetics> {
     };
     let colors: Colors = match body::opt_text(b, "colors")? {
         None | Some("") => Colors::Off,
-        Some(s) => Colors::parse(s).ok_or_else(|| refuse("Colours: use off, custom, random or shared."))?,
+        Some(s) => Colors::parse(s).ok_or_else(|| refuse("Colors: use off, custom, random or shared."))?,
     };
     let seed_text: String = body::opt_text(b, "cosmetic_seed")?.unwrap_or("").trim().to_string();
     if seed_text.len() > 64 {
         return Err(refuse("Cosmetic seed: at most 64 characters."));
     }
     let title: bool = b.get("title_logo").and_then(|x| x.as_bool()) != Some(false);
+    let icon: bool = b.get("hud_icon").and_then(|x| x.as_bool()) != Some(false);
     let mut pairs: Vec<(String, String)> = Vec::new();
     if let Some(v) = b.get("color_parts") {
-        let o: &[(String, Json)] = v.as_obj().ok_or_else(|| refuse("Colours: the part colours must be a list of part names and colours."))?;
+        let o: &[(String, Json)] = v.as_obj().ok_or_else(|| refuse("Colors: the part colors must be a list of part names and colors."))?;
         if o.len() > colors::ITEMS.len() {
-            return Err(refuse("Colours: too many part colours."));
+            return Err(refuse("Colors: too many part colors."));
         }
         for (k, x) in o {
-            let t: &str = x.as_str().ok_or_else(|| refuse("Colours: each part colour is follow, original, random or a #rrggbb colour."))?;
+            let t: &str = x.as_str().ok_or_else(|| refuse("Colors: each part color is follow, original, random or a #rrggbb color."))?;
             pairs.push((k.clone(), t.to_string()));
         }
     }
-    let parts: colors::Picks = colors::parse_picks(&pairs).map_err(|e| refuse(&format!("Colours: {e}")))?;
-    Ok(Cosmetics { music, sfx, colors, seed: seed_text, title, parts })
+    let parts: colors::Picks = colors::parse_picks(&pairs).map_err(|e| refuse(&format!("Colors: {e}")))?;
+    Ok(Cosmetics { music, sfx, colors, seed: seed_text, title, icon, parts })
+}
+
+/// Whether to draw the item button icon, and why not when another mod in `merge` keeps the
+/// menu textures it is drawn into.
+pub fn icon_plan(icon: bool, merge: &std::path::Path, name: &str) -> (bool, Option<String>) {
+    if !icon {
+        return (false, None);
+    }
+    match ootrr_core::mod_merge::icon_taken(merge, name) {
+        Ok(taken) if !taken.is_empty() => (false, Some(format!("Item button: menu textures kept from {}, so the OOTRR icon is not drawn.", taken.join(", ")))),
+        _ => (true, None),
+    }
 }
 
 pub fn place(b: &Json) -> Hr<Place> {
@@ -334,6 +347,15 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
                 return;
             }
         }
+        let (icon, icon_note): (bool, Option<String>) = icon_plan(p.cos.icon, &p.merge, &p.name);
+        if icon {
+            c.begin("Check that no other mod changes the menu textures");
+            if let Err(e) = ootrr_core::hud_icon::preflight(&p.target, &romfs) {
+                c.mark("failed");
+                c.finish("failed", &e.to_string());
+                return;
+            }
+        }
         c.begin("Read the game files and edit the chests");
         match slice::build_for(&p.seed, &romfs, &p.load, &p.name, p.host) {
             Ok(mut built) => {
@@ -349,6 +371,22 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
                         c.mark("failed");
                         c.finish("failed", &e.to_string());
                         return;
+                    }
+                }
+                if icon {
+                    c.begin("Draw the OOTRR icon on the item button");
+                    match ootrr_core::hud_icon::apply(&built.root, &romfs) {
+                        Ok(notes) => {
+                            for n in notes {
+                                built.report.push_str(&format!("{n}
+"));
+                            }
+                        }
+                        Err(e) => {
+                            c.mark("failed");
+                            c.finish("failed", &e.to_string());
+                            return;
+                        }
                     }
                 }
                 if p.cos.any() {
@@ -367,7 +405,7 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
                         }
                     }
                 }
-                if let Some(n) = &title_note {
+                for n in title_note.iter().chain(&icon_note) {
                     built.report.push_str(&format!("{n}\n"));
                 }
                 c.begin("Merge with your other mods");

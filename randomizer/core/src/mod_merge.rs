@@ -433,6 +433,13 @@ pub fn title_taken(load: &P, own: &str) -> Res<Vec<String>> {
     Ok(hit.into_iter().collect())
 }
 
+/// The other mods in `load` that change the menu textures the item button icon is drawn into.
+pub fn icon_taken(load: &P, own: &str) -> Res<Vec<String>> {
+    let (files, _) = crate::hud_icon::patches()?;
+    let hit: BS<String> = others(load, own).mods.iter().filter(|m| files.iter().any(|f| m.files.contains(f))).map(|m| leaf(&m.name).to_string()).collect();
+    Ok(hit.into_iter().collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

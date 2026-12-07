@@ -82,9 +82,11 @@ export const FIELDS = [
   { id: "sfx", page: COSMETICS, section: "Music and sound", label: "Sound effect shuffle", choices: SHUFFLE("sounds"), tip: "Shuffle the sound effects." },
   { id: "title_logo", page: COSMETICS, section: "Title screen", label: "Randomizer line under the logo",
     tip: "Show a Randomizer line under the title logo. Turn it off if another mod changes the title screen." },
-  { id: "colors", page: COSMETICS, section: "Colours", label: "Part colours",
-    tip: "Recolour the tunics, swords, shields, Navi, hair and more. Pick a colour or roll one, and lock the parts you want to keep." },
-  { id: "cosseed", page: COSMETICS, section: "Colours", label: "Cosmetic seed", tip: "Leave it empty for new random music, sounds and colours each build. Type a cosmetic seed from the build notes to repeat them." },
+  { id: "hud_icon", page: COSMETICS, section: "Buttons", label: "OOTRR icon on the item button",
+    tip: "Show an OOTRR icon in place of the amiibo icon on the item button. Turn it off if another mod changes the menus. Untested in game." },
+  { id: "colors", page: COSMETICS, section: "Colors", label: "Part colors",
+    tip: "Recolor the tunics, swords, shields, Navi, hair and more. Pick a color or roll one, and lock the parts you want to keep." },
+  { id: "cosseed", page: COSMETICS, section: "Colors", label: "Cosmetic seed", tip: "Leave it empty for new random music, sounds and colors each build. Type a cosmetic seed from the build notes to repeat them." },
 ].map((f) => ({ ...f, page_label: f.page.label, heading: f.page.heading, page: f.page.id }));
 
 function set_status(el, kind, title) {
@@ -382,6 +384,14 @@ export function field_el(f, terms = []) {
     });
     return row(f, terms, box);
   }
+  if (f.id === "hud_icon") {
+    const box = h("input", { type: "checkbox", id: "f_hud_icon", checked: cos.icon !== false });
+    box.addEventListener("change", () => {
+      cos.icon = box.checked;
+      touch();
+    });
+    return row(f, terms, box);
+  }
   if (f.id === "colors") return row(f, terms, colour_editor());
   if (f.id === "music" || f.id === "sfx") {
     return row(f, terms, select(f.id, f.choices, cos[f.id], (v) => {
@@ -389,7 +399,7 @@ export function field_el(f, terms = []) {
       touch();
     }));
   }
-  const inp = h("input", { type: "text", id: "f_cosseed", value: cos.seed, spellcheck: "false", autocomplete: "off", maxlength: "64", placeholder: "Leave empty for new music and colours each build" });
+  const inp = h("input", { type: "text", id: "f_cosseed", value: cos.seed, spellcheck: "false", autocomplete: "off", maxlength: "64", placeholder: "Leave empty for new music and colors each build" });
   inp.addEventListener("input", () => {
     cos.seed = inp.value;
     touch();

@@ -11,7 +11,7 @@ export const state = {
   plando: [],
   paths: { game: "", update: "", mod: "", dev: "", merge: "", name: "OOTRR-<seed>", host: "eden" },
   include_update: false,
-  cosmetic: { music: "off", sfx: "off", seed: "", title: true, parts: {}, locks: {}, reroll: false, style: "random" },
+  cosmetic: { music: "off", sfx: "off", seed: "", title: true, icon: true, parts: {}, locks: {}, reroll: false, style: "random" },
   game_check: null,
   mod_check: null,
   result: null,
@@ -85,6 +85,7 @@ export function restore(schema) {
     if (["off", "grouped", "anywhere"].includes(s.cosmetic.sfx)) state.cosmetic.sfx = s.cosmetic.sfx;
     if (typeof s.cosmetic.seed === "string") state.cosmetic.seed = s.cosmetic.seed.slice(0, 64);
     if (typeof s.cosmetic.title === "boolean") state.cosmetic.title = s.cosmetic.title;
+    if (typeof s.cosmetic.icon === "boolean") state.cosmetic.icon = s.cosmetic.icon;
     restore_colors(s.cosmetic);
   }
   const r = take(sessionStorage, RKEY);
@@ -117,7 +118,7 @@ function old_picks(o) {
   return out;
 }
 
-function restore_colors(o) {
+export function restore_colors(o) {
   const cos = state.cosmetic;
   const known = new Set(((state.info && state.info.color_parts) || []).map((p) => p.id));
   if (typeof o.reroll !== "boolean") {
