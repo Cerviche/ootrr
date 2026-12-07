@@ -608,7 +608,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     if sot_swap {
         notes.push(crate::sot_swap::NOTE.to_string());
     }
-    if skull_repeat.is_some() {
+    if skull_repeat.is_some_and(|r| r.moved()) {
         notes.push(crate::skull_repeat::NOTE.to_string());
     }
     if lacs.is_some() {
