@@ -862,7 +862,7 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::toggle(crate::sot_swap::NUM, crate::sot_swap::SETTING, "world", "Song of Time Age Swap", false)
-            .tip("Once the Door of Time is open, play the Song of Time away from a Song of Time block to swap ages. You stay where you are, though the other age's map can put you in a wall or in the air. Doesn't work in Gerudo's Fortress, the Haunted Wasteland or boss rooms."),
+            .tip("Once you have traveled through time at the Master Sword pedestal, play the Song of Time away from a Song of Time block to swap ages. You keep only the swords you have found: an adult without the Master Sword holds no sword, and a child without the Kokiri Sword holds none. You stay where you are, though the other age's map can put you in a wall or in the air. Doesn't work in Gerudo's Fortress, the Haunted Wasteland or boss rooms."),
     );
     s.extend(crate::progression_places::settings());
     s.push(Setting::toggle(crate::full_wallet::NUM, crate::full_wallet::SETTING, "world", "Full Wallets", false).tip("Wallets start full, and every wallet upgrade comes full."));

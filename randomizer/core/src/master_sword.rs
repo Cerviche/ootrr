@@ -130,8 +130,13 @@ pub fn patch_era(b: &mut Bf) -> Res<()> {
     let bare: u16 = push(f, Kind::Action { next: old, actor: sa, act: sx, params: Some(Cont { items: vec![item("GameDataName", Val::Str(EQUIP.to_string())), item("Value", Val::Str(String::new())), item("Index", Val::Int(-1))] }) })?;
     let owned: u16 = push(f, Kind::Switch { actor: pa, query: pq, cases: vec![Case { val: 0, ev: old }, Case { val: 1, ev: bare }], params: Some(Cont { items: vec![item("Actor", Val::Str(SWORD.to_string())), item("Num", Val::Int(1))] }) })?;
     let held: u16 = push(f, Kind::Switch { actor: da, query: dq, cases: vec![Case { val: 0, ev: owned }, Case { val: 1, ev: old }], params: Some(Cont { items: vec![item("GameDataName", Val::Str(EQUIP.to_string())), item("Value", Val::Str(SWORD.to_string())), item("Index", Val::Int(-1))] }) })?;
+    // The swap's weapon copy is a queued write: read in the same frame, the check saw the child's
+    // weapon and left an unfound Master Sword in the adult's hand. Wait a frame first, as the Song
+    // of Time swap does (sot_swap::weapon).
+    let (wa, wx): (u16, u16) = slot(f, "EventSystemActor", "EventWait")?;
+    let wait: u16 = push(f, Kind::Action { next: held, actor: wa, act: wx, params: Some(Cont { items: vec![item("Frames", Val::Int(1)), item("IsWaitEnd", Val::Bool(1))] }) })?;
     if let Kind::Sub { next, .. } = &mut f.events[at].kind {
-        *next = held;
+        *next = wait;
     }
     Ok(())
 }
@@ -441,6 +446,25 @@ mod tests {
             patch_grants(&mut b, name).unwrap();
         }
         (old, b.flows.remove(0))
+    }
+
+    #[test]
+    fn the_era_check_reads_the_weapon_a_frame_after_the_swap() {
+        let Some(root) = ootrr_game::test_romfs::env_os() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(std::path::Path::new(&root)).unwrap();
+        let mut b: Bf = Bf::parse(&rf.read_zs(&format!("Event/EventFlow/{TO_ADULT}.bfevfl.zs")).unwrap()).unwrap();
+        patch_era(&mut b).unwrap();
+        let f: &Flow = &b.flows[0];
+        let Some(Kind::Sub { next: wait, .. }) = f.events.iter().map(|e| &e.kind).find(|k| matches!(k, Kind::Sub { entry, .. } if entry == SWAP)) else { panic!("no era swap") };
+        assert_eq!(action(f, usize::from(*wait)).as_deref(), Some("EventSystemActor.EventWait"));
+        assert_eq!(f.events[usize::from(*wait)].kind.params().and_then(|c| c.get("Frames")), Some(&Val::Int(1)));
+        let Kind::Action { next: held, .. } = f.events[usize::from(*wait)].kind else { unreachable!() };
+        assert_eq!(text(&f.events[usize::from(held)], "GameDataName"), Some(EQUIP));
+        assert_eq!(text(&f.events[usize::from(held)], "Value"), Some(SWORD));
+        let out: Vec<u8> = b.write().unwrap();
+        assert_eq!(Bf::parse(&out).unwrap(), b);
     }
 
     #[test]
