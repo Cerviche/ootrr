@@ -178,6 +178,7 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
     let mut flows: Vec<Choice> = Vec::new();
     let mut same: usize = 0;
     let given: BM<String, String> = actors_for(d, seed)?;
+    let bag: crate::bombchu_bag::Bag = crate::bombchu_bag::of(seed);
     let views: BM<String, String> = crate::slice::tier_order::chest_views(d, seed)?;
     let wrapped: BM<String, &'static str> = flow_wraps(d, seed);
     for (loc, item) in &seed.placements {
@@ -306,7 +307,7 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
         // A bomb item in a chest that already held bombs still needs the bomb bag guard, or the
         // vanilla get event hands out a usable bomb bag along with the bombs.
         let room: bool = crate::slice::tcg_keys::is_room(loc) && crate::slice::tcg_keys::active(d);
-        if family.is_none() && key.is_none() && new_actor == l.item && !guarded(&new_actor) && !room {
+        if family.is_none() && key.is_none() && new_actor == l.item && !guarded(&new_actor, bag) && !room {
             same += 1;
             continue;
         }
@@ -326,8 +327,10 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
             });
         }
     }
-    out.extend(unshuffled_bomb_chests(d, seed));
-    out.extend(unshuffled_bag_home(d, seed));
+    out.extend(unshuffled_bomb_chests(d, seed, bag));
+    if bag.on() {
+        out.extend(unshuffled_bag_home(d, seed));
+    }
     Ok((out, same, flows))
 }
 
@@ -357,9 +360,9 @@ fn unshuffled_bag_home(d: &Data, seed: &SeedFile) -> Vec<Target> {
 /// Chests that keep their vanilla bombs because this seed does not shuffle them. Opened before
 /// the bomb bag is found, their vanilla get event would hand out a usable bag with the bombs, so
 /// they take the same bomb bag guard as a shuffled bomb chest.
-fn unshuffled_bomb_chests(d: &Data, seed: &SeedFile) -> Vec<Target> {
+fn unshuffled_bomb_chests(d: &Data, seed: &SeedFile, bag: crate::bombchu_bag::Bag) -> Vec<Target> {
     let mut out: Vec<Target> = Vec::new();
-    for l in d.cat.locs.iter().filter(|l| l.kind == "chest" && guarded(&l.item) && !seed.placements.contains_key(&l.name)) {
+    for l in d.cat.locs.iter().filter(|l| l.kind == "chest" && guarded(&l.item, bag) && !seed.placements.contains_key(&l.name)) {
         if d.state_of(&l.name) != Some(State::Eligible) || d.keeps_event(&l.name) || special::sized(l.refs.first().map(|r| r.hash).unwrap_or(0)).is_some() {
             continue;
         }

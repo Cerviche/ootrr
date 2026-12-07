@@ -25,6 +25,7 @@ pub struct Job {
 
 pub fn jobs(d: &Data, seed: &SeedFile) -> Res<Vec<Job>> {
     let b: &Book = book()?;
+    let bag: crate::bombchu_bag::Bag = crate::bombchu_bag::of(seed);
     let mut out: Vec<Job> = Vec::new();
     let tiers: BM<String, String> = if seed.placements.iter().any(|(l, i)| d.family(i).is_some() && d.flow.by_name(l).is_some_and(crate::scrubs_b::is_b)) {
         crate::slice::tier_order::fixed_actors(d, seed)?.assign
@@ -55,7 +56,7 @@ pub fn jobs(d: &Data, seed: &SeedFile) -> Res<Vec<Job>> {
         };
         let forms: Vec<String> = family.map(|f| crate::ocarina_hold::forms(d, loc, f)).unwrap_or_default();
         let actor: String = dest_form(d, item, loc, a);
-        out.push(Job { scrub: s.clone(), item: item.clone(), sale: Sale { entry: s.entry(), flag: s.flag.clone(), actor, price: s.price, msg: crate::scrub_prices::msg_id(loc), family, forms } });
+        out.push(Job { scrub: s.clone(), item: item.clone(), sale: Sale { entry: s.entry(), flag: s.flag.clone(), actor, price: s.price, msg: crate::scrub_prices::msg_id(loc), family, forms, bag } });
     }
     out.sort_by(|x, y| x.scrub.key.cmp(&y.scrub.key));
     Ok(out)
@@ -136,14 +137,14 @@ pub fn flow(rf: &mut Romfs, jobs: &[Job], files: &mut Vec<StagedFile>) -> Res<()
 
 /// Adds the Death Mountain Crater scrub's bag check ([`crate::scrubs_b::flow::guard_shared`]) when
 /// the scrub flow was staged. Runs after every other edit of the scrub sales.
-pub fn shared_ammo(rf: &mut Romfs, files: &mut [StagedFile]) -> Res<()> {
+pub fn shared_ammo(rf: &mut Romfs, files: &mut [StagedFile], bag: crate::bombchu_bag::Bag) -> Res<()> {
     let path: String = path_of(crate::scrubs_b::flow::FILE);
     let Some(s) = files.iter_mut().find(|x| x.path == path) else {
         return Ok(());
     };
     let mut bf: Bf = Bf::parse(&rf.zs.decompress(&s.z)?)?;
     let f: &mut Flow = bf.flows.first_mut().ok_or(E::Format("scrubs_b: the scrub flow file holds no flow"))?;
-    if crate::scrubs_b::flow::guard_shared(f)? {
+    if crate::scrubs_b::flow::guard_shared(f, bag)? {
         let out: Vec<u8> = bf.write()?;
         s.z = zs::compress_raw(&out, dict_id(&s.z))?;
         s.new = out.len();

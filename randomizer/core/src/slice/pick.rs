@@ -44,7 +44,7 @@ pub fn shuffle_both(s: &mut crate::settings::Settings) {
 
 fn class(kind: &str) -> u8 {
     match kind {
-        "SmallKey" => 1,
+        "SmallKey" | crate::key_rings::KIND => 1,
         "BossKey" => 2,
         "GanonBossKey" => 3,
         "Map" | "Compass" => 4,

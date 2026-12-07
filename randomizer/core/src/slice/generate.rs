@@ -103,6 +103,7 @@ pub fn buildable(d: &Data, w: &World, p: &Plan, it: ItemId, l: LocId) -> bool {
 }
 
 pub fn allowed(d: &Data, w: &World, p: &Plan, it: ItemId, l: LocId) -> bool {
+    let it: ItemId = crate::key_rings::as_key(w, it);
     let name: &str = &w.locs[l].name;
     let spot: crate::slice::place_rules::Spot = crate::slice::place_rules::Spot { d, w, p, it, l, name, item: &w.items.names[it] };
     if let Some(ok) = crate::slice::place_rules::setting_verdict(&spot) {
@@ -262,6 +263,14 @@ pub struct Prep {
     pub base: Placement,
 }
 
+pub fn seed_data(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>) -> Res<Option<Data>> {
+    let owned: Option<Data> = lay.map(|l| crate::shops::logic::data_with(d, l)).transpose()?;
+    if p.bag.on() {
+        return Ok(owned);
+    }
+    Ok(Some(crate::bombchu_bag::pool::with(owned.unwrap_or_else(|| d.clone()), p.bag)))
+}
+
 pub fn prepare(d: &Data, s: &Settings, seed: &str, plando: &[Entry]) -> Res<Prep> {
     if d.scan.rows.is_empty() {
         return Err(E::Format("the chest list in data/slice.json is empty, run slice-scan first"));
@@ -272,7 +281,7 @@ pub fn prepare(d: &Data, s: &Settings, seed: &str, plando: &[Entry]) -> Res<Prep
     let forced: Vec<String> = plando.iter().map(|e| e.location.clone()).collect();
     let lay: Option<crate::shops::Layout> = crate::shops::layout::of_with(&p.shops, seed, room, &forced)?;
     p.notes.extend(lay.as_ref().and_then(|l| crate::shops::rules::cut_note(l.cut, room)));
-    let owned: Option<Data> = lay.as_ref().map(|l| crate::shops::logic::data_with(d, l)).transpose()?;
+    let owned: Option<Data> = seed_data(d, &p, lay.as_ref())?;
     let d: &Data = owned.as_ref().unwrap_or(d);
     let (mut w, vanilla, pk): (World, Placement, Pick) = shuffled(d, &mut p, lay.as_ref(), seed)?;
     if p.world.on() && !pk.free.iter().any(|l| pu::listed(d, &w.locs[*l].name)) {
@@ -325,7 +334,7 @@ pub fn shuffled(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>, seed
 
 pub fn pooled(d: &Data, w: &World, p: &mut Plan, vanilla: &Placement, free: &[LocId], seed: &str) -> Res<Placement> {
     let kept: Placement = restore_upgrades(w, d, vanilla, free, &|it: ItemId, l: LocId| allowed(d, w, p, it, l));
-    p.notes.push(crate::bombchu_bag::NOTE.to_string());
+    p.notes.push(p.bag.note().to_string());
     let (mut base, gone): (Placement, Vec<String>) = crate::start_items::pool::base(d, w, p, &kept, free)?;
     p.notes.extend(gone);
     if p.souls.on() {
@@ -339,6 +348,8 @@ pub fn pooled(d: &Data, w: &World, p: &mut Plan, vanilla: &Placement, free: &[Lo
     if let Some(h) = p.triforce {
         crate::triforce::fill_pool(d, w, h, free, &mut base, seed)?;
     }
+    let rn: Vec<String> = crate::key_rings::pool(w, &p.rings, free, &mut base, seed)?;
+    p.notes.extend(rn);
     let ex: Vec<String> = check_excluded(d, w, p, free, &base)?;
     p.notes.extend(ex);
     Ok(base)
@@ -361,6 +372,8 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     let watch: Watch = Watch::new(o.limit, o.live.clone());
     let gt: Option<crate::giver_test::Mode> = o.giver.as_ref().map(|a| crate::giver_test::Mode::new(d, s, a)).transpose()?;
     let s: &Settings = gt.as_ref().map(|m| &m.settings).unwrap_or(s);
+    let settled: Option<crate::ganon_trials::Settled> = crate::ganon_trials::settle(s, seed)?;
+    let s: &Settings = settled.as_ref().map(|t| &t.settings).unwrap_or(s);
     let forced: Vec<Entry> = o.plando.iter().cloned().chain(gt.iter().flat_map(|m| m.entries())).collect();
     let Prep { p, mut lay, owned, w, vanilla, pk, gates, mut base } = prepare(d, s, seed, &forced)?;
     let d: &Data = owned.as_ref().unwrap_or(d);
@@ -638,7 +651,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
         moved.clear();
     }
     let (sp, spheres): (Option<String>, Steps) = if o.spoiler && !o.race {
-        let traps: BM<String, String> = crate::frost::prepare(&seed_file)?.1.into_iter().map(|t| (t.loc, format!("Ice Trap (looks like {})", t.look))).collect();
+        let traps: BM<String, String> = crate::frost::prepare(&crate::key_rings::prepare(&seed_file))?.1.into_iter().map(|t| (t.loc, format!("Ice Trap (looks like {})", t.look))).collect();
         let (mut t, st): (String, Steps) = spoiler_text(&w, &vanilla, &got, &pk, &traps)?;
         let fixed: BM<String, String> = if crate::slice::tier_fix::active(d, &w, &pk.free) {
             crate::slice::tier_fix::verdict(d, &w, &got, &pk.free)?.assign
@@ -669,6 +682,9 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     }
     for n in gt_notes.iter().chain(stay_notes.iter()) {
         let _ = writeln!(rep, "{n}");
+    }
+    if let Some(n) = settled.as_ref().and_then(|t| t.picked) {
+        let _ = writeln!(rep, "{}", crate::ganon_trials::random_note(n));
     }
     seed_file.giver_test = mark;
     if let Some(l) = gates.as_ref().filter(|_| !o.race) {
@@ -805,6 +821,21 @@ mod tests {
             }
         }
         assert!(seen.len() > 1);
+    }
+
+    #[test]
+    fn an_always_open_bridge_places_items_as_zero_dungeon_rewards_does() {
+        let d: Data = Data::load().unwrap();
+        let mut open: Settings = Settings::default();
+        open.set(crate::rainbow_bridge::SETTING, Value::s(crate::rainbow_bridge::OPEN)).unwrap();
+        let mut zero: Settings = Settings::default();
+        zero.set(crate::rainbow_bridge::SETTING, Value::s(crate::rainbow_bridge::VALUE)).unwrap();
+        zero.set(crate::rainbow_bridge::REWARDS, Value::Int(0)).unwrap();
+        let a: Generated = generate_data(&d, &open, "open bridge", &GenOpts::default()).unwrap();
+        let b: Generated = generate_data(&d, &zero, "open bridge", &GenOpts::default()).unwrap();
+        assert!(!a.seed_file.placements.is_empty());
+        assert_eq!(a.seed_file.placements, b.seed_file.placements);
+        assert_eq!(a.seed_file.settings().unwrap().settings.text(crate::rainbow_bridge::SETTING).unwrap(), crate::rainbow_bridge::OPEN);
     }
 
     #[test]
@@ -1294,10 +1325,10 @@ mod tests {
         for l in crate::start_state::KAKARIKO_LOCATIONS {
             bare.placements.remove(l);
         }
-        let vanilla: Vec<String> = crate::slice::edit::skipped_items(&d, &bare, &crate::start_state::KAKARIKO_LOCATIONS).unwrap();
+        let vanilla: Vec<String> = crate::slice::edit::skipped_items(&d, &bare, &crate::start_state::KAKARIKO_LOCATIONS, crate::bombchu_bag::Bag::One).unwrap();
         assert_eq!(vanilla, vec!["Item_ZeldaLetter", "Item_Melody_ZeldaLullaby"]);
         bare.placements.insert("HC Zeldas Letter".to_string(), "Boomerang".to_string());
-        let moved: Vec<String> = crate::slice::edit::skipped_items(&d, &bare, &crate::start_state::KAKARIKO_LOCATIONS).unwrap();
+        let moved: Vec<String> = crate::slice::edit::skipped_items(&d, &bare, &crate::start_state::KAKARIKO_LOCATIONS, crate::bombchu_bag::Bag::One).unwrap();
         assert_eq!(moved, vec!["Item_Boomerang", "Item_Melody_ZeldaLullaby"]);
     }
 
@@ -1307,7 +1338,7 @@ mod tests {
         let mut g: Generated = generate_data(&d, &Settings::default(), "tiers", &GenOpts::default()).unwrap();
         g.seed_file.placements.insert("LW Gift from Saria".to_string(), "Ocarina".to_string());
         g.seed_file.placements.insert("HF Ocarina of Time Item".to_string(), "Ocarina".to_string());
-        let given: Vec<String> = crate::slice::edit::skipped_items(&d, &g.seed_file, &["LW Gift from Saria", "HF Ocarina of Time Item"]).unwrap();
+        let given: Vec<String> = crate::slice::edit::skipped_items(&d, &g.seed_file, &["LW Gift from Saria", "HF Ocarina of Time Item"], crate::bombchu_bag::Bag::One).unwrap();
         assert_eq!(given, vec!["Item_Ocarina_Fairy", "Item_Ocarina_Time"]);
     }
 
@@ -1362,6 +1393,7 @@ mod tests {
             all.extend_from_slice(pairs);
             let mut s: Settings = with(&all);
             s.set(crate::open_world::TIME, Value::Bool(false)).unwrap();
+            s.set(crate::bombchu_bag::SETTING, Value::s("one")).unwrap();
             let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap();
             got.insert(seed.to_string(), format!("{} {:016x}", g.seed_file.placements.len(), digest(&g.seed_file.placements)));
         }
@@ -1589,6 +1621,7 @@ mod tests {
             s.set(crate::open_world::TIME, Value::Bool(false)).unwrap();
             s.set(crate::deku_bridge::KEY, Value::Bool(false)).unwrap();
             // The defaults these strings were written with.
+            s.set(crate::bombchu_bag::SETTING, Value::s("one")).unwrap();
             s.set("shuffle_boss_hearts", Value::Bool(false)).unwrap();
             s.set(crate::flow_extra::SETTING, Value::Bool(false)).unwrap();
             s.set(crate::qol::NAVI, Value::s("off")).unwrap();
@@ -1620,6 +1653,7 @@ mod tests {
         let d: Data = Data::load().unwrap();
         let mut hives: Settings = Settings::default();
         crate::slice::pick::shuffle_both(&mut hives);
+        hives.set(crate::bombchu_bag::SETTING, Value::s("one")).unwrap();
         hives.set(crate::pot_slice::plan::HIVES, Value::Bool(true)).unwrap();
         let mut both: Settings = hives.clone();
         both.set("shuffle_pots", Value::s("all")).unwrap();
@@ -1660,5 +1694,95 @@ mod tests {
         for old in [": Bow", ": Bomb Bag", ": Slingshot", ": Magic Meter", "(vanilla Bow)", "(vanilla Magic Meter)"] {
             assert!(!t.lines().any(|x| x.ends_with(old) || x.contains(&format!("{old} ("))), "{old}");
         }
+    }
+
+    fn random_trials() -> Settings {
+        let mut s: Settings = Settings::default();
+        s.set(crate::ganon_trials::RANDOM, Value::Bool(true)).unwrap();
+        s.finish().unwrap()
+    }
+
+    fn set_trials(n: i64) -> Settings {
+        let mut s: Settings = Settings::default();
+        s.set(crate::ganon_trials::SKIP, Value::Bool(false)).unwrap();
+        s.set(crate::ganon_trials::COUNT, Value::Int(n)).unwrap();
+        s.finish().unwrap()
+    }
+
+    fn trials_draw(seed: &str) -> usize {
+        Rng::from_text(&format!("{seed}/ganon trials")).below(7) as usize
+    }
+
+    const RANDOM_LINE: &str = "Ganon's Trials: Random picked";
+
+    #[test]
+    fn a_random_trials_seed_file_holds_the_settled_count_and_places_as_that_set_number() {
+        let d: Data = Data::load().unwrap();
+        let t: &str = "trials 3";
+        assert_eq!(trials_draw(t), 1);
+        let g: Generated = generate_data(&d, &random_trials(), t, &GenOpts::default()).unwrap();
+        let s: Settings = g.seed_file.settings().unwrap().settings;
+        assert!(!s.flag(crate::ganon_trials::RANDOM).unwrap());
+        assert!(!s.flag(crate::ganon_trials::SKIP).unwrap());
+        assert_eq!(s.int(crate::ganon_trials::COUNT).unwrap(), 1);
+        assert!(!crate::ganon_trials::unsettled(&s));
+        let f: Generated = generate_data(&d, &set_trials(1), t, &GenOpts::default()).unwrap();
+        assert!(!f.seed_file.placements.is_empty());
+        assert_eq!(g.seed_file.placements, f.seed_file.placements);
+        assert_eq!(s, f.seed_file.settings().unwrap().settings);
+    }
+
+    #[test]
+    fn a_random_trials_report_names_the_picked_count_at_six_and_below_six() {
+        let d: Data = Data::load().unwrap();
+        assert_eq!(trials_draw("trials 6"), 6);
+        assert_eq!(trials_draw("trials 3"), 1);
+        let o: GenOpts = GenOpts { spoiler: true, ..GenOpts::default() };
+        let six: Generated = generate_data(&d, &random_trials(), "trials 6", &o).unwrap();
+        assert!(six.report.lines().any(|l| l == crate::ganon_trials::random_note(6)), "{}", six.report);
+        assert!(!six.spoiler.unwrap().contains(RANDOM_LINE));
+        let one: Generated = generate_data(&d, &random_trials(), "trials 3", &o).unwrap();
+        assert!(one.report.lines().any(|l| l == crate::ganon_trials::random_note(1)), "{}", one.report);
+        let note: String = crate::ganon_trials::Trials { required: 1 }.note().unwrap();
+        assert!(one.report.lines().any(|l| l == note), "{}", one.report);
+        assert!(!one.spoiler.unwrap().contains(RANDOM_LINE));
+    }
+
+    #[test]
+    fn random_trials_off_adds_no_random_line_to_report_or_spoiler() {
+        let d: Data = Data::load().unwrap();
+        let o: GenOpts = GenOpts { spoiler: true, ..GenOpts::default() };
+        for s in [Settings::default(), set_trials(1)] {
+            for t in ["trials 6", "trials 3"] {
+                let g: Generated = generate_data(&d, &s, t, &o).unwrap();
+                assert!(!g.report.contains(RANDOM_LINE), "{t}");
+                assert!(!g.spoiler.unwrap().contains(RANDOM_LINE), "{t}");
+            }
+        }
+    }
+
+    #[test]
+    fn random_trials_with_the_same_seed_text_gives_the_same_seed_file() {
+        let d: Data = Data::load().unwrap();
+        let a: Generated = generate_data(&d, &random_trials(), "trials 3", &GenOpts::default()).unwrap();
+        let b: Generated = generate_data(&d, &random_trials(), "trials 3", &GenOpts::default()).unwrap();
+        assert_eq!(a.seed_file.to_text(), b.seed_file.to_text());
+        assert_eq!(a.seed_file.settings().unwrap().settings.int(crate::ganon_trials::COUNT).unwrap(), 1);
+    }
+
+    #[test]
+    fn a_race_seed_settles_random_trials_from_its_rolled_seed_text() {
+        let d: Data = Data::load().unwrap();
+        let t: &str = "trials 3";
+        let r: String = crate::race::rolled(t);
+        assert_eq!(trials_draw(t), 1);
+        assert_eq!(trials_draw(&r), 6);
+        let o: GenOpts = GenOpts { race: true, ..GenOpts::default() };
+        let g: Generated = generate_data(&d, &random_trials(), t, &o).unwrap();
+        assert_eq!(g.seed_file.seed, r);
+        let s: Settings = g.seed_file.settings().unwrap().settings;
+        assert!(!s.flag(crate::ganon_trials::RANDOM).unwrap());
+        assert_eq!(s.int(crate::ganon_trials::COUNT).unwrap(), 6);
+        assert!(g.report.lines().any(|l| l == crate::ganon_trials::random_note(6)), "{}", g.report);
     }
 }

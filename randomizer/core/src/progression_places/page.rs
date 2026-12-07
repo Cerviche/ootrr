@@ -54,7 +54,7 @@ fn run(d: &Data, s: &Settings, level: Option<L>, forced: &[String], full: bool) 
     let mut shops: crate::shops::Opts = p.shops;
     shops.level = level.unwrap_or(shops.level);
     let lay: Option<crate::shops::Layout> = crate::shops::layout::of_with(&shops, SEED, room, forced)?;
-    let owned: Option<Data> = lay.as_ref().map(|l| crate::shops::logic::data_with(d, l)).transpose()?;
+    let owned: Option<Data> = crate::slice::generate::seed_data(d, &p, lay.as_ref())?;
     let d: &Data = owned.as_ref().unwrap_or(d);
     let (w, vanilla, pk): (World, Placement, Pick) = shuffled(d, &mut p, lay.as_ref(), SEED)?;
     let base: Placement = pooled(d, &w, &mut p, &vanilla, &pk.free, SEED)?;

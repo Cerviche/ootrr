@@ -87,7 +87,7 @@ pub fn pack(bundle: &[Entry], bag: &[Entry]) -> Res<Vec<Entry>> {
     Ok(out)
 }
 
-fn int(n: &Node, k: &str) -> i64 {
+pub fn int(n: &Node, k: &str) -> i64 {
     match n.get(k) {
         Some(Node::I32(v)) => *v as i64,
         Some(Node::U32(v)) => *v as i64,
@@ -95,14 +95,14 @@ fn int(n: &Node, k: &str) -> i64 {
     }
 }
 
-fn same_int(like: Option<&Node>, v: i64) -> Node {
+pub fn same_int(like: Option<&Node>, v: i64) -> Node {
     match like {
         Some(Node::U32(_)) => Node::U32(v.max(0) as u32),
         _ => Node::I32(v as i32),
     }
 }
 
-fn vec3(n: Option<&Node>) -> Option<[f64; 3]> {
+pub fn vec3(n: Option<&Node>) -> Option<[f64; 3]> {
     let n: &Node = n?;
     let f = |k: &str| match n.get(k) {
         Some(Node::F32(v)) => Some(*v as f64),
@@ -111,7 +111,7 @@ fn vec3(n: Option<&Node>) -> Option<[f64; 3]> {
     Some([f("X")?, f("Y")?, f("Z")?])
 }
 
-fn put3(v: [f64; 3]) -> Node {
+pub fn put3(v: [f64; 3]) -> Node {
     Node::Map(vec![("X".to_string(), Node::F32(v[0] as f32)), ("Y".to_string(), Node::F32(v[1] as f32)), ("Z".to_string(), Node::F32(v[2] as f32))])
 }
 

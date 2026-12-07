@@ -464,7 +464,7 @@ mod tests {
     use crate::slice::place_rules::junk;
     use crate::world::{LocId, Placement, World};
 
-    const DEFAULT_STRING: &str = "OOTRR1-EYAQCJYBAEZQCAKOAEBGSAIAQ4AQCAFTPI";
+    const DEFAULT_STRING: &str = "OOTRR1-EYAQCJYBAEZQCAKOAEBGSAIAQ4AQCAH2AEAQB35B";
 
     use crate::settings::Settings;
     use crate::slice::treasure::{KEYS, OFF, REWARD, SETTING};
@@ -581,7 +581,7 @@ mod tests {
             }
         }
         assert_eq!(homes, vec![IN_DEV.to_string()]);
-        assert!(!schema().settings.iter().any(|s| s.id == "shuffle_tcg_keys" || s.num == 216));
+        assert!(!schema().settings.iter().any(|s| s.id == "shuffle_tcg_keys"));
     }
 
     #[test]
@@ -1431,7 +1431,7 @@ mod tests {
     }
 
     fn on_data() -> Data {
-        super::with(crate::slice::treasure::with(Data::load().unwrap(), true), true)
+        super::with(crate::bombchu_bag::pool::with(crate::slice::treasure::with(Data::load().unwrap(), true), crate::bombchu_bag::Bag::None), true)
     }
 
     fn plando_seed(item: &str, name: &str) -> SeedFile {
@@ -1624,7 +1624,8 @@ mod tests {
         let mut s: SeedFile = g.seed_file;
         assert!(!s.placements.contains_key(SALESMAN));
         s.placements.insert(SALESMAN.to_string(), KEY_ITEM.to_string());
-        for dd in [Data::load().unwrap(), super::with(Data::load().unwrap(), false)] {
+        let bagless = || crate::bombchu_bag::pool::with(Data::load().unwrap(), crate::bombchu_bag::Bag::None);
+        for dd in [bagless(), super::with(bagless(), false)] {
             let r: Res<(Vec<crate::slice::edit::Target>, usize, Vec<Choice>)> = targets(&dd, &s);
             let e: String = r.err().expect("a placement at the Salesman was accepted with the setting off").to_string();
             assert!(e.contains(UNSUPPORTED), "{e}");
