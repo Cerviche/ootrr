@@ -3,7 +3,7 @@ import { post } from "./api.js";
 import { state, touch, on_change } from "./store.js";
 import { defaults, effective, enabled, from_preset, match_preset, changed, with_value, bulk_set, clone, same, dep_text, needs_met } from "./rules.js";
 import { make_row, is_wide } from "./controls.js";
-import { FIELDS, field_el, gen_line, gen_missing, page_fields } from "./config.js";
+import { FIELDS, field_el, gen_line, gen_missing, install_on, page_fields } from "./config.js";
 import { build_index, search, grouped } from "./search.js";
 import { generate, busy, on_run, render_seed, set_pages, load_seed_file } from "./run.js";
 import { panel as plando_panel } from "./plando.js";
@@ -295,10 +295,13 @@ function steps_row(s, v, val) {
 
 function number_row(s, v) {
   const r = make_row(state.schema, { ...s, label: v.label, tip: v.tip, min: v.min, max: v.max }, ctx, { keep: true });
-  if (v.live) return r;
+  if (v.live && !v.needs) return r;
   const sync = r.sync;
   r.sync = (eff, ok) => {
-    sync(eff, ok);
+    const met = !v.needs || needs_met(v.needs, eff);
+    sync(eff, ok && met);
+    if (ok && !met) r.el.querySelector(".why").textContent = "";
+    if (v.live) return;
     r.el.querySelectorAll("input, button").forEach((x) => (x.disabled = true));
     r.el.classList.add("off");
   };
@@ -334,7 +337,7 @@ function config_page(id, title, sub) {
       gen_draw = g.draw;
       kids.push(g.el);
     }
-    secs.push(section(label, kids, (id === "cosmetics" && label === "Colours") || label === "Folders" || label === "Mods"));
+    secs.push(section(label, kids, (id === "cosmetics" && label === "Colors") || label === "Folders" || label === "Mods"));
   }
   const own = id === "cosmetics" ? pages.find((p) => p.id === "cosmetics") : null;
   if (own) secs.push(...settings_secs(own).secs.filter(Boolean));
@@ -635,14 +638,14 @@ function draw_top() {
   if (reset) reset.disabled = n === 0;
   const miss = gen_missing();
   top.gen.disabled = Boolean(miss) || busy();
-  top.gen.title = miss ? `Fill in ${miss} on the Configuration page first.` : busy() ? "Generating" : "Generate a seed and download the mod as a zip";
+  top.gen.title = miss ? `Fill in ${miss} on the Configuration page first.` : busy() ? "Generating" : install_on() ? "Generate a seed and build it into the install folder" : "Generate a seed and download the mod as a zip";
   refresh_str();
   gen_draw();
 }
 
 export function start_menu() {
   pages = state.schema.menu || [];
-  index = build_index(state.schema, pages, FIELDS.filter((f) => !f.dev || (state.info && state.info.dev)));
+  index = build_index(state.schema, pages, FIELDS);
   set_pages(pages);
   topbar();
   sidebar();

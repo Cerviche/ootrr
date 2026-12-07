@@ -41,7 +41,7 @@
 
     "can_refill_bombchus": "Buy_Bombchu_5 or Buy_Bombchu_10 or Buy_Bombchu_20 or Bombchu_Drop",
     "has_bombchus": "found_bombchus and (free_bombchu_drops or can_refill_bombchus)",
-    "found_bombchus": "Bombchu_Bag",
+    "found_bombchus": "Bombchu_Bag or (bombchu_bag == 'off' and Bomb_Bag)",
     "has_both_explosives": "Bombs and has_bombchus",
     # Setting Bombchu Bowling: vanilla opens with the Goron Ruby quest (King Dodongo), the other
     # choices with the first Bomb Bag or the Bombchu Bag.

@@ -28,6 +28,7 @@ pub struct Sale {
     pub family: Option<&'static str>,
     /// The actor each tier's branch sells, when it is not the tier (crate::ocarina_hold).
     pub forms: Vec<String>,
+    pub bag: crate::bombchu_bag::Bag,
 }
 
 fn idx(n: usize) -> Res<u16> {
@@ -154,7 +155,7 @@ pub fn add(f: &mut Flow, s: &Sale) -> Res<()> {
     match s.family {
         Some(fam) => crate::progressive::wrap_sale_as(f, usize::from(sub), &name, "SaleActor", fam, &s.forms)?,
         None => {
-            crate::progressive::ammo_sale(f, usize::from(sub), &name, "SaleActor", BOUGHT)?;
+            crate::progressive::ammo_sale(f, usize::from(sub), &name, "SaleActor", BOUGHT, s.bag)?;
         }
     }
     Ok(())
@@ -163,9 +164,9 @@ pub fn add(f: &mut Flow, s: &Sale) -> Res<()> {
 /// The bag check of the Death Mountain Crater scrub's sale: the shared sale event itself, or after
 /// base() his own row, which passes the item to it. Both base() and the price and text edits need
 /// these as plain calls, so this runs after them. Returns whether a check was added.
-pub fn guard_shared(f: &mut Flow) -> Res<bool> {
-    let sale: bool = crate::progressive::ammo_sale(f, SALE.0, SALE.1, "ActorName", BOUGHT)?;
-    Ok(sale || crate::progressive::ammo_sale(f, ROWS[0].0, ROWS[0].1, "SaleActor", BOUGHT)?)
+pub fn guard_shared(f: &mut Flow, bag: crate::bombchu_bag::Bag) -> Res<bool> {
+    let sale: bool = crate::progressive::ammo_sale(f, SALE.0, SALE.1, "ActorName", BOUGHT, bag)?;
+    Ok(sale || crate::progressive::ammo_sale(f, ROWS[0].0, ROWS[0].1, "SaleActor", BOUGHT, bag)?)
 }
 
 pub fn edit(f: &mut Flow, sales: &[Sale]) -> Res<()> {
@@ -231,7 +232,7 @@ pub(crate) mod tests {
     }
 
     fn sale() -> Sale {
-        Sale { entry: "OOTRR_Scrub_T".to_string(), flag: "HavePlayedEvent.X".to_string(), actor: "Item_Hookshot".to_string(), price: 30, family: None, forms: Vec::new(), msg: "EventFlowMsg/Enemy_Event:OOTRR_Scrub_T".to_string() }
+        Sale { entry: "OOTRR_Scrub_T".to_string(), flag: "HavePlayedEvent.X".to_string(), actor: "Item_Hookshot".to_string(), price: 30, family: None, forms: Vec::new(), msg: "EventFlowMsg/Enemy_Event:OOTRR_Scrub_T".to_string(), bag: crate::bombchu_bag::Bag::One }
     }
 
     #[test]
@@ -316,7 +317,7 @@ pub(crate) mod tests {
     fn each_menu_sale_passes_its_own_text_and_the_crater_rows_keep_theirs() {
         let mut b: Bf = sample();
         let a: Sale = sale();
-        let o: Sale = Sale { entry: "OOTRR_Scrub_U".to_string(), flag: "HavePlayedEvent.Y".to_string(), actor: "Item_HoverBoot".to_string(), price: 40, family: None, forms: Vec::new(), msg: "EventFlowMsg/Enemy_Event:OOTRR_Scrub_U".to_string() };
+        let o: Sale = Sale { entry: "OOTRR_Scrub_U".to_string(), flag: "HavePlayedEvent.Y".to_string(), actor: "Item_HoverBoot".to_string(), price: 40, family: None, forms: Vec::new(), msg: "EventFlowMsg/Enemy_Event:OOTRR_Scrub_U".to_string(), bag: crate::bombchu_bag::Bag::One };
         edit(&mut b.flows[0], &[a.clone(), o.clone()]).unwrap();
         let back: Bf = Bf::parse(&b.write().unwrap()).unwrap();
         assert_eq!(back, b);

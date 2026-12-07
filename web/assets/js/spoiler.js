@@ -45,8 +45,8 @@ export function full_text(res, ctx) {
   }
   const cos = ctx.cosmetic || {};
   const col = color_request(cos);
-  out.push("[Cosmetics]", `  Music shuffle: ${cos.music || "off"}`, `  Sound effect shuffle: ${cos.sfx || "off"}`, `  Colour mode: ${col.colors}`);
-  for (const [k, v] of Object.entries(col.color_parts)) out.push(`  Colour of ${k}: ${v}`);
+  out.push("[Cosmetics]", `  Music shuffle: ${cos.music || "off"}`, `  Sound effect shuffle: ${cos.sfx || "off"}`, `  Color mode: ${col.colors}`);
+  for (const [k, v] of Object.entries(col.color_parts)) out.push(`  Color of ${k}: ${v}`);
   if (cos.seed) out.push(`  Cosmetic seed: ${cos.seed}`);
   out.push("");
   if (ctx.plando && ctx.plando.length) {
