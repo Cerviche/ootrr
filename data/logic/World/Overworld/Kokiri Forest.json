@@ -8,6 +8,8 @@
         },
         "locations": {
             "KF Kokiri Sword Chest": "is_child",
+            "KF Kokiri Weeding Reward": "is_child",
+            "KF Kokiri Rock Lifting Reward": "is_child",
             "KF Top of Sarias Recovery Heart 1": "True",
             "KF Top of Sarias Recovery Heart 2": "True",
             "KF Top of Sarias Recovery Heart 3": "True",

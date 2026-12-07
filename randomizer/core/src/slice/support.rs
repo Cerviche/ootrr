@@ -484,6 +484,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         (true, crate::dungeon_scenes::NOTE),
         (true, crate::open_world::trade::NOTE),
         (true, crate::open_world::cucco_reset::NOTE),
+        (true, crate::open_world::kokiri_gifts::NOTE),
         (intro, "The new game intro is skipped. The opening movie and the wake up scene are bypassed, and the harmless first-visit scenes of the areas are marked as played."),
         (start.reward != Reward::Off, "You start the game with one random Stone or Medallion."),
         (!start.pouch.is_empty(), "The ticked Kokiri Sword, Deku Shield or Slingshot is added to the pouch when a new game starts. A ticked Big or Biggest Bullet Bag brings the Slingshot with it."),
@@ -646,8 +647,9 @@ mod tests {
         assert_eq!(p.keys.map, Keep::Dungeon);
         assert!(p.intro);
         assert!(p.story && p.endings);
-        assert_eq!(p.notes.len(), 34);
+        assert_eq!(p.notes.len(), 35);
         assert!(p.notes.iter().any(|n| n == crate::water_temple_exit::NOTE), "the Water Temple exit is always on");
+        assert!(p.notes.iter().any(|n| n == crate::open_world::kokiri_gifts::NOTE), "the Kokiri chores are always open");
         assert!(p.notes.iter().any(|n| n == crate::chu_drops::NOTE), "Bombchu drops are always on");
         assert!(p.notes.iter().any(|n| n == crate::lake_tree_wall::NOTE));
         assert!(p.notes.iter().any(|n| n == crate::zr_front_wall::NOTE));

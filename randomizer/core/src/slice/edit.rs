@@ -646,6 +646,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         // Mido's flow, staged later, applies on top).
         crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::story_skip::MIDO_FLOW, crate::story_skip::cut_mido_scene)?;
     }
+    crate::crater_sheik::stage_flow(&mut rf, &mut late, &work)?;
     crate::fairy_prices::stage(&mut rf, &mut late, &work, p.rewards.fairy_prices, seed)?;
     if p.bridge {
         late.extend(crate::deku_bridge::worked(&mut rf, &pk)?);
@@ -751,6 +752,9 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     if p.gates.forest == crate::slice::support::Forest::Open {
         crate::open_world::kokiri::stage_late(&mut rf, &mut late, &work)?;
     }
+    // Always: the Kokiri weeding and rock lifting rewards stay open for the whole childhood, on top
+    // of their location edits and the Open Forest pins.
+    crate::open_world::kokiri_gifts::stage_late(&mut rf, &mut late, &work)?;
     crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::door_open::SWAP_ENTRY, crate::door_open::patch_swap)?;
     // Always on: each age's own trade items in the slot, and switching between the held ones. The
     // hand ins and the quest only follow the trade items when those are shuffled.
@@ -1297,12 +1301,20 @@ mod tests {
             let mut after: Vec<String> = Vec::new();
             for (loc, actor) in &given {
                 let v: &str = &d.cat.by_name(loc).unwrap().item;
+                // crate::green_rupees turns all shuffled green rupees but one blue, so the two
+                // rupee kinds count as one here.
+                let rupee = |a: &str| -> String {
+                    match a {
+                        "TBox_Rupee_Green" | "TBox_Rupee_Blue" | "Obj_Rupee_Green" | "Obj_Rupee_Blue" => "rupee 1 or 5".to_string(),
+                        _ => a.to_string(),
+                    }
+                };
                 before.push(match v {
                     "Obj_GerudoValley_Heart_Piece" => "Obj_Heart_Piece".to_string(),
                     "Obj_Bottle_Letter" => "Item_Bottle_Letter".to_string(),
-                    _ => v.to_string(),
+                    _ => rupee(v),
                 });
-                after.push(actor.clone());
+                after.push(rupee(actor));
             }
             before.sort();
             after.sort();

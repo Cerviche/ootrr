@@ -36,6 +36,7 @@ pub mod door_gate;
 pub mod water_gate;
 pub mod lake_tree_wall;
 pub mod zr_front_wall;
+pub mod crater_sheik;
 pub mod child_temple_walls;
 pub mod adult_deku_tree;
 pub mod adult_well;
@@ -142,6 +143,7 @@ pub mod static_compound;
 pub mod water_temple_exit;
 pub mod trap_rooms;
 pub mod triforce;
+pub mod green_rupees;
 pub mod triforce_look;
 
 pub const TITLE_ID: &str = "0400486024DEC000";

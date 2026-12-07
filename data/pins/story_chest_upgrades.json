@@ -1,6 +1,6 @@
 {
-  "default 1": "Ice Cavern Iron Boots Chest=Bow",
-  "default 10": "none",
+  "default 1": "none",
+  "default 10": "Jabu Jabus Belly Boomerang Chest=Progressive Hookshot",
   "default 11": "none",
   "default 12": "none",
   "default 13": "none",
@@ -9,14 +9,14 @@
   "default 16": "none",
   "default 17": "none",
   "default 18": "none",
-  "default 19": "none",
-  "default 2": "Gerudo Training Ground Maze Path Final Chest=Progressive Hookshot",
-  "default 20": "none",
+  "default 19": "Jabu Jabus Belly Boomerang Chest=Progressive Wallet; Gerudo Training Ground Maze Path Final Chest=Progressive Strength Upgrade",
+  "default 2": "none",
+  "default 20": "Ice Cavern Iron Boots Chest=Progressive Hookshot",
   "default 3": "none",
   "default 4": "none",
   "default 5": "none",
   "default 6": "none",
   "default 7": "none",
   "default 8": "none",
-  "default 9": "Gerudo Training Ground Maze Path Final Chest=Progressive Hookshot"
+  "default 9": "none"
 }

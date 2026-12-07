@@ -1,4 +1,4 @@
-pub const OWN: [(&str, &[&str]); 41] = [
+pub const OWN: [(&str, &[&str]); 43] = [
     ("Kak Anju as Child", &["MiniGame_CatchCucco_IsCompleted", "Npc_Hylia_049_Child_IsCompleted"]),
     ("Song from Windmill", &["HavePlayedEvent.PlayStormSong_Adult"]),
     ("Kak 10 Gold Skulltula Reward", &["KakarikoVillage_GatheringTokenGold_GetReward10"]),
@@ -40,6 +40,8 @@ pub const OWN: [(&str, &[&str]); 41] = [
     ("Deku Tree Queen Gohma Heart", &["DefeatedEnemyNum.Enemy_DungeonBoss_Gohma"]),
     ("Queen Gohma", &["DefeatedEnemyNum.Enemy_DungeonBoss_Gohma"]),
     ("LW Gift from Saria", &["HavePlayedEvent.Dm_Kokiri_0150"]),
+    ("KF Kokiri Weeding Reward", &["HaveTalked_Special.Npc_Kokiri_005_Child_Talk_Event35"]),
+    ("KF Kokiri Rock Lifting Reward", &["KokiriForest_Npc_Kokiri_008_Child_AlreadyPaid"]),
 ];
 
 pub const GUESS: [(&str, &[&str]); 23] = [

@@ -5,6 +5,7 @@ pub mod fortress;
 pub mod gerudo;
 pub mod guard;
 pub mod kokiri;
+pub mod kokiri_gifts;
 pub mod quest_order;
 pub mod rolling_goron;
 pub mod skips;

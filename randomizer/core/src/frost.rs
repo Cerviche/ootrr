@@ -475,10 +475,18 @@ fn shortfall(d: &Data, seed: &SeedFile) -> Vec<String> {
             *need.entry(item.clone()).or_insert(0) -= 1;
         }
     }
-    let mut out: Vec<String> = Vec::new();
+    for k in [crate::green_rupees::FROM, crate::green_rupees::TO] {
+        need.entry(k.to_string()).or_insert(0);
+    }
+    let mut left: BM<String, isize> = BM::new();
     for (k, n) in need {
         let net: isize = crate::pot_slice::targets::delta(d, seed, &k) + crate::shops::seed::delta(seed, &k) + crate::slice::silver::delta(seed, &k);
-        out.extend(std::iter::repeat_n(k, (n + net).max(0) as usize));
+        left.insert(k, n + net);
+    }
+    crate::green_rupees::settle(&mut left);
+    let mut out: Vec<String> = Vec::new();
+    for (k, n) in left {
+        out.extend(std::iter::repeat_n(k, n.max(0) as usize));
     }
     out
 }
