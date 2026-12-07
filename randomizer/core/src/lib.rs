@@ -12,7 +12,7 @@ macro_rules! parts {
 
 pub use ootrr_game::{bfevfl, bfres, byml, catalog, catalog_json, chest_slot, dungeon_text, entrance_swap, entrances, error, files, flags, flags_build, flags_gen, flags_harvest, flags_keyed, flags_map, flags_names, flags_rel, flags_scan, fres, ips, items, json, modpack, msbt, murmur, placement, rng, romfs, rsizetable, sarc, save, tex, zs};
 pub use ootrr_logic::{fill, logic_demo, logic_items, logic_json, logic_synth, logic_val, rule_ast, rules, search, spoiler, tier_chain, world};
-pub use ootrr_cosmetics::{colors, cosmetic, hash_art, sfx, silence, slink, title_logo};
+pub use ootrr_cosmetics::{colors, cosmetic, hash_art, hud_icon, sfx, silence, slink, title_logo};
 
 pub mod ap;
 pub mod ainb;
@@ -123,6 +123,7 @@ pub mod no_knockback;
 pub mod ocarina_hold;
 pub mod story_skip;
 pub mod songs;
+pub mod sot_swap;
 pub mod spots;
 pub mod staging;
 pub mod teleport;
