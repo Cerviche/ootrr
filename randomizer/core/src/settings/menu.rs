@@ -31,6 +31,8 @@ pub enum Entry {
     View(&'static View),
     Plain(&'static str),
     Hidden(&'static str),
+    /// A multi setting shown as one checkbox per choice, each with its own tooltip.
+    Each(&'static str),
 }
 
 pub struct View {
@@ -377,6 +379,7 @@ pub const PORT: &[PortPage] = &[];
 
 pub const MOVED: &[(&str, &[PortSection])] = &[
     ("win", &[LOGIC, ITEM_CHANGES, WIN_CONDITION, TRIFORCE_HUNT]),
+    ("hints", HINTS_TAB),
     ("world", WORLD_TAB),
     ("dungeon", DUNGEONS_TAB),
     ("locations", LOCATIONS_TAB),
@@ -482,6 +485,13 @@ const STARTING_TAB: &[PortSection] = &[
     port("Start", &[Entry::View(&STARTING_AGE), Entry::Plain("starting_hearts"), Entry::Plain("start_reward")]),
     port("Songs", &[Entry::Plain("starting_songs")]),
     port("Items", &[Entry::Plain("starting_items")]),
+];
+
+const HINTS_TAB: &[PortSection] = &[
+    port("Gossip Stones", &[Entry::Plain("gossip_hints")]),
+    port("Character hints", &[Entry::Each(crate::npc_hints::SETTING)]),
+    port("Rewards and shops", &[Entry::Plain(crate::prize_text::SETTING), Entry::Plain(crate::prize_text::REVEAL), Entry::Plain(crate::scrub_prices::HINT)]),
+    port("Chests", &[Entry::Plain(crate::chest_size::SETTING)]),
 ];
 
 const TIMESAVERS_TAB: &[PortSection] = &[
@@ -816,7 +826,7 @@ pub const MENU: &[Page] = &[
         heading: GAMEPLAY,
         sections: &[sec("Time of day", &["early_beds"]), sec("Link and Navi", &["navi_return", "bunny_hood", "disable_low_health_warnings"]), sec("Time travel", &[crate::sot_swap::SETTING])],
     },
-    Page { id: "hints", label: "Hints", heading: GAMEPLAY, sections: &[sec("Gossip Stones", &["gossip_hints"]), sec("Characters", &["misc_hints"]), sec("Shops and rewards", &["prize_text", "prize_reveal", "scrub_hint_text"]), sec("Chests", &["chests_match_contents"])] },
+    Page { id: "hints", label: "Hints", heading: GAMEPLAY, sections: &[] },
     Page {
         id: "difficulty",
         label: "Difficulty",
@@ -850,7 +860,7 @@ pub fn problems(sch: &Schema) -> Vec<String> {
             for e in s.entries {
                 let id: Option<&str> = match e {
                     Entry::View(v) => Some(v.id),
-                    Entry::Hidden(id) | Entry::Plain(id) => Some(id),
+                    Entry::Hidden(id) | Entry::Plain(id) | Entry::Each(id) => Some(id),
                     Entry::Stub(..) => None,
                 };
                 if let Some(id) = id {
@@ -890,7 +900,7 @@ pub fn control(id: &str) -> Option<Control> {
     MENU.iter().find_map(|page| {
         let moved: Option<Control> = MOVED.iter().filter(|(p, _)| *p == page.id).flat_map(|(_, tab)| tab.iter()).flat_map(|s| s.entries.iter()).find_map(|e| match e {
             Entry::View(v) if v.id == id => Some(Control { page, view: Some(v) }),
-            Entry::Plain(x) if *x == id => Some(Control { page, view: None }),
+            Entry::Plain(x) | Entry::Each(x) if *x == id => Some(Control { page, view: None }),
             _ => None,
         });
         moved.or_else(|| page.sections.iter().flat_map(|s| s.ids.iter()).find(|x| **x == id && !HIDDEN.contains(x)).map(|_| Control { page, view: None }))
@@ -947,7 +957,11 @@ fn port_secs<'a>(sections: &'a [PortSection], have: &Set<&str>, placed: &mut Set
                     ids.push(id);
                     items.push(Json::obj().with("id", (*id).into()));
                 }
-                Entry::View(_) | Entry::Hidden(_) | Entry::Plain(_) => {}
+                Entry::Each(id) if have.contains(id) && placed.insert(id) => {
+                    ids.push(id);
+                    items.push(Json::obj().with("id", (*id).into()).with("each", true.into()));
+                }
+                Entry::View(_) | Entry::Hidden(_) | Entry::Plain(_) | Entry::Each(_) => {}
                 Entry::Stub(label, w, tip) => items.push(stub_json(label, w).with("tip", (*tip).into())),
             }
         }
