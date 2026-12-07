@@ -141,7 +141,6 @@ const RAINBOW_BRIDGE: View = View {
         missing("Dungeons"),
         broken("Tokens", "tokens"),
         yes("Triforce Pieces", "triforce"),
-        missing("Greg"),
     ],
 };
 
@@ -254,7 +253,7 @@ const DUNGEON_ENTRANCES: View = View {
 
 const WIN_CONDITION_TIP: &str = "What finishes the game.\n\nDefeat Ganon - Beat Ganon.\n\nAnywhere - Find the Triforce.\n\nTrigger - Reach the set number of Stones, Medallions, rewards, cleared dungeons, Skulltula tokens or Triforce Pieces.";
 
-const RAINBOW_BRIDGE_TIP: &str = "What opens the Rainbow Bridge to Ganon's Castle.\n\nVanilla - The Shadow and Spirit Medallions and the Light Arrows.\n\nAlways open - Nothing. The bridge appears when you walk up to it as an adult. Untested in game.\n\nStones - The set number of Spiritual Stones.\n\nMedallions - The set number of Medallions.\n\nDungeon rewards - The set number of Stones and Medallions together.\n\nDungeons - The set number of cleared dungeons (step into the blue warp).\n\nTokens - The set number of Skulltula tokens.\n\nGreg - Find Greg the Green Rupee.";
+const RAINBOW_BRIDGE_TIP: &str = "What opens the Rainbow Bridge to Ganon's Castle.\n\nVanilla - The Shadow and Spirit Medallions and the Light Arrows.\n\nAlways open - Nothing. The bridge appears when you walk up to it as an adult. Untested in game.\n\nStones - The set number of Spiritual Stones.\n\nMedallions - The set number of Medallions.\n\nDungeon rewards - The set number of Stones and Medallions together.\n\nDungeons - The set number of cleared dungeons (step into the blue warp).\n\nTokens - The set number of Skulltula tokens.";
 
 
 const MAPS: View = View {
