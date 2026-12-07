@@ -31,7 +31,6 @@ pub enum Entry {
     View(&'static View),
     Plain(&'static str),
     Hidden(&'static str),
-    /// A multi setting shown as one checkbox per choice, each with its own tooltip.
     Each(&'static str),
 }
 

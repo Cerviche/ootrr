@@ -11,8 +11,6 @@ use crate::start_defaults::Edit;
 
 pub const SETTING: &str = "shuffle_100_gs_reward";
 pub const NUM: u16 = 243;
-/// The old "Skulltula repeat reward" switch. On, it kept the 100 token reward and lowered its
-/// token count, which Shuffle 100 GS Reward off and Tokens for the 100 GS Reward now do apart.
 pub const OLD: (u16, &str) = (240, "skull_repeat_reward");
 pub const TOKENS: &str = "skull_repeat_tokens";
 pub const TOKENS_NUM: u16 = 241;
@@ -60,7 +58,6 @@ impl Shops {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Repeat {
-    /// The 100 token reward holds a random item.
     pub shuffled: bool,
     pub tokens: u8,
     pub shops: Shops,
@@ -116,7 +113,6 @@ fn num(n: u8) -> &'static str {
 }
 
 impl Repeat {
-    /// The token count differs from the game's 100, so the house's flow and quest change.
     pub fn moved(&self) -> bool {
         i64::from(self.tokens) != MAX_TOKENS
     }

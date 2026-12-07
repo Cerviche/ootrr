@@ -270,7 +270,6 @@ function check_row(s, v, val) {
   };
 }
 
-// One choice of a multi setting as its own checkbox row.
 function each_row(s, c) {
   const key = `c_${s.id}_${c.id}`;
   const box = h("input", { type: "checkbox", id: key });

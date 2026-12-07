@@ -147,7 +147,6 @@ jobs:
             while read -r old; do
               git push origin --delete "refs/heads/nightly-builds/$old"
             done
-      # Rebuild the nightly site, so it shows this build's version.
       - name: Site
         run: gh workflow run pages.yml --ref nightly
       - name: Discord
