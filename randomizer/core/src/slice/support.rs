@@ -75,6 +75,8 @@ pub struct Plan {
     pub remake: bool,
     pub chus: bool,
     pub bowl: crate::bombchu_open::Bowl,
+    pub bag: crate::bombchu_bag::Bag,
+    pub chu_drops: bool,
     pub qol: crate::qol::Opts,
     pub treasure: bool,
     pub day_skulls: bool,
@@ -231,6 +233,9 @@ impl Plan {
         if self.chus {
             out.push((crate::slice::bombchus::LOGIC_KEY, "true"));
         }
+        if !self.bag.on() {
+            out.push((crate::bombchu_bag::SETTING, self.bag.id()));
+        }
         if self.bowl != crate::bombchu_open::Bowl::Vanilla {
             out.push((crate::bombchu_open::SETTING, self.bowl.id()));
         }
@@ -370,7 +375,9 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let skulls: crate::slice::skulls::Mode = crate::slice::skulls::mode(s, &mut bad);
     let remake: bool = chests != Mode::Off;
     let chus: bool = crate::slice::bombchus::mode(s, &mut bad);
-    let bowl: crate::bombchu_open::Bowl = crate::bombchu_open::read(s, &mut bad);
+    let bag: crate::bombchu_bag::Bag = crate::bombchu_bag::read(s, &mut bad);
+    let bowl: crate::bombchu_open::Bowl = crate::bombchu_open::read(s, bag, &mut bad);
+    let chu_drops: bool = toggle(s, crate::chu_drops::SETTING, &mut bad);
     let chest_sizes: bool = crate::chest_size::mode(s, &mut bad);
     let qol: crate::qol::Opts = crate::qol::read(s, &mut bad);
     let npc: crate::npc_hints::Opts = crate::npc_hints::read(s, gates.zelda, &mut bad);
@@ -546,7 +553,9 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     notes.extend(door.notes());
     notes.push(crate::bombchu_open::NOTE.to_string());
     notes.push(bowl.note().to_string());
-    notes.push(crate::chu_drops::NOTE.to_string());
+    if chu_drops {
+        notes.push(crate::chu_drops::NOTE.to_string());
+    }
     notes.push(crate::water_gate::NOTE.to_string());
     notes.push(crate::lake_tree_wall::NOTE.to_string());
     notes.push(crate::zr_front_wall::NOTE.to_string());
@@ -589,7 +598,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(crate::medal_gate::LACS_NOTE.to_string());
     }
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
-    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, sot_swap, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, skull_repeat })
+    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, bag, chu_drops, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, sot_swap, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, skull_repeat })
 }
 
 #[cfg(test)]

@@ -1,6 +1,14 @@
 use crate::bombchu_bag::{ACTOR, ITEM};
 
 pub const HOME: &str = "Bottom of the Well Front Center Bombable Chest";
+pub const HOME_ITEM: &str = "Rupees (5)";
+
+pub fn with(mut d: crate::slice::data::Data, bag: crate::bombchu_bag::Bag) -> crate::slice::data::Data {
+    if !bag.on() {
+        d.remake.insert(HOME.to_string(), HOME_ITEM.to_string());
+    }
+    d
+}
 
 pub fn fit_actors(item: &str, want: usize, acts: &mut Vec<String>) {
     if item == ITEM {

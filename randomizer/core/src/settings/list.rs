@@ -391,6 +391,17 @@ pub fn build() -> Schema {
             .when_on(crate::frost::SETTING),
     );
     s.push(
+        Setting::choice(crate::bombchu_bag::NUM, crate::bombchu_bag::SETTING, "shuffle", "Bombchu Bag", "off")
+            .wire_as(Value::s("one"))
+            .tip("Whether Bombchus need their own bag.")
+            .opt("off", "None", "Bombchus use your Bomb Bag, as in the original game.")
+            .opt("one", "One Bag", "Adds a Bombchu Bag that holds 40 Bombchus. Bombchus found before it turn into rupees. Untested in game."),
+    );
+    s.push(
+        Setting::toggle(crate::chu_drops::NUM, crate::chu_drops::SETTING, "shuffle", "Bombchu drops", true)
+            .tip("Pots, grass, crates, small rocks and trees can drop Bombchus. Untested in game."),
+    );
+    s.push(
         Setting::toggle(crate::slice::skull_day::NUM, crate::slice::skull_day::SETTING, "world", "Skulltulas by day", false)
             .tip("Night-only Gold Skulltulas are out at any time."),
     );
@@ -766,8 +777,7 @@ pub fn build() -> Schema {
         Setting::choice(crate::bombchu_open::NUM, crate::bombchu_open::SETTING, "world", "Bombchu Bowling", "vanilla")
             .tip("When the Bombchu Bowling Alley in Castle Town opens. The Bombchu Shop is open from the start either way.")
             .opt("vanilla", "Vanilla", "Opens once Dodongo's Cavern is cleared, as in the original game.")
-            .opt("bomb_bag", "Bomb Bag", "Opens once you have your first Bomb Bag.")
-            .opt("bombchu_bag", "Bombchu Bag", "Opens once you have the Bombchu Bag."),
+            .opt("bomb_bag", "Bomb Bag", "Opens once you have your first Bomb Bag, or the Bombchu Bag when the seed has one."),
     );
     s.push(
         Setting::toggle(57, "bombchus_in_logic", "world", "Bombchus in logic (experimental)", false)

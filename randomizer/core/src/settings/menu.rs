@@ -604,6 +604,20 @@ const SHOPSANITY: View = View {
     ],
 };
 
+const BOMBCHU_BAG: View = View {
+    id: crate::bombchu_bag::SETTING,
+    label: "Bombchu Bag",
+    tip: "Whether Bombchus need their own bag.
+
+None - Bombchus use your Bomb Bag, as in the original game.
+
+One Bag - Adds a Bombchu Bag that holds 40 Bombchus. Bombchus found before it turn into rupees. Untested in game.
+
+Progressive Bag - Not available yet.",
+    kind: Kind::Pick,
+    opts: &[yes("None", "off"), yes("One Bag", "one"), missing("Progressive Bag")],
+};
+
 const SHOPSANITY_PRICES: View = View {
     id: "shopsanity_prices",
     label: "Shopsanity Prices",
@@ -637,6 +651,8 @@ const LOCATIONS_TAB: &[PortSection] = &[
             Entry::View(&SKULLTULAS),
             Entry::Plain(crate::frost::SETTING),
             Entry::Plain(crate::frost::COUNT),
+            Entry::View(&BOMBCHU_BAG),
+            Entry::Plain(crate::chu_drops::SETTING),
         ],
     ),
     port(
