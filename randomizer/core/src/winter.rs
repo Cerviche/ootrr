@@ -8,14 +8,27 @@ use crate::staging::Out;
 pub const SETTING: &str = "winter_hyrule_field";
 pub const NUM: u16 = 1225;
 pub const LABEL: &str = "Winter Hyrule Field";
-pub const TIP: &str = "Snow falls over Hyrule Field, and its grass, moss and ground turn icy. Untested in game.";
+pub const TIP: &str = "Snow falls over Hyrule Field, and its grass, moss, ground, small rocks, plants and trees turn wintry. Untested in game.";
 
-pub const TURF_LIST: &str = "Foliage/ResTurfList/Default.game__foliage__ResTurfList.bgyml";
-pub const MOSS_LIST: &str = "Foliage/ResMossList/Default.game__foliage__ResMossList.bgyml";
-pub const ICY_TURF: &str = "/Icy.game__foliage__ResTurf.gyml";
-pub const ICY_MOSS: &str = "/IcyMoss.game__foliage__ResMoss.gyml";
-pub const TURF: [&str; 2] = ["Foliage/Placement/Scene/HyruleField/HyruleField_Adult.HyruleField_Adult.Turf.flnt.zs", "Foliage/Placement/Scene/HyruleField/HyruleField_Child.HyruleField_Child.Turf.flnt.zs"];
-pub const MOSS: [&str; 2] = ["Foliage/Placement/Scene/HyruleField/HyruleField_Adult.HyruleField_Adult.Moss.flnt.zs", "Foliage/Placement/Scene/HyruleField/HyruleField_Child.HyruleField_Child.Moss.flnt.zs"];
+pub struct Swap {
+    pub layer: &'static str,
+    pub list: &'static str,
+    pub key: &'static str,
+    pub to: &'static str,
+}
+
+pub const SWAPS: [Swap; 5] = [
+    Swap { layer: "Turf", list: "Foliage/ResTurfList/Default.game__foliage__ResTurfList.bgyml", key: "TurfList", to: "/Icy.game__foliage__ResTurf.gyml" },
+    Swap { layer: "Moss", list: "Foliage/ResMossList/Default.game__foliage__ResMossList.bgyml", key: "MossList", to: "/IcyMoss.game__foliage__ResMoss.gyml" },
+    Swap { layer: "Stone", list: "Foliage/ResStoneList/Default.game__foliage__ResStoneList.bgyml", key: "StoneList", to: "/Stone_IceCavern_A.game__foliage__ResStone.gyml" },
+    Swap { layer: "Forest", list: "Foliage/ResForestList/Default.game__foliage__ResForestList.bgyml", key: "ForestList", to: "/ZoraFountain_ConiferTree_A.game__foliage__ResForest.gyml" },
+    Swap { layer: "Undergrowth4", list: "Foliage/ResShootLeafUndergrowthList/Default4Leaf.game__foliage__ResShootLeafUndergrowthList.bgyml", key: "ShootLeafList", to: "/FoliageUndergrowth_14.game__foliage__ResShootLeafUndergrowth.gyml" },
+];
+pub const AGES: [&str; 2] = ["Adult", "Child"];
+
+pub const PARAMS: [&str; 2] = ["Banc/GameBancParam/HyruleField_Adult.game__banc__GameBancParam.bgyml", "Banc/GameBancParam/HyruleField_Child.game__banc__GameBancParam.bgyml"];
+pub const ENV_KEY: &str = "EnvEffectType";
+pub const SNOW_ENV: &str = "ZoraFountain_Adult";
 
 pub const TERRAIN: &str = "TerrainArc/HyruleField_02";
 pub const SNOW_MATERIAL: u8 = 44;
@@ -106,6 +119,19 @@ pub fn wrap_tarb(head: &[u8], d: &[u8]) -> Res<Vec<u8>> {
     Ok(out)
 }
 
+pub fn layer_path(age: &str, layer: &str) -> String {
+    format!("Foliage/Placement/Scene/HyruleField/HyruleField_{age}.HyruleField_{age}.{layer}.flnt.zs")
+}
+
+pub fn snow_env(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    if !matches!(y.root.get(ENV_KEY), None | Some(Node::U32(_))) {
+        return Err(Error::Format("winter: the field's effect type is not a hash"));
+    }
+    y.root.set(ENV_KEY, Node::U32(crate::murmur::murmur3_32(SNOW_ENV.as_bytes(), 0)));
+    y.write()
+}
+
 pub fn snow_actor(from: &Byml) -> Res<Node> {
     let l: &[Node] = from.root.get("Actors").and_then(|n| n.as_arr()).ok_or(Error::Format("winter: the fountain map has no actors"))?;
     let a: &Node = l.iter().find(|a| a.get("Gyaml").and_then(|g| g.as_str()) == Some(SNOW_GYAML)).ok_or(Error::Format("winter: the fountain map has no snowfall"))?;
@@ -138,13 +164,14 @@ fn foliage(rf: &mut Romfs, more: &mut Vec<Out>, path: &str, kind: u8) -> Res<()>
 }
 
 pub fn stage(rf: &mut Romfs, more: &mut Vec<Out>, work: &P) -> Res<()> {
-    let turf: u8 = index_of(&Byml::parse(&rf.read(TURF_LIST)?)?, "TurfList", ICY_TURF)?;
-    let moss: u8 = index_of(&Byml::parse(&rf.read(MOSS_LIST)?)?, "MossList", ICY_MOSS)?;
-    for p in TURF {
-        foliage(rf, more, p, turf)?;
+    for w in &SWAPS {
+        let kind: u8 = index_of(&Byml::parse(&rf.read(w.list)?)?, w.key, w.to)?;
+        for a in AGES {
+            foliage(rf, more, &layer_path(a, w.layer), kind)?;
+        }
     }
-    for p in MOSS {
-        foliage(rf, more, p, moss)?;
+    for p in PARAMS {
+        crate::staging::edit_staged(rf, more, work, p, false, snow_env)?;
     }
     let mut maps: Vec<String> = rf.list(TERRAIN)?;
     maps.retain(|f| f.ends_with(".mate"));
