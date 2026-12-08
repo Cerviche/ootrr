@@ -656,7 +656,7 @@ pub(crate) mod tests {
         assert!(reach(&[(DOOR, Value::Bool(true))], &quiet, At::Loc("Master Sword Pedestal")));
         let story = |n: &str| n == "Zeldas Letter" || n == "Weird Egg";
         assert!(!reach(&[(DOOR, Value::Bool(true)), (crate::door_gate::ESCAPE, Value::s(crate::door_gate::VANILLA))], &story, At::Loc("HF Ocarina of Time Item")));
-        assert!(reach(&[(DOOR, Value::Bool(true))], &story, At::Loc("HF Ocarina of Time Item")));
+        assert!(reach(&[(DOOR, Value::Bool(true)), (crate::door_gate::ESCAPE, Value::s(crate::door_gate::MOAT_CHOICE))], &story, At::Loc("HF Ocarina of Time Item")));
     }
 
     #[test]

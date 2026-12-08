@@ -741,7 +741,7 @@ mod tests {
         assert!(!s.flag(crate::open_world::DOOR).unwrap());
         let mut bad: Vec<String> = Vec::new();
         assert!(crate::open_world::Gates::read(&s, &mut bad).door);
-        assert_eq!(read(&s, true, &mut bad), Opts { open: true, moat: true, ..Opts::default() });
+        assert_eq!(read(&s, true, &mut bad), Opts { open: true, ..Opts::default() });
         assert!(bad.is_empty(), "{bad:?}");
     }
 
@@ -835,6 +835,7 @@ mod tests {
         let mut s: Settings = Settings::default();
         s.set(SETTING, Value::s(SONG_ONLY)).unwrap();
         s.set(SONG, Value::Bool(false)).unwrap();
+        s.set(ESCAPE, Value::s(MOAT_CHOICE)).unwrap();
         let mut bad: Vec<String> = Vec::new();
         let o: Opts = read(&s, false, &mut bad);
         assert!(o.only && o.song && !o.escape() && !o.open);

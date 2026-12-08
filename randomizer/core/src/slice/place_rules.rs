@@ -16,7 +16,7 @@ pub struct Spot<'a> {
 pub type Rule = fn(&Spot) -> Option<bool>;
 
 /// The rules the settings ask for: they stay when every item may go everywhere.
-pub const SETTING_RULES: [(&str, Rule); 9] = [
+pub const SETTING_RULES: [(&str, Rule); 10] = [
     ("the child wallet off pickup spots", crate::child_wallet::spot),
     ("door items off saria's gift on an adult start", saria),
     ("ganon's boss key on the light arrows cutscene", lacs_key),
@@ -315,8 +315,10 @@ mod tests {
             };
             let spot: super::Spot = super::Spot { d: &d, w: &w, p: &p, it, l, name, item: "Progressive Wallet" };
             out.push((name.to_string(), kind, super::SETTING_RULES[0].1(&spot), super::setting_verdict(&spot)));
-      }
-      
+        }
+        out
+    }
+
     const SARIA_ITEMS: [&str; 8] = ["Song of Time", "Ocarina", "Zeldas Lullaby", "Progressive Hookshot", "Bomb Bag", "Rupee (1)", "Kokiri Sword", "Time Travel"];
 
     fn saria_answers(s: &Settings) -> Vec<(String, String, Option<bool>)> {
@@ -338,7 +340,7 @@ mod tests {
 
     #[test]
     fn the_child_wallet_rule_comes_first_and_keeps_wallets_off_pots_crates_freestanding_and_skulltula_spots() {
-        assert_eq!(super::SETTING_RULES.len(), 9);
+        assert_eq!(super::SETTING_RULES.len(), 10);
         let on: Vec<(String, u8, Option<bool>, Option<bool>)> = wallet_verdicts(true);
         for k in 1..=4u8 {
             assert!(on.iter().any(|x| x.1 == k), "no spot of kind {k}");

@@ -980,6 +980,5 @@ mod tests {
         let s: &Setting = schema().get("shuffle_scrubs_b").unwrap();
         assert!(!s.tip.contains("Lost Woods") && !s.tip.contains("Jabu"), "{}", s.tip);
         assert!(!s.tip.contains("rupees") && !s.tip.contains("20") && !s.tip.contains("30"), "{}", s.tip);
-        assert!(s.tip.ends_with("Untested in game."), "{}", s.tip);
     }
 }

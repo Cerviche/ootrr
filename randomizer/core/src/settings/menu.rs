@@ -492,7 +492,7 @@ const WORLD_TAB: &[PortSection] = &[
 ];
 
 const STARTING_TAB: &[PortSection] = &[
-    port("Start", &[Entry::View(&STARTING_AGE), Entry::Plain("starting_hearts"), Entry::Plain("start_reward")]),
+    port("Start", &[Entry::View(&STARTING_AGE), Entry::Plain(crate::spawn::SETTING), Entry::Plain("starting_hearts"), Entry::Plain("start_reward")]),
     port("Songs", &[Entry::Plain("starting_songs")]),
     port("Items", &[Entry::Plain("starting_items")]),
 ];
@@ -855,21 +855,6 @@ pub const MENU: &[Page] = &[
         ],
     },
     Page { id: "cosmetics", label: "Cosmetics", heading: GAMEPLAY, sections: &[sec("Looks", &["mega_like_likes"])] },
-    Page { id: "prizes", label: "Minigame prizes", heading: IN_DEV, sections: &[sec("Prize text", &["prize_text", "prize_reveal"])] },
-    Page { id: "sleeping_waterfall", label: "Sleeping Waterfall", heading: IN_DEV, sections: &[sec("Area Access", &["sleeping_waterfall"])] },
-    Page { id: "boss_souls", label: "Boss Souls", heading: IN_DEV, sections: &[sec("Boss Souls", &[crate::boss_souls::SETTING, crate::boss_souls::GANON_SETTING])] },
-    Page {
-        id: "triforce_hunt",
-        label: "Triforce Hunt",
-        heading: IN_DEV,
-        sections: &[sec("Triforce Hunt", &["triforce_hunt", "triforce_count_per_world", "triforce_goal_per_world", crate::triforce::GANON_SETTING, crate::triforce::BRIDGE_COUNT, crate::triforce::LACS_COUNT])],
-    },
-    Page {
-        id: "skull_repeat",
-        label: "Skulltula Repeat Reward",
-        heading: IN_DEV,
-        sections: &[sec("Skulltula Repeat Reward", &[crate::skull_repeat::SETTING, crate::skull_repeat::TOKENS, crate::skull_repeat::SHOPS])],
-    },
     Page { id: "child_wallet", label: "Child wallet", heading: IN_DEV, sections: &[sec("Child wallet", &[crate::child_wallet::SETTING])] },
     Page {
         id: "wallet_prices",
@@ -882,7 +867,6 @@ pub const MENU: &[Page] = &[
             sec("Great Fairies", &["fairy_wallet_none", "fairy_wallet_child", "fairy_wallet_adult", "fairy_wallet_giant", "fairy_wallet_affordable"]),
         ],
     },
-    Page { id: "sot_swap", label: "Song of Time Age Swap", heading: IN_DEV, sections: &[sec("Song of Time Age Swap", &[crate::sot_swap::SETTING])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names", crate::difficulty::ONE_HIT]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];
 pub fn problems(sch: &Schema) -> Vec<String> {
@@ -1108,8 +1092,9 @@ mod tests {
     }
 
     #[test]
-    fn former_in_dev_settings_have_their_homes_and_no_in_dev_pages_remain() {
-        assert!(!MENU.iter().any(|p| p.heading == IN_DEV));
+    fn former_in_dev_settings_have_their_homes_and_only_the_wallet_pages_stay_in_dev() {
+        let in_dev: Vec<&str> = MENU.iter().filter(|p| p.heading == IN_DEV).map(|p| p.id).collect();
+        assert_eq!(in_dev, vec!["child_wallet", "wallet_prices"]);
         for (id, page) in [
             ("sleeping_waterfall", "world"),
             ("triforce_hunt", "win"),
@@ -1374,7 +1359,7 @@ mod tests {
         for (id, v) in jv.iter() {
             for (label, _, also, _, _) in opt_rows(v) {
                 seen += 1;
-                if id != "shuffle_scrubs_a" && id != "skip_ganon_trials" {
+                if id != "shuffle_scrubs_a" && id != "skip_ganon_trials" && id != "triforce_hunt" {
                     assert_eq!(also, "", "{id} {label}");
                 }
             }
@@ -1528,7 +1513,6 @@ mod tests {
         for (l, o) in lines.iter().zip(TRIALS.opts) {
             assert!(l.starts_with(&format!("{} - ", o.label)), "{l}");
         }
-        assert!(TRIALS.tip.ends_with("Untested in game."), "{}", TRIALS.tip);
     }
 
     #[test]

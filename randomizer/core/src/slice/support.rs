@@ -851,7 +851,7 @@ mod tests {
         s.set("open_door_of_time", Value::Bool(true)).unwrap();
         let p: Plan = plan(&s).unwrap();
         assert_eq!(p.start_flags(), vec![(DOOR_OPENED.to_string(), true), (FIRE_LOOP_FLAG.to_string(), true), (WATER_NORTH_FLAG.to_string(), true)]);
-        assert_eq!(p.logic(), [&[("open_door_of_time", "open")][..], &OWN_KEYS, &[NO_BAG, (crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0], ("door_of_time_escape", "moat")]].concat());
+        assert_eq!(p.logic(), [&[("open_door_of_time", "open")][..], &OWN_KEYS, &[NO_BAG, (crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
         assert!(p.notes.iter().any(|n| n.contains("Door of Time starts open")));
         s.set("open_door_of_time", Value::Bool(false)).unwrap();
         let p: Plan = plan(&s).unwrap();
@@ -1231,7 +1231,7 @@ mod tests {
                 Opts { need: Need::Vanilla, song: true, only: false, open: false, moat: false },
                 base.to_vec(),
                 flags.clone(),
-                34,
+                35,
                 vec![crate::door_gate::ALTAR_NOTE, crate::door_gate::VANILLA_NOTE, crate::door_gate::ESCAPE_DUNGEONS_NOTE],
             ),
             (
@@ -1239,7 +1239,7 @@ mod tests {
                 Opts { need: Need::Stones, song: true, only: false, open: false, moat: false },
                 [&base[..], &[("door_of_time_condition", "stones")]].concat(),
                 flags.clone(),
-                34,
+                35,
                 vec![crate::door_gate::ALTAR_NOTE, crate::door_gate::NOTE, crate::door_gate::ESCAPE_NOTE],
             ),
             (
@@ -1247,7 +1247,7 @@ mod tests {
                 Opts { need: Need::Vanilla, song: true, only: true, open: false, moat: true },
                 [&base[..], &[("door_of_time_escape", "moat"), ("open_door_of_time", "sot")]].concat(),
                 flags.clone(),
-                34,
+                35,
                 vec![crate::door_gate::MOAT_NOTE, crate::door_gate::ALTAR_NOTE, crate::door_gate::SONG_ONLY_NOTE],
             ),
             (
@@ -1255,7 +1255,7 @@ mod tests {
                 Opts { need: Need::Vanilla, song: true, only: false, open: true, moat: true },
                 [&[("open_door_of_time", "open")][..], &base[..], &[("door_of_time_escape", "moat")]].concat(),
                 [&[(DOOR_OPENED.to_string(), true)][..], &flags[..]].concat(),
-                33,
+                34,
                 vec![crate::door_gate::MOAT_NOTE],
             ),
         ];
@@ -1272,7 +1272,11 @@ mod tests {
             crate::start_age::NOTE,
         ];
         for (door, o, l, f, n, dn) in rows {
-            let p: Plan = plan(&aged("child", door)).unwrap_or_else(|e| panic!("{door}: {e}"));
+            // The rows are the moat escape (Zelda's Escape defaults to Vanilla since 17a773f); it
+            // only applies to the Song Only and Open doors.
+            let mut s: Settings = aged("child", door);
+            s.set(crate::door_gate::ESCAPE, Value::s(crate::door_gate::MOAT_CHOICE)).unwrap();
+            let p: Plan = plan(&s).unwrap_or_else(|e| panic!("{door}: {e}"));
             assert_eq!(p.door, o, "{door}");
             assert_eq!(p.logic(), l, "{door}");
             assert_eq!(p.start_flags(), f, "{door}");
@@ -1370,7 +1374,7 @@ mod tests {
     #[test]
     fn a_child_start_keeps_its_kit_notes_and_pool_for_the_same_settings() {
         let mut cases: Vec<(String, Settings, usize, bool)> = Vec::new();
-        for (door, n) in [(crate::door_gate::SONG_ONLY, 34), (crate::door_gate::VANILLA, 34), (crate::door_gate::STONES, 34), (crate::door_gate::OPEN, 33)] {
+        for (door, n) in [(crate::door_gate::SONG_ONLY, 35), (crate::door_gate::VANILLA, 35), (crate::door_gate::STONES, 35), (crate::door_gate::OPEN, 34)] {
             for (songs, extra) in [("off", 0), ("anywhere", 1), ("own", 1)] {
                 let mut s: Settings = aged("child", door);
                 s.set("shuffle_songs", Value::s(songs)).unwrap();
@@ -1379,7 +1383,7 @@ mod tests {
         }
         let mut oc: Settings = aged("child", crate::door_gate::STONES);
         oc.set(crate::slice::pick::OCARINAS, Value::Bool(true)).unwrap();
-        cases.push(("stones ocarinas".to_string(), oc, 34, true));
+        cases.push(("stones ocarinas".to_string(), oc, 35, true));
         for (tag, s, n, active) in cases {
             let p: Plan = plan(&s).unwrap_or_else(|e| panic!("{tag}: {e}"));
             assert_eq!(p.kit, crate::start_items::Kit::default(), "{tag}");

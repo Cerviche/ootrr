@@ -709,6 +709,13 @@ mod tests {
         let d: Data = crate::child_wallet::load(&s).unwrap();
         let mut g: Generated = roll_with(&d, &s, "shelf child wallet", &[format!("{SHELF_A}=Progressive Wallet")]);
         g.seed_file.shops.get_mut(SHELF_A).unwrap().price = 0;
+        // Holders in the same sphere go by name: a wallet the fill left in an earlier named spot
+        // of the shelf's sphere (a Mido chest) would take the first tier, so it becomes junk.
+        let (_, early): (usize, Vec<(usize, String)>) = holders(&d, &g.seed_file, "Progressive Wallet");
+        let shelf: usize = early.iter().position(|h| h.1 == SHELF_A).unwrap();
+        for (_, l) in &early[..shelf] {
+            g.seed_file.placements.insert(l.clone(), "Rupees (5)".to_string());
+        }
         let (start, hs): (usize, Vec<(usize, String)>) = holders(&d, &g.seed_file, "Progressive Wallet");
         assert_eq!(start, 0);
         assert_eq!(hs[0].1, SHELF_A, "{hs:?}");

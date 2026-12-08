@@ -98,6 +98,9 @@ pub fn skipped_items(d: &Data, seed: &SeedFile, locs: &[&str], bag: crate::bombc
         let k: usize = *given.get(name).unwrap_or(&0);
         let actor: Option<String> = if i.tiers.is_empty() { i.actor.clone() } else { i.tiers.get(k).cloned() };
         let actor: String = actor.ok_or_else(|| E::Msg(format!("{loc} holds {name}, which cannot be given when a new game starts")))?;
+        // The Master Sword's item actor is a pickup built for the world (crate::master_sword::item);
+        // the new game puts the sword itself in the pouch.
+        let actor: String = if actor == crate::master_sword::item::ACTOR { crate::master_sword::SWORD.to_string() } else { actor };
         given.insert(name.clone(), k + 1);
         out.push(actor);
     }

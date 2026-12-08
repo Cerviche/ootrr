@@ -426,6 +426,7 @@ mod tests {
         s.set("shuffle_chests", Value::s("all")).unwrap();
         s.set("shuffle_rewards", Value::s("supported")).unwrap();
         s.set(crate::flow_extra::SETTING, Value::Bool(false)).unwrap();
+        s.set(crate::skull_repeat::SETTING, Value::Bool(true)).unwrap();
         for n in 0..2 {
             let g: Generated = generate_data(&d, &s, &format!("flow rules {n}"), &GenOpts::default()).unwrap();
             for l in NEW {

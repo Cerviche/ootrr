@@ -84,8 +84,8 @@ pub enum FlowPick {
 }
 
 pub fn flow_pick(d: &Data, p: &Plan, l: &crate::flow_locations::Loc) -> FlowPick {
-    if p.skull_repeat.is_some() && l.name == crate::skull_repeat::LOC {
-        return FlowPick::Left("the Skulltula repeat reward keeps it", false);
+    if p.skull_repeat.is_some_and(|r| !r.shuffled) && l.name == crate::skull_repeat::LOC {
+        return FlowPick::Left("Shuffle 100 GS Reward is off", false);
     }
     let ex: bool = excluded(p, &l.name);
     if !p.rewards.on && !ex {
@@ -189,10 +189,6 @@ pub fn pick(d: &Data, w: &World, p: &Plan) -> Pick {
                 continue;
             }
             FlowPick::Take => flow += 1,
-        }
-        if p.skull_repeat.is_some_and(|r| !r.shuffled) && l.name == crate::skull_repeat::LOC {
-            *left.entry("Shuffle 100 GS Reward is off".to_string()).or_insert(0) += 1;
-            continue;
         }
         let ex: bool = excluded(p, &l.name);
         if !p.rewards.on && !ex {

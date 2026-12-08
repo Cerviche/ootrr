@@ -10,7 +10,7 @@ use crate::staging::Out;
 use crate::start_defaults::Edit;
 
 pub const SETTING: &str = "shuffle_100_gs_reward";
-pub const NUM: u16 = 243;
+pub const NUM: u16 = 244;
 pub const OLD: (u16, &str) = (240, "skull_repeat_reward");
 pub const TOKENS: &str = "skull_repeat_tokens";
 pub const TOKENS_NUM: u16 = 241;
