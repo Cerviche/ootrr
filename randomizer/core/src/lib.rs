@@ -143,6 +143,7 @@ pub mod teleport_start;
 pub mod start_table;
 pub mod static_compound;
 pub mod water_temple_exit;
+pub mod winter;
 pub mod trap_rooms;
 pub mod triforce;
 pub mod green_rupees;
