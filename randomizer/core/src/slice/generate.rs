@@ -297,9 +297,9 @@ pub fn prepare(d: &Data, s: &Settings, seed: &str, plando: &[Entry]) -> Res<Prep
     let gates: Option<crate::entr::Layout> = crate::entr::choose(s, &mut w, seed, &base, &pk.free)?;
     let spawn: Option<crate::spawn::Roll> = if p.spawn && p.no_logic {
         let mut real: World = crate::slice::no_logic::real_world(d, &p, lay.as_ref(), seed, gates.as_ref(), None)?;
-        crate::spawn::choose_blind(true, &mut w, &mut real, seed)?
+        crate::spawn::choose_blind(true, &mut w, &mut real, seed, p.age == crate::start_age::Age::Adult)?
     } else {
-        crate::spawn::choose(p.spawn, &mut w, seed, &base, &pk.free)?
+        crate::spawn::choose(p.spawn, &mut w, seed, &base, &pk.free, p.age == crate::start_age::Age::Adult)?
     };
     crate::progression_places::check(d, &w, &p, &pk.free, &base)?;
     p.notes.extend(p.places.note());
@@ -709,7 +709,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
             t.insert_str(0, &crate::entr::text::spoiler(l));
         }
         if let Some(r) = &spawn {
-            t.insert_str(0, &crate::spawn::spoiler(r));
+            t.insert_str(0, &crate::spawn::spoiler(r, p.age == crate::start_age::Age::Adult));
         }
         (Some(t), st)
     } else {
@@ -730,7 +730,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
         rep.push_str(&crate::entr::text::report(l));
     }
     if let Some(r) = spawn.as_ref().filter(|_| !o.race) {
-        rep.push_str(&crate::spawn::report(r));
+        rep.push_str(&crate::spawn::report(r, p.age == crate::start_age::Age::Adult));
     }
     let mut places: crate::progression_places::Opts = p.places.clone();
     places.need = match &need {
