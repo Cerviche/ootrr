@@ -341,7 +341,8 @@ mod tests {
 
     #[test]
     fn the_child_wallet_rule_comes_first_and_keeps_wallets_off_pots_crates_freestanding_and_skulltula_spots() {
-        assert_eq!(super::SETTING_RULES.len(), 10);
+        assert_eq!(super::SETTING_RULES.len(), 11);
+        assert_eq!(super::SETTING_RULES[0].0, "the child wallet off pickup spots");
         let on: Vec<(String, u8, Option<bool>, Option<bool>)> = wallet_verdicts(true);
         for k in 1..=4u8 {
             assert!(on.iter().any(|x| x.1 == k), "no spot of kind {k}");

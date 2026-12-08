@@ -875,12 +875,25 @@ mod tests {
         let d: Data = Data::load().unwrap();
         let g: Generated = made(&d, &game(tr::KEYS, "keysanity", &picked(&ONLY_GAME)), "game ring picked");
         let o: Generated = made(&d, &game(tr::KEYS, "keysanity", &[]), "game ring picked");
-        let junk = |x: &Generated| x.seed_file.placements.values().filter(|v| v.as_str() == JUNK).count();
+        let held = |x: &Generated| file_spots(x, KEY_ITEM).len() + file_spots(x, GAME_RING).len();
+        let mut moved: std::collections::BTreeMap<&str, i64> = std::collections::BTreeMap::new();
+        for v in g.seed_file.placements.values() {
+            *moved.entry(v.as_str()).or_default() += 1;
+        }
+        for v in o.seed_file.placements.values() {
+            *moved.entry(v.as_str()).or_default() -= 1;
+        }
+        let lost: Vec<(&str, i64)> = moved.iter().filter(|(_, n)| **n < 0).map(|(k, n)| (*k, *n)).collect();
+        let gained: i64 = moved.values().filter(|n| **n > 0).sum();
         assert_eq!(file_spots(&o, KEY_ITEM).len(), 6);
         assert_eq!(file_spots(&g, GAME_RING).len(), 1);
         assert_eq!(file_spots(&g, KEY_ITEM), Vec::<String>::new());
         assert!(beatable(&d, &g));
-        assert_eq!(junk(&g), junk(&o) + 5);
+        assert_eq!((held(&o), held(&g)), (6, 1));
+        assert_eq!(g.seed_file.placements.len(), o.seed_file.placements.len());
+        assert_eq!(lost, vec![(KEY_ITEM, -6)]);
+        assert_eq!(moved.get(GAME_RING).copied(), Some(1));
+        assert_eq!(gained, 6, "{moved:?}");
         assert_eq!(dungeon_rings(&g), Vec::<&str>::new());
         assert!(g.report.lines().any(|l| l.starts_with("Keyrings: the Treasure Chest Game holds one Small Key Ring")), "{}", g.report);
     }
@@ -1112,18 +1125,18 @@ mod tests {
     }
 
     const PINS: [(&str, &str); 12] = [
-        ("count 7 a", "8c5001bf551a2e7731b2ce2c7b3b1b813efc3cba43a82d4062b7867b29547cd1 2a46dadf"),
-        ("count 7 b", "2e83b6d69c8be5544eba53571f81fc98276c3e67c6920ed8518c27d38bb824d3 b6f164c5"),
-        ("count 7 c", "85cb60503ea6375e67e86665c84ff44bfcce9be3a6a9568faaa7efab83dae47f 1c46d6db"),
-        ("random a", "089f16ecb4405d08a554da4b5bb56a1f3935db44b140f912b1afcd704e9e6104 d1c8c97f"),
-        ("random b", "4ef71767da1667f4643525b84c0e7396d75277e5b9b5f79390078ac89a9d2abf 110c597a"),
-        ("random c", "9ae984f354141c7af5747d6c618960223408a459095a4d3dec2a7cb28ecdc221 88f08844"),
-        ("selection a", "27e7c08081a1fdefacef0f700b79a0bf3ad238238e22124062c9f8db723e42e2 d59b3e92"),
-        ("selection b", "8f9dd323c61ce732586bca9336eafc4aedbeac64091e39e93cae26be07165329 870c22ed"),
-        ("selection c", "88b786125e52e34387d67ab4d620c5b3d70446c810122bc57ab66b6414213407 08086000"),
-        ("keys a", "d584d58c6d40bd7b6726e4c480689dd53120b40c6e12e7dbdc7f7d26e0a9cac0 327656b2"),
-        ("keys b", "0e8429985ce2f3983ecc0f1c7d11205e30e30c881bd5e2ce9028bb5430b6863a 55195bf9"),
-        ("keys c", "a3314d315203a14723eff851f0963178592b6cd672a6a42a2b09636afe73fdaf b00d5416"),
+        ("count 7 a", "e888da38c13ceb1ad329895ca9ec593e7323700402e2cc082e99d5501c3f9f19 62c2066a"),
+        ("count 7 b", "db94c17e491c26fd3a2b5c6394ca9af009da23490d28b774b6f172529b9cfa86 6eb59870"),
+        ("count 7 c", "5b019a0f69b4419cb7ff0a942337eccd3596a65be9a05fc04115378d4249b7b3 1bfd83cb"),
+        ("random a", "500b2de464e0e9a41b94c9e587655f3261b0a54b9530b0f2df1f7548c084350d 178b72a8"),
+        ("random b", "87a89f5ff1e9f6d82075fc20234853958ad2a693863ddea316b7393d16f1b21a bfdd48cb"),
+        ("random c", "2e1f405967e2c89d7b16326f85832e222dd32d5d1149dbff6868dc9e0be866be 4e029b65"),
+        ("selection a", "5631424ae017bd7bfeb52256c16b7039ef0e176465dbc7b61e5d61a6308e70d0 c48c6dd8"),
+        ("selection b", "700eb1c7d63744995b619462c46951e654aff10c236247a81caeb9fdfcaa3ec7 4e45f6ea"),
+        ("selection c", "21f0f89e40542af035b302fb231794c3c05728d84ebd79f9653aac0616e3ad80 4578a649"),
+        ("keys a", "3e409d70fa03e62e6011f6ee68f2415d465ce2d5cf05c6c7e6ab0e55f7aead0f f9f362b5"),
+        ("keys b", "365c6fa50fceb30e7117480babd9b4081cdf4dcc357f71b2c1f2323510b3087a 4d7a7f3f"),
+        ("keys c", "3d37c2c54a30fd90b3ef73e43a868f6969472a8b9b5f387dadd4aaa1aa6d2fcc 6b6db4f7"),
     ];
 
     #[test]

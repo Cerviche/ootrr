@@ -3266,8 +3266,11 @@ mod tests {
         assert!(crate::shops::table().unwrap().shop("KF Shop").unwrap().keepers.len() > 1);
         let stem: String = crate::shelf::shelf_name(PACK_NAME, 0);
         let stem: &str = stem.strip_suffix('0').unwrap();
-        let shelves: Vec<String> = std::fs::read_dir(mod_rel(&x.b, "Pack/Actor")).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).filter(|n| n.starts_with(stem)).collect();
-        assert_eq!(shelves.len(), 1, "shelf actors for {PACK_NAME}: {shelves:?}");
+        let shelves: BTreeSet<String> = std::fs::read_dir(mod_rel(&x.b, "Pack/Actor")).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).filter(|n| n.starts_with(stem)).collect();
+        let sold: Vec<(&String, i64)> = x.seed.placements.iter().filter(|(l, i)| i.as_str() == KEY_ITEM && crate::shops::is_loc(l)).map(|(l, _)| (l, x.seed.shops[l].price)).collect();
+        let want: BTreeSet<String> = sold.iter().map(|(_, p)| format!("{}.pack.zs", crate::shelf::shelf_name(PACK_NAME, i32::try_from(*p).unwrap()))).collect();
+        assert!(sold.iter().any(|(l, _)| *l == SHOP_KEY_SLOT), "{sold:?}");
+        assert_eq!(shelves, want, "keys on shop shelves: {sold:?}");
         assert!(mod_rel(&x.b, "Pack/Actor/Obj_TCGKey_Market.pack.zs").is_file(), "the mod has no key pack");
     }
 
@@ -3374,7 +3377,10 @@ mod tests {
         assert!(medigoron(&key));
         let chu: SeedFile = seed_at(&medi_only(), crate::flow_extra::MEDIGORON, CHU, "tcg medigoron chu");
         assert!(!medigoron(&chu));
-        let away: SeedFile = seed_at(&medi_only(), SALESMAN, KEY_ITEM, "tcg medigoron away");
+        let away: SeedFile = (0..20)
+            .map(|n| seed_at(&medi_only(), SALESMAN, KEY_ITEM, &format!("tcg medigoron away {n}")))
+            .find(|f| f.placements.get(crate::flow_extra::MEDIGORON).map(|x| x.as_str()) != Some(KEY_ITEM))
+            .expect("every seed puts a key at Medigoron");
         assert_ne!(away.placements.get(crate::flow_extra::MEDIGORON).map(|x| x.as_str()), Some(KEY_ITEM));
         assert!(!medigoron(&away));
     }

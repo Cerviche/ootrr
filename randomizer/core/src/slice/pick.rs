@@ -184,6 +184,13 @@ pub fn pick(d: &Data, w: &World, p: &Plan) -> Pick {
     }
     let mut flow: usize = 0;
     for l in &d.flow.locs {
+        if p.tcg_keys && l.name == crate::slice::tcg_keys::SALESMAN {
+            flow += 1;
+            if let Some(x) = w.loc(&l.name) {
+                free.push(x);
+            }
+            continue;
+        }
         match flow_pick(d, p, l) {
             FlowPick::Skip => continue,
             FlowPick::Left(m, counted) => {
@@ -194,13 +201,6 @@ pub fn pick(d: &Data, w: &World, p: &Plan) -> Pick {
             FlowPick::Take => flow += 1,
         }
         let ex: bool = excluded(p, &l.name);
-        if p.tcg_keys && l.name == crate::slice::tcg_keys::SALESMAN {
-            flow += 1;
-            if let Some(x) = w.loc(&l.name) {
-                free.push(x);
-            }
-            continue;
-        }
         if !p.rewards.on && !ex {
             continue;
         }
