@@ -3,6 +3,7 @@ pub mod look;
 pub mod pickup;
 pub mod place;
 pub mod ring;
+pub mod tcg_ring;
 #[cfg(test)]
 pub(crate) mod whole;
 

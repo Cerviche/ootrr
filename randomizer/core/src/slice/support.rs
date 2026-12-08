@@ -173,7 +173,7 @@ pub const NO_BAG: (&str, &str) = (crate::bombchu_bag::SETTING, "off");
 
 impl Plan {
     pub fn keys_roam(&self) -> bool {
-        self.keys.small.roams() || self.rings.on()
+        self.keys.small.roams() || self.rings.dungeons()
     }
 
     pub fn fire_loop_open(&self) -> bool {
@@ -449,7 +449,8 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let places: crate::progression_places::Opts = crate::progression_places::read(s, &mut bad);
     let skull_repeat: Option<crate::skull_repeat::Repeat> = crate::skull_repeat::read(s, &mut bad);
     let read_rings: crate::key_rings::Opts = crate::key_rings::read(s, &mut bad);
-    let rings: crate::key_rings::Opts = if keys.small == Keep::Vanilla { crate::key_rings::Opts::Off } else { read_rings };
+    let kept_rings: crate::key_rings::Opts = if tcg_keys { read_rings } else { read_rings.without(crate::key_rings::TCG.logic) };
+    let rings: crate::key_rings::Opts = if keys.small == Keep::Vanilla { crate::key_rings::Opts::Off } else { kept_rings };
     if !bad.is_empty() {
         let lines: Vec<String> = bad.iter().map(|b| format!("  {b}")).collect();
         return Err(E::Msg(format!(

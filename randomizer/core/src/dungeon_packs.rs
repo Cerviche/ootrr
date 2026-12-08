@@ -47,7 +47,7 @@ impl Kind {
             "Map" => Some(Kind::Map),
             "Compass" => Some(Kind::Compass),
             crate::boss_souls::KIND => Some(Kind::Soul),
-            crate::slice::tcg_keys::KEY_KIND => Some(Kind::Tcg),
+            crate::slice::tcg_keys::KEY_KIND | crate::slice::tcg_keys::RING_KIND => Some(Kind::Tcg),
             _ => None,
         }
     }
@@ -857,5 +857,92 @@ mod tests {
         let v: crate::pickup_persist::Verdict = crate::pickup_persist::verdict_with(&mut rf, &flags, &x, TCG_NAME).unwrap();
         assert!(v.stays(), "{}", v.why());
     }
-}
 
+    #[test]
+    fn the_tcg_key_and_its_ring_resolve_to_the_same_market_pack() {
+        let d: Data = d();
+        assert_eq!(of(&d, "Small Key (Treasure Chest Game)"), Some(tcg()));
+        assert_eq!(of(&d, "Small Key Ring (Treasure Chest Game)"), Some(tcg()));
+    }
+
+    const TCG_RING: &str = "Small Key Ring (Treasure Chest Game)";
+
+    fn scope_seed(item: &str) -> SeedFile {
+        let mut s: SeedFile = SeedFile::new("x", &crate::settings::Settings::default(), "g", Default::default()).unwrap();
+        s.placements.insert("A".to_string(), item.to_string());
+        s
+    }
+
+    fn all_six() -> BS<String> {
+        (1..=6).map(crate::slice::tcg_keys::door_flag).chain([format!("{}=6", crate::slice::tcg_keys::COUNT)]).collect()
+    }
+
+    #[test]
+    fn inside_the_ring_scope_the_credit_arm_of_the_tcg_key_pack_sets_all_six_door_flags_and_the_count_to_six() {
+        let _on: crate::key_rings::Scope = crate::key_rings::enter(&scope_seed(TCG_RING));
+        let mut f: Flow = get_flow();
+        let base: usize = f.events.len();
+        let first: u16 = credit(&mut f, tcg(), 1).unwrap();
+        for open in [0usize, 2, 6] {
+            let (w, end): (BS<String>, u16) = door_trail(&f, base, first, PICKED, TCG_NAME, open);
+            assert!(all_six().is_subset(&w), "{open} doors open before: {w:?}");
+            assert_eq!(end, 1, "{open} doors open before");
+        }
+        let mut g: Flow = get_flow();
+        let packs: BM<String, Pack> = named(&[tcg(), Pack { kind: Kind::Small, dungeon: "FireTemple" }].into_iter().collect());
+        patch_get(&mut g, 0, "Event35", &packs).unwrap();
+        let Ev::Action { next, .. } = g.events[0].kind else { panic!() };
+        for open in [0usize, 2, 6] {
+            let (w, end): (BS<String>, u16) = door_trail(&g, base, next, PICKED, TCG_NAME, open);
+            assert!(all_six().is_subset(&w), "the pickup get, {open} doors open before: {w:?}");
+            assert_eq!(end, 1, "the pickup get, {open} doors open before");
+        }
+        let (fire, end): (BS<String>, u16) = door_trail(&g, base, next, PICKED, "Obj_SmallKey_FireTemple", 0);
+        assert_eq!(end, 1);
+        assert!(!fire.is_empty() && !fire.iter().any(|s| is_door(s)), "{fire:?}");
+        assert_eq!(door_trail(&g, base, next, PICKED, "Item_Hookshot", 0), (BS::new(), 1));
+    }
+
+    #[test]
+    fn inside_a_scope_with_only_a_dungeon_ring_the_credit_arm_of_the_tcg_key_pack_opens_one_door() {
+        let _on: crate::key_rings::Scope = crate::key_rings::enter(&scope_seed("Small Key Ring (Fire Temple)"));
+        assert_eq!(crate::key_rings::amount("FireTemple"), 8);
+        let mut f: Flow = get_flow();
+        let base: usize = f.events.len();
+        let first: u16 = credit(&mut f, tcg(), 1).unwrap();
+        for open in 0..=6 {
+            assert_eq!(door_trail(&f, base, first, PICKED, TCG_NAME, open), (door_want(open), 1), "{open} doors open before");
+        }
+    }
+
+    #[test]
+    fn inside_the_ring_scope_the_tcg_key_pack_shows_the_ring_name_and_get_message_in_every_language_and_keeps_its_caption() {
+        let Some(mut rf) = real() else { return };
+        let packs: BS<Pack> = [tcg()].into_iter().collect();
+        let place: &str = crate::slice::tcg_keys::PLACE;
+        let mut n: usize = 0;
+        for l in languages(&mut rf).unwrap() {
+            let raw: Vec<u8> = rf.read_zs(&l).unwrap();
+            let english: bool = is_english(&l);
+            let vm: Msbt = msbt_of(&sarc::parse(&raw).unwrap(), NAMES).unwrap();
+            let off: Msbt = msbt_of(&sarc::parse(&text_file(&raw, &packs, english).unwrap()).unwrap(), NAMES).unwrap();
+            let on: crate::key_rings::Scope = crate::key_rings::enter(&scope_seed(TCG_RING));
+            let m: Msbt = msbt_of(&sarc::parse(&text_file(&raw, &packs, english).unwrap()).unwrap(), NAMES).unwrap();
+            let (name, get): (Vec<Tok>, Vec<Tok>) = crate::slice::tcg_keys::key_texts(&vm, english, false).unwrap();
+            drop(on);
+            let shown: String = msbt::to_markup(&m.text(&format!("{TCG_NAME}_Name")).unwrap());
+            let said: String = msbt::to_markup(&m.text(&format!("{TCG_NAME}_GetMessage")).unwrap());
+            assert_eq!(shown, msbt::to_markup(&name), "{l}");
+            assert_eq!(said, msbt::to_markup(&get), "{l}");
+            let item: String = if english { "Small Key Ring".to_string() } else { format!("{} x6", msbt::to_markup(&text_of(&vm, "Item_Dungeon_SmallKey_Name").unwrap())) };
+            assert!(shown.contains(&item) && shown.contains(place), "{l}: {shown}");
+            assert!(said.contains(&item) && said.contains(place), "{l}: {said}");
+            let cap: String = format!("{TCG_NAME}_GetCaption");
+            assert!(m.raw(&cap).is_some(), "{l}");
+            assert_eq!(m.raw(&cap), off.raw(&cap), "{l}: the caption changed");
+            assert_eq!(m.raw(&cap), vm.raw("Item_Dungeon_SmallKey_GetCaption"), "{l}: the caption is not the dungeon small key's");
+            n += 1;
+        }
+        assert!(n > 0);
+    }
+}

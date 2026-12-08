@@ -204,7 +204,7 @@ pub fn item_phrase(name: &str) -> String {
         return t.clone();
     }
     if name == crate::slice::tcg_keys::KEY_ITEM {
-        return format!("a {name}");
+        return format!("a {}", crate::key_rings::shown(name).as_deref().unwrap_or(name));
     }
     let pretty: String = pretty(&crate::spoiler::hinted(name).replace(" (Treasure Chest Game)", ""));
     let name: &str = pretty.as_str();
@@ -712,6 +712,23 @@ mod tests {
         assert_eq!(item_phrase("Map (Forest Temple)"), "the Map of the Forest Temple");
         assert_eq!(item_phrase("Compass (Water Temple)"), "the Compass of the Water Temple");
         assert_eq!(item_phrase(crate::slice::tcg_keys::KEY_ITEM), "a Small Key (Treasure Chest Game)");
+    }
+
+    #[test]
+    fn inside_the_ring_scope_the_treasure_chest_game_key_reads_as_its_small_key_ring() {
+        let key: &str = crate::slice::tcg_keys::KEY_ITEM;
+        let heart: &str = "Piece of Heart (Treasure Chest Game)";
+        let s: SeedFile = seed(&[("A", "Small Key Ring (Treasure Chest Game)")]);
+        assert_eq!(item_phrase(key), "a Small Key (Treasure Chest Game)");
+        assert_eq!(item_phrase(heart), "a Piece of Heart");
+        {
+            let _on: crate::key_rings::Scope = crate::key_rings::enter(&s);
+            assert_eq!(crate::key_rings::amount(crate::slice::tcg_keys::PACK_TAG), 6);
+            assert_eq!(item_phrase(heart), "a Piece of Heart");
+            assert_eq!(item_phrase(key), "a Small Key Ring (Treasure Chest Game)");
+        }
+        assert_eq!(item_phrase(key), "a Small Key (Treasure Chest Game)");
+        assert_eq!(item_phrase(heart), "a Piece of Heart");
     }
 
     #[test]

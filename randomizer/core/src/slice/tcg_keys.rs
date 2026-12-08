@@ -17,9 +17,11 @@ pub const KEY_ITEM: &str = "Small Key (Treasure Chest Game)";
 
 pub const KEY_KIND: &str = "TCGSmallKey";
 
+pub const RING_KIND: &str = "TCGSmallKeyRing";
+
 pub const KEY_ACTOR: &str = "Obj_MiniGame_SmallKey";
 
-pub const NOTE: &str = "The Treasure Chest Game keys are shuffled. A key can sit in a chest, in a shop, at a scrub or Medigoron, in a pot or on the ground. Each key found opens one more door of the game for good, in order from the entrance. The first paid game gives the salesman's item once. A key found inside the game opens its door the next time you enter. Untested in the game.";
+pub const NOTE: &str = "The Treasure Chest Game keys are shuffled. A key can sit in a chest, in a shop, at a scrub or Medigoron, in a pot or on the ground. Each key found opens one more door of the game for good, in order from the entrance. The first paid game gives the salesman's item once. A key found inside the game opens its door the next time you enter. With a keyring, one item opens all six doors. Untested in the game.";
 
 pub const ROOMS: [u64; 10] = [
     1775586642693927992,
@@ -113,10 +115,21 @@ fn ask(name: String) -> Cont {
 
 pub const PACK_TAG: &str = "Market";
 
+pub fn ringed() -> bool {
+    crate::key_rings::amount(PACK_TAG) > 1
+}
+
 pub fn doors(f: &mut Flow, end: u16) -> Res<u16> {
-    let (qa, qi): (u16, u16) = query_slot(f, HOLDER, ASK)?;
     let (sa, si): (u16, u16) = action_slot(f, HOLDER, SET)?;
     let (ia, ii): (u16, u16) = action_slot(f, HOLDER, crate::start_state::SET_INT)?;
+    if ringed() {
+        let mut next: u16 = push(f, Kind::Action { next: end, actor: ia, act: ii, params: Some(set_count(crate::key_rings::TCG.keys as usize)) })?;
+        for n in (1..=6).rev() {
+            next = push(f, Kind::Action { next, actor: sa, act: si, params: Some(set_bool(door_flag(n))) })?;
+        }
+        return Ok(next);
+    }
+    let (qa, qi): (u16, u16) = query_slot(f, HOLDER, ASK)?;
     let mut next: u16 = end;
     for n in (1..=6).rev() {
         let set: u16 = push(f, Kind::Action { next: end, actor: sa, act: si, params: Some(set_bool(door_flag(n))) })?;
@@ -413,7 +426,8 @@ pub const PLACE: &str = "Treasure Chest Game";
 pub const COUNT_PLACE: &str = "FinalBattleField";
 
 pub fn key_texts(names: &crate::msbt::Msbt, english: bool, count: bool) -> Res<(Vec<crate::msbt::Tok>, Vec<crate::msbt::Tok>)> {
-    let item: Vec<crate::msbt::Tok> = crate::dungeon_text::name(names, &format!("{}_Name", crate::dungeon_packs::Kind::Tcg.vanilla()))?;
+    let plain: Vec<crate::msbt::Tok> = crate::dungeon_text::name(names, &format!("{}_Name", crate::dungeon_packs::Kind::Tcg.vanilla()))?;
+    let item: Vec<crate::msbt::Tok> = crate::dungeon_text::ring_item(&plain, crate::key_rings::amount(PACK_TAG), english)?;
     let place: Vec<crate::msbt::Tok> = crate::msbt::from_markup(PLACE)?;
     Ok((crate::dungeon_packs::title(&item, &place)?, crate::dungeon_text::compose_counted(PACK_TAG, count.then_some(COUNT_PLACE), &item, &place, english)?))
 }
@@ -3871,5 +3885,879 @@ mod tests {
         assert_eq!(offs, vec![247], "the game's false set is not event 247");
         check_paid_end(&old, &b);
         assert_eq!(gift_next(tcg(&b)), NONE);
+    }
+
+    const RING_ITEM: &str = "Small Key Ring (Treasure Chest Game)";
+
+    fn ringed(s: Settings, more: &[(&str, Value)]) -> Settings {
+        let mut s: Settings = s;
+        let ring: [(&str, Value); 3] = [(crate::key_rings::SMALL, Value::s("keysanity")), (crate::key_rings::MODE, Value::s("selection")), (crate::key_rings::PICK, Value::set(&["treasure_chest_game"]))];
+        for (k, v) in ring.iter().chain(more.iter()) {
+            s.set(k, v.clone()).unwrap();
+        }
+        s.finish().unwrap()
+    }
+
+    fn ring_wide() -> Settings {
+        ringed(wide(), &[(crate::slice::skulls::SETTING, Value::s("all"))])
+    }
+
+    fn rings_at(g: &Generated) -> Vec<String> {
+        g.seed_file.placements.iter().filter(|(_, i)| i.as_str() == RING_ITEM).map(|(l, _)| l.clone()).collect()
+    }
+
+    fn ring_wide_seeds(start: usize) {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = ring_wide();
+        for n in start..start + 5 {
+            let g: Generated = generate_data(&d, &s, &format!("tcg ring wide {n}"), &GenOpts::default()).unwrap();
+            let at: Vec<String> = rings_at(&g);
+            assert_eq!(at.len(), 1, "seed {n}: {at:?}");
+            assert_eq!(keys_at(&g), Vec::<String>::new(), "seed {n}");
+            for l in &at {
+                assert!(!crate::start_state::KAKARIKO_LOCATIONS.contains(&l.as_str()), "seed {n}: ring at {l}");
+                assert!(once(&d, l), "seed {n}: ring at {l} where once is false");
+                assert!(!crate::slice::skulls::is_skull(&d, l), "seed {n}: ring at Gold Skulltula {l}");
+            }
+        }
+    }
+
+    parts!(
+        ring_wide_seeds,
+        with_every_check_on_the_ring_is_away_from_new_game_checks_skulltulas_and_unjoined_copies_in_seeds_0_to_4 = 0,
+        with_every_check_on_the_ring_is_away_from_new_game_checks_skulltulas_and_unjoined_copies_in_seeds_5_to_9 = 5,
+        with_every_check_on_the_ring_is_away_from_new_game_checks_skulltulas_and_unjoined_copies_in_seeds_10_to_14 = 10,
+        with_every_check_on_the_ring_is_away_from_new_game_checks_skulltulas_and_unjoined_copies_in_seeds_15_to_19 = 15
+    );
+
+    #[test]
+    fn the_ring_is_refused_at_a_gold_skulltula_and_treated_as_the_key_at_shop_shelves() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = ring_wide();
+        let pr: Prep = prepare(&d, &s, "tcg ring allowed", &[]).unwrap();
+        let own: &Data = pr.owned.as_ref().unwrap_or(&d);
+        let ring: crate::logic_items::ItemId = pr.w.item(RING_ITEM).unwrap();
+        let key: crate::logic_items::ItemId = pr.w.item(KEY_ITEM).unwrap();
+        let ok = |it: crate::logic_items::ItemId, l: LocId| -> bool { crate::slice::generate::allowed(own, &pr.w, &pr.p, it, l) };
+        let g: Generated = generate_data(&d, &s, "tcg ring allowed", &GenOpts::default()).unwrap();
+        let shelves: Vec<LocId> = g.seed_file.shops.keys().filter_map(|n| pr.w.loc(n)).collect();
+        let open: usize = shelves.iter().filter(|l| ok(key, **l)).count();
+        println!("shop shelves: {} in the world, the key is allowed at {open}", shelves.len());
+        assert!(open > 0, "{open} of {}", shelves.len());
+        for l in &shelves {
+            assert_eq!(ok(ring, *l), ok(key, *l), "{}", pr.w.locs[*l].name);
+        }
+        assert!(!ok(key, pr.w.loc(SKULL).unwrap()));
+        assert!(!ok(ring, pr.w.loc(SKULL).unwrap()));
+        assert!(ok(ring, pr.w.loc(ONE_COPY).unwrap()));
+    }
+
+    #[test]
+    fn a_plando_ring_at_the_salesman_is_placed_there() {
+        let d: Data = Data::load().unwrap();
+        let o: GenOpts = GenOpts { plando: vec![crate::slice::plando::parse(&format!("{SALESMAN}={RING_ITEM}")).unwrap()], ..GenOpts::default() };
+        let g: Generated = generate_data(&d, &ringed(with(true), &[]), "tcg ring plando", &o).unwrap_or_else(|e| panic!("the plando ring at the Salesman was refused: {e}"));
+        assert_eq!(g.seed_file.placements.get(SALESMAN).map(|s| s.as_str()), Some(RING_ITEM));
+        assert_eq!(rings_at(&g), vec![SALESMAN.to_string()]);
+        assert_eq!(keys_at(&g), Vec::<String>::new());
+        let back: SeedFile = SeedFile::parse(&g.seed_file.to_text()).unwrap();
+        assert_eq!(back.placements.get(SALESMAN).map(|s| s.as_str()), Some(RING_ITEM));
+    }
+
+    #[test]
+    fn the_spoiler_lists_a_ring_in_a_pot_among_the_key_items_at_pickup_spots() {
+        let g: Generated = gen_with(&ringed(holders(), &[]), "tcg ring pot", &[format!("{POT}={RING_ITEM}")], true).unwrap_or_else(|e| panic!("the plando ring at {POT} was refused: {e}"));
+        assert_eq!(g.seed_file.placements.get(POT).map(|s| s.as_str()), Some(RING_ITEM));
+        let t: String = g.spoiler.expect("no spoiler");
+        let at: usize = t.find("Key items at pickup spots").expect("no Key items at pickup spots section");
+        let part: &str = &t[at..];
+        assert!(part.lines().any(|x| x.starts_with(&format!("  {POT}: {RING_ITEM} as "))), "{POT} is not listed: {part}");
+    }
+
+    #[test]
+    fn the_ring_kind_is_the_kind_of_the_ring_data_item() {
+        let d: Data = Data::load().unwrap();
+        assert_eq!(RING_KIND, "TCGSmallKeyRing");
+        assert_eq!(d.item(RING_ITEM).map(|i| i.kind.as_str()), Some(RING_KIND));
+    }
+
+    use crate::key_rings::Scope;
+
+    const FIRE_RING: &str = "Small Key Ring (Fire Temple)";
+    const RING_GET: &str = "You got a Small Key Ring for the Treasure Chest Game!";
+    const KEY_GET: &str = "You got a Small Key for the Treasure Chest Game!";
+    const HELD: &str = "\nSmall Keys held for that place: ";
+    const HAND_LEN: usize = 5984;
+    const HAND_SUM: u64 = 7278619667466464034;
+    const MEDI_KEYS: [&str; 6] = ["Talk_01", "Talk_09", "Talk_02", "Talk_03", "Talk_17", "Talk_18"];
+
+    fn scope_seed(item: &str) -> SeedFile {
+        let mut s: SeedFile = SeedFile::new("x", &Settings::default(), "g", Default::default()).unwrap();
+        s.placements.insert("A".to_string(), item.to_string());
+        s
+    }
+
+    fn sum(b: &[u8]) -> u64 {
+        b.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, x| (h ^ u64::from(*x)).wrapping_mul(0x0100_0000_01b3))
+    }
+
+    fn rel(base: usize, end: u16, at: u16) -> String {
+        if at == end {
+            "end".to_string()
+        } else if usize::from(at) >= base {
+            format!("new {}", usize::from(at) - base)
+        } else {
+            format!("old {at}")
+        }
+    }
+
+    fn shape(f: &Flow, base: usize, end: u16) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for (i, e) in f.events.iter().enumerate().skip(base) {
+            let name: String = if e.name == format!("Key{i}") { format!("Key new {}", i - base) } else { e.name.clone() };
+            let step: String = match &e.kind {
+                Kind::Action { next, actor, act, params } => {
+                    let a: &Actor = &f.actors[usize::from(*actor)];
+                    format!("{} does {} {params:?} then {}", a.name, a.actions[usize::from(*act)], rel(base, end, *next))
+                }
+                Kind::Switch { actor, query, cases, params } => {
+                    let a: &Actor = &f.actors[usize::from(*actor)];
+                    let to: Vec<String> = cases.iter().map(|c| format!("{}:{}", c.val, rel(base, end, c.ev))).collect();
+                    format!("{} asks {} {params:?} then {to:?}", a.name, a.queries[usize::from(*query)])
+                }
+                k => format!("{k:?}"),
+            };
+            out.push(format!("{name}: {step}"));
+        }
+        out
+    }
+
+    fn credited_hand() -> Vec<u8> {
+        let mut b: Bf = hand_with(true);
+        credit_window(&mut b).unwrap();
+        b.write().unwrap()
+    }
+
+    fn all_six() -> BTreeSet<String> {
+        (1..=6).map(door).chain([format!("{COUNT}=6")]).collect()
+    }
+
+    fn asks_door(k: &Kind) -> bool {
+        matches!(k, Kind::Switch { .. }) && text(k, "GameDataName").is_some_and(|n| n.starts_with("OOTRR_TCG_Door_"))
+    }
+
+    fn door_asks(f: &Flow, base: usize) -> Vec<usize> {
+        (base..f.events.len()).filter(|&i| asks_door(&f.events[i].kind)).collect()
+    }
+
+    fn check_once(s: &mut Sim, old: &str) {
+        let fins: Vec<Fin> = run_window(s, WINDOW_ENTRY, 0, Env::new());
+        assert!(!fins.is_empty());
+        for f in &fins {
+            assert_eq!(doors_set(f), want_after(0), "{:?}", f.m.writes);
+            assert_eq!(reached(f, old), 1, "the window's old start {old}");
+        }
+    }
+
+    fn check_ring_doors(s: &mut Sim, set: usize) -> Vec<Fin> {
+        let fins: Vec<Fin> = run_window(s, WINDOW_ENTRY, set, Env::new());
+        assert!(!fins.is_empty(), "{set} doors open before");
+        for f in &fins {
+            for n in 1..=6 {
+                let w: Option<&str> = f.m.writes.get(&door(n)).map(|x| x.as_str());
+                assert!(w == Some("true") || (w.is_none() && n <= set), "{set} doors open before: {} is not set at the end, writes {:?}", door(n), f.m.writes);
+            }
+            assert_eq!(f.m.writes.get(FIELD_KEYS).map(|x| x.as_str()), Some("6"), "{set} doors open before: {:?}", f.m.writes);
+        }
+        fins
+    }
+
+    fn check_ring_credit(s: &mut Sim, old: &str, set: usize) {
+        for f in &check_ring_doors(s, set) {
+            assert_eq!(reached(f, old), 1, "{set} doors open before: the window's old start {old}");
+            assert!(!f.m.writes.contains_key(MINI_NUM), "{set} doors open before: {MINI_NUM} changed");
+        }
+    }
+
+    fn check_ring_chain(old: &Bf, new: &Bf) {
+        let o: &Flow = get_flow(old);
+        let f: &Flow = get_flow(new);
+        let base: usize = o.events.len();
+        let oe: &Entry = entry(o, WINDOW_ENTRY);
+        let ne: &Entry = entry(f, WINDOW_ENTRY);
+        assert_eq!(&f.events[..base], &o.events[..], "the flow's own events changed");
+        for e in &o.entries {
+            if e.name != WINDOW_ENTRY {
+                assert_eq!(entry(f, &e.name), e, "{}", e.name);
+            }
+        }
+        assert_eq!(ne.subs, oe.subs);
+        assert!(usize::from(ne.main) >= base, "the window does not start at a new event");
+        assert_eq!(f.events[usize::from(ne.main)].name, MARK);
+        assert_eq!(f.events.iter().filter(|e| e.name == MARK).count(), 1);
+        assert_eq!(door_asks(f, base), Vec::<usize>::new(), "the ring chain asks a door flag");
+        let (w, at): (BTreeSet<String>, u16) = door_walk(f, base, ne.main, 0);
+        assert!(all_six().is_subset(&w), "the ring chain sets {w:?}");
+        assert_eq!(at, oe.main, "the ring chain does not end at the window's old start");
+    }
+
+    fn check_same_twice(b: &Bf) {
+        let mut again: Bf = b.clone();
+        credit_window(&mut again).unwrap();
+        assert_eq!(&again, b);
+        let w: Vec<u8> = b.write().unwrap();
+        let back: Bf = Bf::parse(&w).unwrap();
+        assert_eq!(&back, b);
+        assert_eq!(back.write().unwrap(), w);
+    }
+
+    #[test]
+    fn outside_a_ring_scope_the_credited_hand_built_flow_is_byte_for_byte_what_it_was() {
+        assert_eq!(crate::key_rings::amount(PACK_TAG), 1);
+        let w: Vec<u8> = credited_hand();
+        assert_eq!((w.len(), sum(&w)), (HAND_LEN, HAND_SUM));
+        {
+            let _on: Scope = crate::key_rings::enter(&scope_seed(RING_ITEM));
+            assert_eq!(crate::key_rings::amount(PACK_TAG), 6);
+        }
+        assert_eq!(crate::key_rings::amount(PACK_TAG), 1);
+        assert_eq!(credited_hand(), w);
+        let mut b: Bf = hand_with(true);
+        credit_window(&mut b).unwrap();
+        let mut s: Sim = field_sim(&b);
+        check_once(&mut s, OLD_MAIN);
+    }
+
+    #[test]
+    fn outside_a_ring_scope_doors_builds_the_same_chain_on_the_game_flow_as_on_the_hand_built_flow() {
+        let Some(r) = real() else { return };
+        let mut hand: Flow = get_flow(&hand_with(true)).clone();
+        let hb: usize = hand.events.len();
+        let hf: u16 = doors(&mut hand, 0).unwrap();
+        let old: Bf = game_flow(&r);
+        let mut game: Flow = get_flow(&old).clone();
+        let gb: usize = game.events.len();
+        let end: u16 = entry(&game, WINDOW_ENTRY).main;
+        let gf: u16 = doors(&mut game, end).unwrap();
+        assert_eq!(shape(&game, gb, end), shape(&hand, hb, 0));
+        assert_eq!(rel(gb, end, gf), rel(hb, 0, hf));
+        assert_eq!(game.events.len() - gb, 18);
+        assert_eq!(&game.events[..gb], &get_flow(&old).events[..]);
+        assert_eq!(game.entries, get_flow(&old).entries);
+        let mut b: Bf = old.clone();
+        credit_window(&mut b).unwrap();
+        let mut s: Sim = game_sim(&r, &b);
+        check_once(&mut s, OLD_MAIN);
+    }
+
+    #[test]
+    fn inside_a_scope_with_only_a_fire_temple_ring_doors_builds_the_one_door_chain() {
+        let w: Vec<u8> = credited_hand();
+        let _on: Scope = crate::key_rings::enter(&scope_seed(FIRE_RING));
+        assert_eq!(crate::key_rings::amount("FireTemple"), 8);
+        assert_eq!(crate::key_rings::amount(PACK_TAG), 1);
+        assert_eq!(credited_hand(), w);
+        let mut f: Flow = get_flow(&hand_with(true)).clone();
+        let base: usize = f.events.len();
+        let first: u16 = doors(&mut f, 1).unwrap();
+        for open in 0..=6 {
+            let (got, at): (BTreeSet<String>, u16) = door_walk(&f, base, first, open);
+            assert_eq!(got, door_want(open), "{open} doors open before");
+            assert_eq!(at, 1, "{open} doors open before");
+        }
+    }
+
+    #[test]
+    fn inside_the_ring_scope_on_a_hand_built_flow_the_key_window_with_no_door_open_sets_all_six_and_the_count_to_six_then_runs_once() {
+        let _on: Scope = crate::key_rings::enter(&scope_seed(RING_ITEM));
+        let mut b: Bf = hand_with(true);
+        credit_window(&mut b).unwrap();
+        let mut s: Sim = field_sim(&b);
+        check_ring_credit(&mut s, OLD_MAIN, 0);
+    }
+
+    #[test]
+    fn inside_the_ring_scope_on_a_hand_built_flow_the_key_window_with_two_doors_open_sets_all_six_and_the_count_to_six() {
+        let _on: Scope = crate::key_rings::enter(&scope_seed(RING_ITEM));
+        let mut b: Bf = hand_with(true);
+        credit_window(&mut b).unwrap();
+        let mut s: Sim = field_sim(&b);
+        check_ring_credit(&mut s, OLD_MAIN, 2);
+    }
+
+    #[test]
+    fn inside_the_ring_scope_the_hand_built_chain_asks_no_door_flag_starts_at_the_mark_and_a_second_credit_adds_nothing() {
+        let _on: Scope = crate::key_rings::enter(&scope_seed(RING_ITEM));
+        let old: Bf = hand_with(true);
+        let mut b: Bf = old.clone();
+        credit_window(&mut b).unwrap();
+        check_ring_chain(&old, &b);
+        check_same_twice(&b);
+    }
+
+    #[test]
+    fn inside_the_ring_scope_doors_on_a_hand_built_flow_sets_all_six_whatever_is_open_and_ends_at_the_given_event() {
+        let _on: Scope = crate::key_rings::enter(&scope_seed(RING_ITEM));
+        let old: Flow = get_flow(&hand_with(true)).clone();
+        let mut f: Flow = old.clone();
+        let base: usize = f.events.len();
+        let first: u16 = doors(&mut f, 1).unwrap();
+        assert!(usize::from(first) >= base, "doors returned an old event {first}");
+        assert_eq!(&f.events[..base], &old.events[..]);
+        assert_eq!(f.entries, old.entries);
+        for open in 0..=6 {
+            let (got, at): (BTreeSet<String>, u16) = door_walk(&f, base, first, open);
+            assert!(all_six().is_subset(&got), "{open} doors open before: {got:?}");
+            assert_eq!(at, 1, "{open} doors open before");
+        }
+    }
+
+    #[test]
+    fn inside_the_ring_scope_the_game_key_window_with_no_door_open_sets_all_six_and_the_count_to_six_then_runs_once() {
+        let Some(r) = real() else { return };
+        let _on: Scope = crate::key_rings::enter(&scope_seed(RING_ITEM));
+        let mut b: Bf = game_flow(&r);
+        credit_window(&mut b).unwrap();
+        let mut s: Sim = game_sim(&r, &b);
+        check_ring_credit(&mut s, OLD_MAIN, 0);
+    }
+
+    #[test]
+    fn inside_the_ring_scope_the_game_key_window_with_two_doors_open_sets_all_six_and_the_count_to_six() {
+        let Some(r) = real() else { return };
+        let _on: Scope = crate::key_rings::enter(&scope_seed(RING_ITEM));
+        let mut b: Bf = game_flow(&r);
+        credit_window(&mut b).unwrap();
+        let mut s: Sim = game_sim(&r, &b);
+        check_ring_credit(&mut s, OLD_MAIN, 2);
+    }
+
+    #[test]
+    fn inside_the_ring_scope_the_game_chain_asks_no_door_flag_starts_at_the_mark_and_rewrites_byte_for_byte() {
+        let Some(r) = real() else { return };
+        let _on: Scope = crate::key_rings::enter(&scope_seed(RING_ITEM));
+        let old: Bf = game_flow(&r);
+        let mut b: Bf = old.clone();
+        credit_window(&mut b).unwrap();
+        check_ring_chain(&old, &b);
+        check_same_twice(&b);
+    }
+
+    #[test]
+    fn ringed_is_true_only_inside_a_scope_that_holds_the_treasure_chest_game_ring() {
+        assert!(!super::ringed());
+        {
+            let _on: Scope = crate::key_rings::enter(&scope_seed(RING_ITEM));
+            assert!(super::ringed());
+            assert!(!crate::key_rings::active());
+            assert_eq!(crate::key_rings::amount("FireTemple"), 1);
+        }
+        assert!(!super::ringed());
+        {
+            let _on: Scope = crate::key_rings::enter(&scope_seed(FIRE_RING));
+            assert!(!super::ringed());
+            assert!(crate::key_rings::active());
+        }
+        assert!(!super::ringed());
+        {
+            let _on: Scope = crate::key_rings::enter(&scope_seed(KEY_ITEM));
+            assert!(!super::ringed());
+        }
+    }
+
+    fn plain(s: &str) -> String {
+        let mut out: String = String::new();
+        let mut deep: usize = 0;
+        for c in s.chars() {
+            match c {
+                '{' => deep += 1,
+                '}' => deep = deep.saturating_sub(1),
+                _ if deep == 0 => out.push(c),
+                _ => {}
+            }
+        }
+        out
+    }
+
+    fn texts(names: &crate::msbt::Msbt, english: bool, count: bool) -> (String, String) {
+        let (n, g): (Vec<crate::msbt::Tok>, Vec<crate::msbt::Tok>) = key_texts(names, english, count).unwrap();
+        (crate::msbt::to_markup(&n), crate::msbt::to_markup(&g))
+    }
+
+    #[test]
+    fn inside_the_ring_scope_the_english_key_texts_say_small_key_ring_for_the_treasure_chest_game() {
+        let Some(r) = real() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let names: crate::msbt::Msbt = msbt_in(&rf.read_zs(USEN).unwrap(), crate::dungeon_text::NAMES);
+        let before: [(String, String); 2] = [texts(&names, true, false), texts(&names, true, true)];
+        assert_eq!(before[0].0, FULL_NAME);
+        assert_eq!(plain(&before[0].1), KEY_GET);
+        assert_eq!(plain(&before[1].1), format!("{KEY_GET}{HELD}"));
+        {
+            let _on: Scope = crate::key_rings::enter(&scope_seed(RING_ITEM));
+            let (name, get): (String, String) = texts(&names, true, false);
+            assert!(name.contains("Small Key Ring") && name.contains(PLACE), "{name}");
+            assert_eq!(plain(&get), RING_GET);
+            let (counted_name, counted): (String, String) = texts(&names, true, true);
+            assert_eq!(counted_name, name);
+            assert_eq!(plain(&counted), format!("{RING_GET}{HELD}"));
+            assert!(counted.contains(&crate::dungeon_text::count_tag(COUNT_PLACE).unwrap()), "{counted}");
+        }
+        assert_eq!([texts(&names, true, false), texts(&names, true, true)], before);
+    }
+
+    #[test]
+    fn inside_the_ring_scope_the_key_texts_of_other_languages_hold_the_item_name_times_six_and_the_place() {
+        let Some(r) = real() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let ls: Vec<String> = crate::hints::languages(&rf).unwrap().into_iter().filter(|l| !crate::dungeon_text::is_english(l)).collect();
+        assert!(!ls.is_empty());
+        for l in &ls {
+            let names: crate::msbt::Msbt = msbt_in(&rf.read_zs(l).unwrap(), crate::dungeon_text::NAMES);
+            let item: String = crate::msbt::to_markup(&crate::dungeon_text::name(&names, "Item_Dungeon_SmallKey_Name").unwrap());
+            let six: String = format!("{item} x6");
+            let before: [(String, String); 2] = [texts(&names, false, false), texts(&names, false, true)];
+            for (n, g) in &before {
+                assert!(!n.contains(&six) && !g.contains(&six), "{l}: {n} / {g}");
+            }
+            {
+                let _on: Scope = crate::key_rings::enter(&scope_seed(RING_ITEM));
+                for count in [false, true] {
+                    let (n, g): (String, String) = texts(&names, false, count);
+                    assert!(n.contains(&six) && n.contains(PLACE), "{l}: {n}");
+                    assert!(g.contains(&six) && g.contains(PLACE), "{l}: {g}");
+                }
+            }
+            assert_eq!([texts(&names, false, false), texts(&names, false, true)], before, "{l}");
+        }
+    }
+
+    fn ring_room() -> Option<(PathBuf, &'static Build)> {
+        let r: PathBuf = real()?;
+        static B: OnceLock<Build> = OnceLock::new();
+        let b: &'static Build = B.get_or_init(|| make(&r, &ringed(with(true), &[]), "tcg ring room", &[format!("{}={RING_ITEM}", room_name(0))], "rr"));
+        Some((r, b))
+    }
+
+    fn ring_pot() -> Option<(PathBuf, &'static Build)> {
+        let r: PathBuf = real()?;
+        static B: OnceLock<Build> = OnceLock::new();
+        let b: &'static Build = B.get_or_init(|| make(&r, &ringed(holders(), &[]), "tcg ring pot", &[format!("{POT}={RING_ITEM}")], "rp"));
+        Some((r, b))
+    }
+
+    fn rewritten(r: &PathBuf, b: &Built, rel: &str) -> Bf {
+        let mut rf: Romfs = Romfs::open(r).unwrap();
+        let raw: Vec<u8> = mod_raw(&mut rf, b, rel).unwrap_or_else(|| panic!("the mod has no {rel}"));
+        let bf: Bf = Bf::parse(&raw).unwrap();
+        assert_eq!(bf.write().unwrap(), raw, "{rel} does not rewrite byte for byte");
+        bf
+    }
+
+    fn no_cancelled_events(r: &PathBuf, b: &Built) {
+        let mut rf: Romfs = Romfs::open(r).unwrap();
+        let w: Option<(crate::staging::Out, crate::flow_extra::analyzed::Added)> = crate::flow_extra::analyzed::worked(&mut rf, &b.root.join("romfs")).unwrap();
+        assert!(w.is_none(), "{:?}", w.map(|(_, a)| crate::flow_extra::analyzed::lines(&a)));
+    }
+
+    #[test]
+    fn a_build_with_the_ring_at_a_room_chest_credits_all_six_doors_in_the_key_window_and_rewrites_byte_for_byte() {
+        let Some((r, x)) = ring_room() else { return };
+        assert_eq!(x.seed.placements.get(&room_name(0)).map(|s| s.as_str()), Some(RING_ITEM));
+        assert_eq!(keys_at_seed(&x.seed), Vec::<String>::new());
+        assert_eq!(crate::key_rings::amount(PACK_TAG), 1);
+        let bf: Bf = rewritten(&r, &x.b, crate::ap::WINDOW_FILE);
+        let f: &Flow = get_flow(&bf);
+        let base: usize = get_flow(&game_flow(&r)).events.len();
+        let mark: usize = f.events.iter().position(|e| e.name == MARK).expect("no credit chain in the mod's GetPouchContent");
+        assert!(reach_from(f, entry(f, WINDOW_ENTRY).main).contains(&(mark as u16)), "the key window entry does not reach {MARK}");
+        assert_eq!(door_asks(f, base), Vec::<usize>::new(), "the mod's key window asks a door flag");
+        let mut s: Sim = game_sim(&r, &bf);
+        check_ring_doors(&mut s, 0);
+        check_ring_doors(&mut s, 2);
+        rewritten(&r, &x.b, GAME_FILE);
+        no_cancelled_events(&r, &x.b);
+    }
+
+    fn keys_at_seed(s: &SeedFile) -> Vec<String> {
+        s.placements.iter().filter(|(_, i)| i.as_str() == KEY_ITEM).map(|(l, _)| l.clone()).collect()
+    }
+
+    #[test]
+    fn a_build_with_the_ring_in_a_pot_credits_all_six_doors_in_both_get_flows_and_rewrites_byte_for_byte() {
+        let Some((r, x)) = ring_pot() else { return };
+        assert_eq!(x.seed.placements.get(POT).map(|s| s.as_str()), Some(RING_ITEM));
+        assert_eq!(keys_at_seed(&x.seed), Vec::<String>::new());
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        for ((flow, i, _), file) in crate::dungeon_packs::GETS.iter().zip(GET_FILES) {
+            let van: Bf = Bf::parse(&rf.read_zs(file).unwrap()).unwrap();
+            let base: usize = van.flows.iter().find(|f| f.name == *flow).unwrap().events.len();
+            let bf: Bf = rewritten(&r, &x.b, file);
+            let f: &Flow = bf.flows.iter().find(|f| f.name == *flow).unwrap();
+            let asks: Vec<usize> = (0..f.events.len()).filter(|&j| asks_pack(&f.events[j].kind)).collect();
+            assert_eq!(asks.len(), 1, "{flow}: switches on {PACK_NAME}: {asks:?}");
+            let Kind::Action { next: first, .. } = f.events[*i].kind else { panic!("{flow} event {i} is not an action in the mod") };
+            assert!(reach_from(f, first).contains(&(asks[0] as u16)), "{flow}: the pouch add does not reach the {PACK_NAME} switch");
+            let Kind::Switch { cases, .. } = &f.events[asks[0]].kind else { panic!() };
+            let yes: u16 = cases.iter().find(|c| c.val == 0).unwrap().ev;
+            let rest: u16 = past_asks(f, cases.iter().find(|c| c.val == 1).unwrap().ev);
+            for open in [0usize, 2, 6] {
+                let (got, at): (BTreeSet<String>, u16) = door_steps(f, base, yes, open);
+                assert!(all_six().is_subset(&got), "{flow} {open} doors open before: {got:?}");
+                assert_eq!(at, rest, "{flow} {open} doors open before");
+            }
+        }
+        assert!(mod_rel(&x.b, "Pack/Actor/Obj_TCGKey_Market.pack.zs").is_file(), "the mod has no key pack");
+        let bf: Bf = rewritten(&r, &x.b, crate::ap::WINDOW_FILE);
+        let base: usize = get_flow(&game_flow(&r)).events.len();
+        assert_eq!(door_asks(get_flow(&bf), base), Vec::<usize>::new(), "the mod's key window asks a door flag");
+        no_cancelled_events(&r, &x.b);
+    }
+
+    fn medi_ring() -> SeedFile {
+        let m: std::collections::BTreeMap<String, String> = [(crate::flow_extra::MEDIGORON.to_string(), RING_ITEM.to_string())].into_iter().collect();
+        SeedFile::new("s", &Settings::default(), "g", m).unwrap()
+    }
+
+    fn one_line(s: &str) -> String {
+        plain(s).split_whitespace().collect::<Vec<&str>>().join(" ")
+    }
+
+    #[test]
+    fn inside_the_ring_scope_medigoron_with_the_prize_text_shown_names_the_small_key_ring() {
+        let d: Data = super::with(Data::load().unwrap(), true);
+        let seed: SeedFile = medi_ring();
+        let _on: Scope = crate::key_rings::enter(&seed);
+        let keyed: SeedFile = crate::key_rings::prepare(&seed);
+        assert_eq!(keyed.placements.get(crate::flow_extra::MEDIGORON).map(|s| s.as_str()), Some(KEY_ITEM));
+        let eds: Vec<crate::prize_text::plan::Edit> = crate::prize_text::plan::edits(&d, &keyed, false, &crate::npc_hints::Opts::default(), true);
+        let medi: Vec<&crate::prize_text::plan::Edit> = eds.iter().filter(|e| e.file == crate::prize_text::data::MEDIGORON).collect();
+        for key in MEDI_KEYS {
+            let e: &crate::prize_text::plan::Edit = medi.iter().find(|e| e.key == key).unwrap_or_else(|| panic!("no Medigoron line {key}"));
+            assert!(e.body.contains(RING_ITEM), "{key}: {}", e.body);
+        }
+    }
+
+    #[test]
+    fn a_build_with_the_ring_at_medigoron_and_the_prize_text_shown_names_the_ring_in_his_lines() {
+        let Some(r) = real() else { return };
+        let s: Settings = ringed(medi_only(), &[(crate::prize_text::SETTING, Value::Bool(true)), (crate::prize_text::REVEAL, Value::Bool(true))]);
+        let x: Build = make(&r, &s, "tcg ring medigoron", &[format!("{}={RING_ITEM}", crate::flow_extra::MEDIGORON)], "rm");
+        assert_eq!(x.seed.placements.get(crate::flow_extra::MEDIGORON).map(|s| s.as_str()), Some(RING_ITEM));
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let raw: Vec<u8> = mod_raw(&mut rf, &x.b, USEN).unwrap_or_else(|| panic!("the mod has no {USEN}"));
+        let m: crate::msbt::Msbt = msbt_in(&raw, crate::prize_text::data::MEDIGORON);
+        for key in MEDI_KEYS {
+            let t: String = one_line(&markup(&m, key));
+            assert!(t.contains(RING_ITEM), "{key}: {t}");
+        }
+    }
+
+    const RING_PROJECT: &str = "Item_KeyRing_Market";
+    const GIFT: &str = "GC Rolling Goron as Adult";
+    const SHARED_NOTE: &str = "Keyrings: the Treasure Chest Game ring looks like a single key at chests and characters in this seed";
+    const ROW_KEYS: [&str; 5] = [crate::key_colors::actor::PROJECT, "ModelAabbMin", "ModelAabbMax", crate::pickup_pack::rows::HEAP, crate::bombchu_bag::actor::RENDER_HEAP];
+    const PLAIN_PACK: (usize, u64) = (36948, 4952132800839751155);
+    const HELD_TWINS: (usize, u64) = (8, 13913168719520291709);
+
+    fn mod_or_game(r: &PathBuf, b: &Built, rel: &str) -> Vec<u8> {
+        let mut rf: Romfs = Romfs::open(r).unwrap();
+        match mod_raw(&mut rf, b, rel) {
+            Some(v) => v,
+            None => rf.read_zs(rel).unwrap(),
+        }
+    }
+
+    fn shown_project(raw: &[u8], actor: &str) -> String {
+        let es: Vec<crate::sarc::Entry> = crate::sarc::parse(raw).unwrap();
+        let p: crate::pickup_pack::closure::Pool = crate::pickup_pack::build::pool_of(&[es]).unwrap();
+        let file: String = crate::pickup_pack::closure::chain(&p, actor).unwrap().comps.get(crate::pickup_pack::actor::MODEL_REF).and_then(|x| crate::pickup_pack::closure::norm(x)).unwrap();
+        p.byml(&file).unwrap().root.get(crate::key_colors::actor::PROJECT).and_then(|v| v.as_str()).unwrap_or("").to_string()
+    }
+
+    fn actor_row(r: &PathBuf, b: &Built, name: &str) -> Node {
+        let y: Byml = Byml::parse(&mod_or_game(r, b, crate::pickup_pack::rows::ACTOR_INFO)).unwrap();
+        crate::pickup_pack::rows::find(&y, name).unwrap_or_else(|| panic!("no actor row {name}")).clone()
+    }
+
+    fn check_ring_row(got: &Node, plain: &Node, name: &str) {
+        let mut want: Node = plain.clone();
+        want.set(crate::key_colors::actor::PROJECT, Node::Str(RING_PROJECT.to_string()));
+        crate::key_colors::ring::row(&mut want).unwrap();
+        for k in ROW_KEYS {
+            assert_eq!(got.get(k), want.get(k), "{name} {k}");
+        }
+        assert_ne!(got.get("ModelAabbMax"), plain.get("ModelAabbMax"), "{name}");
+    }
+
+    fn mod_table(r: &PathBuf, b: &Built) -> Rst {
+        let mut rf: Romfs = Romfs::open(r).unwrap();
+        Rst::parse(&mod_raw(&mut rf, b, crate::rsizetable::TABLE_PATH).expect("the mod has no size table")).unwrap()
+    }
+
+    fn check_sized_pack(r: &PathBuf, b: &Built, name: &str) -> Vec<u8> {
+        let rel: String = crate::pickup_pack::pack_of(name);
+        assert!(mod_rel(b, &rel).is_file(), "the mod has no {rel}");
+        let mut rf: Romfs = Romfs::open(r).unwrap();
+        let raw: Vec<u8> = mod_raw(&mut rf, b, &rel).unwrap();
+        let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&raw).unwrap();
+        assert!(crate::sarc::write(&es).unwrap() == raw, "{rel} does not rewrite byte for byte");
+        let rst: Rst = mod_table(r, b);
+        assert!(rst.get(&rel).is_some_and(|n| n as usize >= raw.len()), "{rel}: {:?} for {} bytes", rst.get(&rel), raw.len());
+        let file: String = crate::pickup_pack::closure::actor_file(name);
+        let n: usize = crate::sarc::get(&es, &file).unwrap_or_else(|| panic!("{rel} has no {file}")).data.len();
+        assert!(rst.get(&file).is_some_and(|x| x as usize >= n), "{file}: {:?} for {n} bytes", rst.get(&file));
+        raw
+    }
+
+    fn check_ring_files(r: &PathBuf, b: &Built) {
+        use crate::key_colors::look::{attached, model_file, SMALL_MATERIAL, SMALL_MODEL, SMALL_TEX};
+        use crate::key_colors::ring;
+        let (file, anim): (String, String) = (model_file(RING_PROJECT, SMALL_MODEL), attached(RING_PROJECT));
+        let key_file: String = model_file(SMALL_MODEL, SMALL_MODEL);
+        for f in [&file, &anim] {
+            assert!(mod_rel(b, f).is_file(), "the mod has no {f}");
+        }
+        let mut rf: Romfs = Romfs::open(r).unwrap();
+        let got: Vec<u8> = mod_raw(&mut rf, b, &file).unwrap();
+        let key: Vec<u8> = rf.read_zs(&key_file).unwrap();
+        let m: crate::fres::model::Model = crate::fres::model::read(&got).unwrap();
+        assert_eq!((m.ns, m.nm), (ring::KEYS + 1, 1), "{file}");
+        assert_eq!(crate::fres::model::mat_name(&got, &m, 0).unwrap(), SMALL_MATERIAL);
+        assert!(got.windows(SMALL_TEX.len()).any(|w| w == SMALL_TEX.as_bytes()), "{file} does not name the game's key texture");
+        assert!(got == ring::model(&key).unwrap().bytes, "{file} is not the plain keyring model");
+        assert!(mod_raw(&mut rf, b, &anim).unwrap() == rf.read_zs(&attached(SMALL_MODEL)).unwrap(), "{anim} is not the key's own file");
+        let rst: Rst = mod_table(r, b);
+        let own: u64 = u64::from(rst.get(&file).unwrap_or_else(|| panic!("no size table entry for {file}")));
+        let peer: u64 = u64::from(rst.get(&key_file).unwrap());
+        assert!(own >= peer + (got.len() - key.len()) as u64 + ring::SPARE as u64 * (peer - key.len() as u64), "{file} {own} {peer}");
+        assert!(rst.get(&anim).is_some(), "no size table entry for {anim}");
+        assert_eq!(rst.get(&anim), rst.get(&attached(SMALL_MODEL)), "{anim}");
+    }
+
+    fn rings_in(s: &SeedFile) -> Vec<String> {
+        let mut out: Vec<String> = s.placements.values().filter(|i| crate::key_rings::of_item(i).is_some()).cloned().collect();
+        out.sort();
+        out
+    }
+
+    #[test]
+    fn a_build_with_the_ring_in_a_pot_shows_the_plain_keyring_on_its_pack_with_a_bigger_row_and_sizes() {
+        let Some((r, x)) = ring_pot() else { return };
+        let Some((_, plain)) = holders_build() else { return };
+        let raw: Vec<u8> = check_sized_pack(&r, &x.b, PACK_NAME);
+        assert_eq!(shown_project(&raw, PACK_NAME), RING_PROJECT);
+        check_ring_row(&actor_row(&r, &x.b, PACK_NAME), &actor_row(&r, &plain.b, PACK_NAME), PACK_NAME);
+        check_ring_files(&r, &x.b);
+    }
+
+    #[test]
+    fn a_build_with_the_ring_at_a_room_chest_shows_the_plain_keyring_on_the_minigame_key_actor() {
+        let Some((r, x)) = ring_room() else { return };
+        let Some((_, plain)) = holders_build() else { return };
+        let raw: Vec<u8> = check_sized_pack(&r, &x.b, KEY_ACTOR);
+        assert_eq!(shown_project(&raw, KEY_ACTOR), RING_PROJECT);
+        let file: String = crate::pickup_pack::closure::actor_file(KEY_ACTOR);
+        let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&raw).unwrap();
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let game: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.read_zs(&crate::pickup_pack::pack_of(KEY_ACTOR)).unwrap()).unwrap();
+        assert_eq!(es.len(), game.len() + 1);
+        for e in game.iter().filter(|e| e.name != file) {
+            assert!(crate::sarc::get(&es, &e.name).is_some_and(|n| n.data == e.data), "{} changed", e.name);
+        }
+        check_ring_row(&actor_row(&r, &x.b, KEY_ACTOR), &actor_row(&r, &plain.b, KEY_ACTOR), KEY_ACTOR);
+        check_ring_files(&r, &x.b);
+    }
+
+    #[test]
+    fn a_build_with_six_single_keys_has_no_keyring_file_and_keeps_its_pack_and_the_minigame_key_actor() {
+        let Some((r, x)) = holders_build() else { return };
+        assert_eq!(keys_at_seed(&x.seed).len(), 6);
+        assert_eq!(rings_in(&x.seed), Vec::<String>::new());
+        assert_eq!(mod_names(&r, &x.b, RING_PROJECT.as_bytes()), Vec::<String>::new());
+        let raw: Vec<u8> = check_sized_pack(&r, &x.b, PACK_NAME);
+        assert_eq!((raw.len(), sum(&raw)), PLAIN_PACK);
+        assert_eq!(shown_project(&raw, PACK_NAME), crate::key_colors::look::SMALL_MODEL);
+        let rel: String = crate::pickup_pack::pack_of(KEY_ACTOR);
+        assert!(!mod_rel(&x.b, &rel).is_file(), "the mod has its own {rel}");
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let stock: Byml = Byml::parse(&rf.read_zs(crate::pickup_pack::rows::ACTOR_INFO).unwrap()).unwrap();
+        assert_eq!(Some(&actor_row(&r, &x.b, KEY_ACTOR)), crate::pickup_pack::rows::find(&stock, KEY_ACTOR));
+    }
+
+    #[test]
+    fn a_build_with_a_fire_temple_ring_and_no_game_ring_has_no_keyring_market_file() {
+        let Some(r) = real() else { return };
+        let s: Settings = on_with(&[
+            ("shuffle_pots", Value::s("all")),
+            (crate::key_rings::SMALL, Value::s("keysanity")),
+            (crate::key_rings::MODE, Value::s("selection")),
+            (crate::key_rings::PICK, Value::set(&["fire_temple"])),
+        ]);
+        let x: Build = make(&r, &s, "tcg fire ring only", &[key_at(POT)], "fr");
+        assert_eq!(rings_in(&x.seed), vec![FIRE_RING.to_string()]);
+        assert_eq!(keys_at_seed(&x.seed).len(), 6);
+        assert!(mod_rel(&x.b, &crate::key_colors::look::model_file("Item_KeyRing_Fire", crate::key_colors::look::SMALL_MODEL)).is_file(), "the mod has no Fire Temple keyring model");
+        assert!(mod_rel(&x.b, &crate::pickup_pack::pack_of(PACK_NAME)).is_file(), "the mod has no key pack");
+        assert_eq!(mod_names(&r, &x.b, RING_PROJECT.as_bytes()), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_keysanity_build_with_every_dungeon_ring_and_the_game_ring_keeps_its_held_twins() {
+        let Some(r) = real() else { return };
+        let s: Settings = on_with(&[
+            ("shuffle_pots", Value::s("all")),
+            (crate::key_rings::SMALL, Value::s("keysanity")),
+            (crate::key_rings::MODE, Value::s("count")),
+            (crate::key_rings::COUNT, Value::Int(8)),
+        ]);
+        let x: Build = make(&r, &s, "tcg ring count eight", &[], "c8");
+        let rings: Vec<String> = rings_in(&x.seed);
+        assert_eq!(rings.len(), 8, "{rings:?}");
+        assert!(rings.iter().any(|n| n == FIRE_RING) && rings.iter().any(|n| n == RING_ITEM), "{rings:?}");
+        let mut names: Vec<String> = std::fs::read_dir(mod_rel(&x.b, "Pack/Actor")).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).filter(|n| n.starts_with(crate::key_colors::HELD) || n.starts_with(crate::key_colors::HELD_RING)).collect();
+        names.sort();
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let mut all: Vec<u8> = Vec::new();
+        for n in &names {
+            all.extend(n.as_bytes());
+            all.extend(mod_raw(&mut rf, &x.b, &format!("Pack/Actor/{n}")).unwrap());
+        }
+        assert_eq!((names.len(), sum(&all)), HELD_TWINS, "{names:?}");
+        no_cancelled_events(&r, &x.b);
+    }
+
+    fn shared_seed() -> SeedFile {
+        let s: Settings = on_with(&[
+            ("shuffle_pots", Value::s("all")),
+            ("shuffle_rewards", Value::s("supported")),
+            (crate::key_rings::SMALL, Value::s("dungeon")),
+            (crate::key_rings::MODE, Value::s("selection")),
+            (crate::key_rings::PICK, Value::set(&["treasure_chest_game"])),
+        ]);
+        let mut seed: SeedFile = gen_with(&s, "tcg ring shared", &[format!("{POT}={RING_ITEM}")], false).unwrap().seed_file;
+        let home: String = seed.placements.iter().find(|(_, i)| i.as_str() == FOREST_KEY).map(|(l, _)| l.clone()).expect("no Forest Temple key in the seed");
+        let other: String = seed.placements.get(GIFT).cloned().unwrap_or_else(|| panic!("{GIFT} is not shuffled"));
+        seed.placements.insert(GIFT.to_string(), FOREST_KEY.to_string());
+        seed.placements.insert(home, other);
+        seed
+    }
+
+    #[test]
+    fn a_build_with_the_ring_and_a_plain_dungeon_key_at_a_character_leaves_the_minigame_key_actor_and_says_so() {
+        let Some(r) = real() else { return };
+        let Some((_, plain)) = holders_build() else { return };
+        let seed: SeedFile = shared_seed();
+        assert_eq!(rings_in(&seed), vec![RING_ITEM.to_string()]);
+        let out: PathBuf = short_dir("sh");
+        let b: Built = crate::slice::edit::build_for(&seed, &r, &out, "tk5", crate::modpack::Host::Eden).unwrap();
+        let rel: String = crate::pickup_pack::pack_of(KEY_ACTOR);
+        assert!(mod_or_game(&r, &b, &rel) == mod_or_game(&r, &plain.b, &rel), "{rel} differs from a build with no ring");
+        assert_eq!(actor_row(&r, &b, KEY_ACTOR), actor_row(&r, &plain.b, KEY_ACTOR));
+        let raw: Vec<u8> = check_sized_pack(&r, &b, PACK_NAME);
+        assert_eq!(shown_project(&raw, PACK_NAME), RING_PROJECT);
+        check_ring_files(&r, &b);
+        assert!(b.report.lines().any(|l| l.starts_with(SHARED_NOTE)), "{}", b.report);
+    }
+
+    #[test]
+    fn files_writes_the_plain_keyring_model_and_the_key_s_own_animation_file_and_no_texture() {
+        use crate::key_colors::look::{attached, model_file, SMALL_MATERIAL, SMALL_MODEL};
+        use crate::key_colors::ring;
+        let Some(r) = real() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let mut outs: Vec<Out> = Vec::new();
+        crate::key_colors::tcg_ring::files(&mut rf, &mut outs).unwrap();
+        let (file, anim): (String, String) = (model_file(crate::key_colors::tcg_ring::PROJECT, SMALL_MODEL), attached(crate::key_colors::tcg_ring::PROJECT));
+        let paths: BTreeSet<String> = outs.iter().map(|o| o.path.clone()).collect();
+        assert_eq!(paths, [file.clone(), anim.clone()].into_iter().collect::<BTreeSet<String>>());
+        assert_eq!(outs.len(), 2);
+        let key: Vec<u8> = rf.read_zs(&model_file(SMALL_MODEL, SMALL_MODEL)).unwrap();
+        let o: &Out = outs.iter().find(|o| o.path == file).unwrap();
+        let got: Vec<u8> = rf.zs.decompress(&o.z).unwrap();
+        assert_eq!(got.len(), o.new);
+        let m: crate::fres::model::Model = crate::fres::model::read(&got).unwrap();
+        assert_eq!((m.ns, m.nm), (ring::KEYS + 1, 1));
+        assert_eq!(crate::fres::model::mat_name(&got, &m, 0).unwrap(), SMALL_MATERIAL);
+        assert!(got == ring::model(&key).unwrap().bytes, "{file} is not the plain keyring model");
+        let a: &Out = outs.iter().find(|o| o.path == anim).unwrap();
+        assert!(rf.zs.decompress(&a.z).unwrap() == rf.read_zs(&attached(SMALL_MODEL)).unwrap(), "{anim} is not the key's own file");
+        for o in &outs {
+            assert!(!rf.has(&o.path).unwrap(), "the game already has {}", o.path);
+        }
+    }
+
+    #[test]
+    fn shared_is_true_only_for_a_seed_with_an_uncoloured_dungeon_key_at_a_character() {
+        use crate::key_colors::Colors;
+        let d: Data = Data::load().unwrap();
+        let plain: Colors = Colors::default();
+        let at = |loc: &str, item: &str| -> SeedFile {
+            let mut s: SeedFile = scope_seed(RING_ITEM);
+            s.placements.insert(loc.to_string(), item.to_string());
+            s
+        };
+        assert!(crate::key_colors::tcg_ring::shared(&d, &at(GIFT, FOREST_KEY), plain));
+        assert!(crate::key_colors::tcg_ring::shared(&d, &shared_seed(), plain));
+        assert!(!crate::key_colors::tcg_ring::shared(&d, &scope_seed(RING_ITEM), plain));
+        assert!(!crate::key_colors::tcg_ring::shared(&d, &at(GIFT, HAMMER_ITEM), plain));
+        assert!(!crate::key_colors::tcg_ring::shared(&d, &at(ONE_COPY, FOREST_KEY), plain));
+        assert!(!crate::key_colors::tcg_ring::shared(&d, &at(GIFT, FOREST_KEY), Colors { small: true, boss: false, rings: 0 }));
+    }
+
+    #[test]
+    fn shared_is_true_for_a_seed_with_an_uncoloured_hideout_key_at_a_scene_and_false_at_a_chest() {
+        use crate::key_colors::Colors;
+        const HIDEOUT_KEY: &str = "Small Key (Thieves Hideout)";
+        const SHEIK: &str = "Sheik in Forest";
+        let d: Data = Data::load().unwrap();
+        let plain: Colors = Colors::default();
+        let at = |loc: &str| -> SeedFile {
+            let mut s: SeedFile = scope_seed(RING_ITEM);
+            s.placements.insert(loc.to_string(), HIDEOUT_KEY.to_string());
+            s
+        };
+        assert!(!crate::key_colors::tcg_ring::shared(&d, &at(ONE_COPY), plain));
+        assert!(crate::key_colors::tcg_ring::shared(&d, &at(GIFT), plain), "{HIDEOUT_KEY} at {GIFT}");
+        assert!(crate::key_colors::tcg_ring::shared(&d, &at(SHEIK), plain), "{HIDEOUT_KEY} at {SHEIK}");
+    }
+
+    #[test]
+    fn wear_actor_gives_the_minigame_key_the_keyring_model_and_row_and_changes_nothing_else() {
+        let Some(r) = real() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let work: PathBuf = short_dir("wa");
+        std::fs::create_dir_all(&work).unwrap();
+        let mut outs: Vec<Out> = Vec::new();
+        crate::key_colors::tcg_ring::wear_actor(&mut rf, &work, &mut outs).unwrap();
+        let _ = std::fs::remove_dir_all(&work);
+        let rel: String = crate::pickup_pack::pack_of(KEY_ACTOR);
+        let o: &Out = outs.iter().find(|o| o.path == rel).unwrap_or_else(|| panic!("no new {rel}"));
+        let raw: Vec<u8> = rf.zs.decompress(&o.z).unwrap();
+        assert_eq!(shown_project(&raw, KEY_ACTOR), crate::key_colors::tcg_ring::PROJECT);
+        let file: String = crate::pickup_pack::closure::actor_file(KEY_ACTOR);
+        let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&raw).unwrap();
+        assert!(crate::sarc::write(&es).unwrap() == raw, "{rel} does not rewrite byte for byte");
+        let game: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.read_zs(&rel).unwrap()).unwrap();
+        assert_eq!(es.len(), game.len() + 1);
+        for e in game.iter().filter(|e| e.name != file) {
+            assert!(crate::sarc::get(&es, &e.name).is_some_and(|n| n.data == e.data), "{} changed", e.name);
+        }
+        let table: &str = crate::pickup_pack::rows::ACTOR_INFO;
+        let t: &Out = outs.iter().find(|o| o.path == table).unwrap_or_else(|| panic!("no new {table}"));
+        let y: Byml = Byml::parse(&rf.zs.decompress(&t.z).unwrap()).unwrap();
+        let stock: Byml = rf.read_byml(table).unwrap();
+        let (new, old): (&[Node], &[Node]) = (y.root.as_arr().unwrap(), stock.root.as_arr().unwrap());
+        assert_eq!(new.len(), old.len());
+        let mut seen: usize = 0;
+        for (a, b) in new.iter().zip(old.iter()) {
+            if crate::pickup_pack::rows::id(b) == Some(KEY_ACTOR) {
+                check_ring_row(a, b, KEY_ACTOR);
+                seen += 1;
+            } else {
+                assert_eq!(a, b);
+            }
+        }
+        assert_eq!(seen, 1);
     }
 }

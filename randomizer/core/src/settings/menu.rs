@@ -299,8 +299,8 @@ const KEY_RINGS: View = View {
 const KEY_RING_COUNT: View = View {
     id: crate::key_rings::COUNT,
     label: "Keyring Dungeon Count",
-    tip: "How many dungeons have a keyring when Keyrings is Count. The dungeons are picked at random.",
-    kind: Kind::Number(1, 7, true, ""),
+    tip: "How many dungeons have a keyring when Keyrings is Count. The dungeons are picked at random. 8 means every dungeon and the Treasure Chest Game, when its keys are shuffled. Untested in game.",
+    kind: Kind::Number(1, 8, true, ""),
     opts: &[],
 };
 
@@ -1262,5 +1262,13 @@ mod tests {
             assert_eq!(n, "", "{id}");
         }
         assert!(seen.len() >= 2, "{seen:?}");
+    }
+
+    #[test]
+    fn the_keyring_count_view_goes_from_one_to_eight_like_its_setting() {
+        let Kind::Number(min, max, _, _) = KEY_RING_COUNT.kind else { panic!("the keyring count is not a number view") };
+        let s: &crate::settings::Setting = schema().get(crate::key_rings::COUNT).unwrap();
+        assert_eq!((min, max), (1, 8));
+        assert_eq!((s.min, s.max), (min, max));
     }
 }
