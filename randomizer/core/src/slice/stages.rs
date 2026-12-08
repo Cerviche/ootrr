@@ -73,7 +73,7 @@ pub const STAGES: [(&str, Stage); 46] = [
     ("scrub rows", scrub_rows),
     ("debug location names", debug_names),
     ("threads of time keys", key_log),
-    ("winter hyrule field", winter),
+    ("winter hyrule", winter),
 ];
 
 fn triforce(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {

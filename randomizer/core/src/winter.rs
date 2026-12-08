@@ -1,3 +1,4 @@
+use std::collections::BTreeMap as BM;
 use std::path::Path as P;
 
 use crate::byml::{Byml, Node};
@@ -5,10 +6,23 @@ use crate::error::{Error, Res};
 use crate::romfs::Romfs;
 use crate::staging::Out;
 
-pub const SETTING: &str = "winter_hyrule_field";
+pub const SETTING: &str = "winter_hyrule";
 pub const NUM: u16 = 1225;
-pub const LABEL: &str = "Winter Hyrule Field";
-pub const TIP: &str = "Snow falls over Hyrule Field, and its grass, moss, ground, small rocks, plants and trees turn wintry. Untested in game.";
+pub const LABEL: &str = "Winter Hyrule";
+pub const TIP: &str = "Snow falls over Hyrule Field, Kakariko, the Graveyard and Zora's River, and their grass, moss, ground, small rocks, plants and trees turn wintry. Untested in game.";
+
+pub struct Area {
+    pub scene: &'static str,
+    pub maps: &'static [&'static str],
+    pub terrain: &'static str,
+}
+
+pub const AREAS: [Area; 4] = [
+    Area { scene: "HyruleField", maps: &["HyruleField_Adult", "HyruleField_Child"], terrain: "HyruleField_02" },
+    Area { scene: "KakarikoVillage", maps: &["KakarikoVillage_Adult", "KakarikoVillage_Adult_Alternative", "KakarikoVillage_Child"], terrain: "KakarikoVillage_01" },
+    Area { scene: "Graveyard", maps: &["Graveyard_Adult", "Graveyard_Child"], terrain: "Graveyard_01" },
+    Area { scene: "ZoraRiver", maps: &["ZoraRiver_Adult", "ZoraRiver_Child"], terrain: "ZoraRiver" },
+];
 
 pub struct Swap {
     pub layer: &'static str,
@@ -24,22 +38,18 @@ pub const SWAPS: [Swap; 5] = [
     Swap { layer: "Forest", list: "Foliage/ResForestList/Default.game__foliage__ResForestList.bgyml", key: "ForestList", to: "/ZoraFountain_ConiferTree_A.game__foliage__ResForest.gyml" },
     Swap { layer: "Undergrowth4", list: "Foliage/ResShootLeafUndergrowthList/Default4Leaf.game__foliage__ResShootLeafUndergrowthList.bgyml", key: "ShootLeafList", to: "/FoliageUndergrowth_14.game__foliage__ResShootLeafUndergrowth.gyml" },
 ];
-pub const AGES: [&str; 2] = ["Adult", "Child"];
 
-pub const PARAMS: [&str; 2] = ["Banc/GameBancParam/HyruleField_Adult.game__banc__GameBancParam.bgyml", "Banc/GameBancParam/HyruleField_Child.game__banc__GameBancParam.bgyml"];
-pub const ENV_KEY: &str = "EnvEffectType";
-pub const SNOW_ENV: &str = "ZoraFountain_Adult";
-
-pub const TERRAIN: &str = "TerrainArc/HyruleField_02";
 pub const SNOW_MATERIAL: u8 = 44;
 const NO_MATERIAL: u8 = 127;
 
 pub const SNOW_FROM: &str = "Banc/ZoraFountain/ZoraFountain_Adult_Static.bcett.byml.zs";
 pub const SNOW_GYAML: &str = "EftLoc_CameraEnvSnowEffect";
-pub const FIELDS: [&str; 2] = ["Banc/HyruleField/HyruleField_Adult_Dynamic.bcett.byml.zs", "Banc/HyruleField/HyruleField_Child_Dynamic.bcett.byml.zs"];
-pub const SNOW_HASH: u64 = 0x5749_4E54_4552_0001;
-pub const SNOW_AT: [f32; 3] = [-90.0, 190.0, 235.0];
-pub const SNOW_SIZE: [f32; 3] = [1100.0, 450.0, 1000.0];
+pub const SNOW_HASH: u64 = 0x5749_4E54_4552_0000;
+pub const STEP: f32 = 100.0;
+pub const SEAM: f32 = 4.0;
+pub const BUSY: usize = 3;
+pub const BELOW: f32 = 60.0;
+pub const ABOVE: f32 = 100.0;
 
 const FLNT_VERSION: u32 = 4;
 const FLNT_HEAD: usize = 0x20;
@@ -52,6 +62,14 @@ const MATE_HEAD: usize = 0x34;
 
 fn u32_at(b: &[u8], o: usize) -> Res<u32> {
     b.get(o..o + 4).map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]])).ok_or(Error::Format("winter: a file ends early"))
+}
+
+pub fn layer_path(scene: &str, map: &str, layer: &str) -> String {
+    format!("Foliage/Placement/Scene/{scene}/{map}.{map}.{layer}.flnt.zs")
+}
+
+pub fn banc_path(scene: &str, map: &str, part: &str) -> String {
+    format!("Banc/{scene}/{map}_{part}.bcett.byml.zs")
 }
 
 pub fn index_of(list: &Byml, key: &str, tail: &str) -> Res<u8> {
@@ -119,39 +137,75 @@ pub fn wrap_tarb(head: &[u8], d: &[u8]) -> Res<Vec<u8>> {
     Ok(out)
 }
 
-pub fn layer_path(age: &str, layer: &str) -> String {
-    format!("Foliage/Placement/Scene/HyruleField/HyruleField_{age}.HyruleField_{age}.{layer}.flnt.zs")
+fn spots(y: &Byml) -> Vec<[f32; 3]> {
+    let Some(l) = y.root.get("Actors").and_then(|n| n.as_arr()) else {
+        return Vec::new();
+    };
+    l.iter()
+        .filter_map(|a| match a.get("Translate").and_then(|t| t.as_arr()) {
+            Some([Node::F32(x), Node::F32(y), Node::F32(z)]) => Some([*x, *y, *z]),
+            _ => None,
+        })
+        .collect()
 }
 
-pub fn snow_env(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut y: Byml = Byml::parse(raw)?;
-    if !matches!(y.root.get(ENV_KEY), None | Some(Node::U32(_))) {
-        return Err(Error::Format("winter: the field's effect type is not a hash"));
+pub fn snow_grid(ps: &[[f32; 3]]) -> Res<Vec<([f32; 3], [f32; 3])>> {
+    let cell = |v: f32| (v / STEP).floor() as i64;
+    let mut count: BM<(i64, i64), (usize, f32, f32)> = BM::new();
+    for p in ps {
+        let e: &mut (usize, f32, f32) = count.entry((cell(p[0]), cell(p[2]))).or_insert((0, f32::MAX, f32::MIN));
+        e.0 += 1;
+        e.1 = e.1.min(p[1]);
+        e.2 = e.2.max(p[1]);
     }
-    y.root.set(ENV_KEY, Node::U32(crate::murmur::murmur3_32(SNOW_ENV.as_bytes(), 0)));
-    y.write()
+    let busy: Vec<((i64, i64), f32, f32)> = count.iter().filter(|(_, v)| v.0 >= BUSY).map(|(k, v)| (*k, v.1, v.2)).collect();
+    if busy.is_empty() {
+        return Err(Error::Format("winter: a map has no placed actors to size the snow by"));
+    }
+    let mut span: BM<(i64, i64), (f32, f32)> = BM::new();
+    for ((i, j), lo, hi) in &busy {
+        for di in -1..=1 {
+            for dj in -1..=1 {
+                let e: &mut (f32, f32) = span.entry((i + di, j + dj)).or_insert((f32::MAX, f32::MIN));
+                e.0 = e.0.min(*lo);
+                e.1 = e.1.max(*hi);
+            }
+        }
+    }
+    Ok(span
+        .into_iter()
+        .map(|((i, j), (lo, hi))| {
+            let (lo, hi): (f32, f32) = (lo - BELOW, hi + ABOVE);
+            ([STEP * (i as f32 + 0.5), (lo + hi) / 2.0, STEP * (j as f32 + 0.5)], [STEP + SEAM, hi - lo, STEP + SEAM])
+        })
+        .collect())
 }
 
 pub fn snow_actor(from: &Byml) -> Res<Node> {
     let l: &[Node] = from.root.get("Actors").and_then(|n| n.as_arr()).ok_or(Error::Format("winter: the fountain map has no actors"))?;
     let a: &Node = l.iter().find(|a| a.get("Gyaml").and_then(|g| g.as_str()) == Some(SNOW_GYAML)).ok_or(Error::Format("winter: the fountain map has no snowfall"))?;
     let mut out: Node = a.clone();
-    out.set("Hash", Node::U64(SNOW_HASH));
-    out.set("Phive", Node::Map(vec![("Placement".to_string(), Node::Map(vec![("ID".to_string(), Node::U64(SNOW_HASH))]))]));
-    out.set("SRTHash", Node::U32(SNOW_HASH as u32));
-    out.set("Translate", Node::Arr(SNOW_AT.iter().map(|v| Node::F32(*v)).collect()));
-    out.set("Scale", Node::Arr(SNOW_SIZE.iter().map(|v| Node::F32(*v)).collect()));
     out.remove("Rotate");
     Ok(out)
 }
 
-pub fn add_snow(raw: &[u8], a: &Node) -> Res<Vec<u8>> {
+pub fn add_snow(raw: &[u8], a: &Node, grid: &[([f32; 3], [f32; 3])], first: u64) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
-    let l: &mut Vec<Node> = y.root.get_mut("Actors").and_then(|n| n.as_arr_mut()).ok_or(Error::Format("winter: the field map has no actors"))?;
-    if l.iter().any(|x| matches!(x.get("Hash"), Some(Node::U64(h)) if *h == SNOW_HASH)) {
-        return Err(Error::Format("winter: the field map already holds the snowfall"));
+    let l: &mut Vec<Node> = y.root.get_mut("Actors").and_then(|n| n.as_arr_mut()).ok_or(Error::Format("winter: a map has no actors"))?;
+    let end: u64 = first + grid.len() as u64;
+    if l.iter().any(|x| matches!(x.get("Hash"), Some(Node::U64(h)) if (first..end).contains(h))) {
+        return Err(Error::Format("winter: a map already holds a snowfall hash"));
     }
-    l.push(a.clone());
+    for (i, (at, size)) in grid.iter().enumerate() {
+        let h: u64 = first + i as u64;
+        let mut s: Node = a.clone();
+        s.set("Hash", Node::U64(h));
+        s.set("Phive", Node::Map(vec![("Placement".to_string(), Node::Map(vec![("ID".to_string(), Node::U64(h))]))]));
+        s.set("SRTHash", Node::U32(h as u32));
+        s.set("Translate", Node::Arr(at.iter().map(|v| Node::F32(*v)).collect()));
+        s.set("Scale", Node::Arr(size.iter().map(|v| Node::F32(*v)).collect()));
+        l.push(s);
+    }
     y.write()
 }
 
@@ -163,21 +217,11 @@ fn foliage(rf: &mut Romfs, more: &mut Vec<Out>, path: &str, kind: u8) -> Res<()>
     Ok(())
 }
 
-pub fn stage(rf: &mut Romfs, more: &mut Vec<Out>, work: &P) -> Res<()> {
-    for w in &SWAPS {
-        let kind: u8 = index_of(&Byml::parse(&rf.read(w.list)?)?, w.key, w.to)?;
-        for a in AGES {
-            foliage(rf, more, &layer_path(a, w.layer), kind)?;
-        }
-    }
-    for p in PARAMS {
-        crate::staging::edit_staged(rf, more, work, p, false, snow_env)?;
-    }
-    let mut maps: Vec<String> = rf.list(TERRAIN)?;
+fn ground(rf: &mut Romfs, more: &mut Vec<Out>, terrain: &str) -> Res<()> {
+    let mut maps: Vec<String> = rf.list(&format!("TerrainArc/{terrain}"))?;
     maps.retain(|f| f.ends_with(".mate"));
-    maps.sort();
     if maps.is_empty() {
-        return Err(Error::Format("winter: Hyrule Field has no terrain material maps"));
+        return Err(Error::Msg(format!("winter: {terrain} has no terrain material maps")));
     }
     for p in maps {
         let b: Vec<u8> = rf.read(&p)?;
@@ -186,9 +230,30 @@ pub fn stage(rf: &mut Romfs, more: &mut Vec<Out>, work: &P) -> Res<()> {
         let n: usize = d.len();
         more.push(Out { path: p, z: wrap_tarb(&b, &d)?, old: n, new: n });
     }
+    Ok(())
+}
+
+pub fn stage(rf: &mut Romfs, more: &mut Vec<Out>, work: &P) -> Res<()> {
+    let mut kinds: Vec<u8> = Vec::with_capacity(SWAPS.len());
+    for w in &SWAPS {
+        kinds.push(index_of(&Byml::parse(&rf.read(w.list)?)?, w.key, w.to)?);
+    }
     let a: Node = snow_actor(&Byml::parse(&rf.read_zs(SNOW_FROM)?)?)?;
-    for p in FIELDS {
-        crate::staging::edit_staged(rf, more, work, p, true, |r| add_snow(r, &a))?;
+    let mut first: u64 = SNOW_HASH;
+    for area in &AREAS {
+        for m in area.maps {
+            for (w, k) in SWAPS.iter().zip(&kinds) {
+                let p: String = layer_path(area.scene, m, w.layer);
+                if rf.has(&p)? {
+                    foliage(rf, more, &p, *k)?;
+                }
+            }
+            let grid: Vec<([f32; 3], [f32; 3])> = snow_grid(&spots(&Byml::parse(&rf.read_zs(&banc_path(area.scene, m, "Static"))?)?))?;
+            let start: u64 = first;
+            crate::staging::edit_staged(rf, more, work, &banc_path(area.scene, m, "Dynamic"), true, |r| add_snow(r, &a, &grid, start))?;
+            first += grid.len() as u64;
+        }
+        ground(rf, more, area.terrain)?;
     }
     Ok(())
 }
