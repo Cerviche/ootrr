@@ -4766,4 +4766,77 @@ mod tests {
         }
         assert_eq!(seen, 1);
     }
+
+    const HEARTS: [&str; 4] = ["KF Sarias House Recovery Heart 1", "KF Sarias House Recovery Heart 2", "KF Sarias House Recovery Heart 3", "KF Sarias House Recovery Heart 4"];
+    const FIRE_SMALL: &str = "Small Key (Fire Temple)";
+    const FIRE_BOSS: &str = "Boss Key (Fire Temple)";
+    const HOOKSHOT: &str = "Progressive Hookshot";
+
+    fn fire_pack(kind: crate::dungeon_packs::Kind) -> String {
+        crate::dungeon_packs::Pack { kind, dungeon: "FireTemple" }.name()
+    }
+
+    fn sarias_keys() -> Option<(PathBuf, &'static Build)> {
+        let r: PathBuf = real()?;
+        static B: OnceLock<Build> = OnceLock::new();
+        let b: &'static Build = B.get_or_init(|| {
+            let s: Settings = on_with(&[("shuffle_freestanding_items", Value::s("all")), ("shuffle_smallkeys", Value::s("keysanity")), ("shuffle_bosskeys", Value::s("keysanity"))]);
+            let plando: Vec<String> = vec![format!("{}={KEY_ITEM}", HEARTS[0]), format!("{}={FIRE_SMALL}", HEARTS[1]), format!("{}={FIRE_BOSS}", HEARTS[2]), format!("{}={HOOKSHOT}", HEARTS[3])];
+            make(&r, &s, "tcg lift keys", &plando, "lk")
+        });
+        Some((r, b))
+    }
+
+    fn spot(y: &Byml, hash: u64) -> (String, [f32; 3]) {
+        let a: &Node = y.root.get("Actors").and_then(|a| a.as_arr()).unwrap().iter().find(|a| hash_of(a) == Some(hash)).unwrap_or_else(|| panic!("no actor {hash}"));
+        let t: &[Node] = a.get("Translate").and_then(|t| t.as_arr()).unwrap();
+        let at = |i: usize| match t[i] {
+            Node::F32(v) => v,
+            _ => panic!("actor {hash} has no float position"),
+        };
+        (a.get("Gyaml").and_then(|v| v.as_str()).unwrap().to_string(), [at(0), at(1), at(2)])
+    }
+
+    #[test]
+    fn a_build_with_the_three_kinds_of_key_at_sarias_house_hearts_raises_each_by_the_boss_key_lift() {
+        let Some((r, x)) = sarias_keys() else { return };
+        for (l, i) in [(HEARTS[0], KEY_ITEM), (HEARTS[1], FIRE_SMALL), (HEARTS[2], FIRE_BOSS), (HEARTS[3], HOOKSHOT)] {
+            assert_eq!(x.seed.placements.get(l).map(|s| s.as_str()), Some(i));
+        }
+        let d: Data = Data::load().unwrap();
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let packs: [String; 3] = ["Obj_TCGKey_Market".to_string(), fire_pack(crate::dungeon_packs::Kind::Small), fire_pack(crate::dungeon_packs::Kind::Boss)];
+        let mut files: BTreeSet<String> = BTreeSet::new();
+        let mut refs: Vec<(String, u64)> = Vec::new();
+        for h in HEARTS {
+            for e in &d.cat.by_name(h).unwrap().refs {
+                for f in &e.files {
+                    files.insert(f.clone());
+                    refs.push((f.clone(), e.hash));
+                }
+            }
+        }
+        assert_eq!(files.len(), 2, "{files:?}");
+        let joined: std::collections::BTreeMap<(String, u64), u64> = crate::slice::copies::shared(&d, &x.seed.placements);
+        for f in &files {
+            let raw: Vec<u8> = mod_raw(&mut rf, &x.b, f).unwrap_or_else(|| panic!("the mod has no {f}"));
+            let new: Byml = Byml::parse(&raw).unwrap();
+            assert!(new.write().unwrap() == raw, "{f} does not rewrite byte for byte");
+            let old: Byml = Byml::parse(&rf.read_zs(f).unwrap()).unwrap();
+            let mut raised: Vec<(String, f32)> = Vec::new();
+            for (_, h) in refs.iter().filter(|(g, _)| g == f) {
+                let now: u64 = joined.get(&(f.clone(), *h)).copied().unwrap_or(*h);
+                let (name, at): (String, [f32; 3]) = spot(&new, now);
+                let (_, was): (String, [f32; 3]) = spot(&old, *h);
+                assert_eq!((at[0], at[2]), (was[0], was[2]), "{f}: actor {h} moved sideways");
+                raised.push((name, at[1] - was[1]));
+            }
+            assert_eq!(raised.len(), 4, "{f}: {raised:?}");
+            for p in &packs {
+                let got: Vec<f32> = raised.iter().filter(|(n, _)| n == p).map(|(_, dy)| *dy).collect();
+                assert_eq!(got.len(), 1, "{f}: {p} among {raised:?}");
+                assert!((got[0] - 0.210).abs() <= 0.001, "{f}: {p} is raised by {} and not 0.210, all four: {raised:?}", got[0]);
+            }
+        }
+    }
 }
