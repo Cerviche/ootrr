@@ -29,7 +29,7 @@ pub fn choose(s: &Settings, w: &mut World, seed: &str, pool: &Placement, free: &
 }
 
 pub fn restore(w: &mut World, m: &BM<String, String>) -> Res<()> {
-    if m.is_empty() {
+    if !m.keys().any(|k| !k.starts_with(crate::boss_shuffle::KEY)) {
         return Ok(());
     }
     let l: Layout = Layout::from_map(m)?;

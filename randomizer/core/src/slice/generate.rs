@@ -260,6 +260,7 @@ pub struct Prep {
     pub vanilla: Placement,
     pub pk: Pick,
     pub gates: Option<crate::entr::Layout>,
+    pub bosses: Option<crate::boss_shuffle::Pairing>,
     /// The rolled start of each age (crate::spawn), with `w` wired to it.
     pub spawn: Option<crate::spawn::Roll>,
     pub base: Placement,
@@ -295,6 +296,7 @@ pub fn prepare(d: &Data, s: &Settings, seed: &str, plando: &[Entry]) -> Res<Prep
     }
     let base: Placement = pooled(d, &w, &mut p, &vanilla, &pk.free, seed)?;
     let gates: Option<crate::entr::Layout> = crate::entr::choose(s, &mut w, seed, &base, &pk.free)?;
+    let bosses: Option<crate::boss_shuffle::Pairing> = crate::boss_shuffle::choose(s, &mut w, seed, &base, &pk.free, gates.as_ref())?;
     let spawn: Option<crate::spawn::Roll> = if p.spawn && p.no_logic {
         let mut real: World = crate::slice::no_logic::real_world(d, &p, lay.as_ref(), seed, gates.as_ref(), None)?;
         crate::spawn::choose_blind(true, &mut w, &mut real, seed, p.age == crate::start_age::Age::Adult)?
@@ -303,7 +305,7 @@ pub fn prepare(d: &Data, s: &Settings, seed: &str, plando: &[Entry]) -> Res<Prep
     };
     crate::progression_places::check(d, &w, &p, &pk.free, &base)?;
     p.notes.extend(p.places.note());
-    Ok(Prep { p, lay, owned, w, vanilla, pk, gates, spawn, base })
+    Ok(Prep { p, lay, owned, w, vanilla, pk, gates, bosses, spawn, base })
 }
 
 pub fn shuffled(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>, seed: &str) -> Res<(World, Placement, Pick)> {
@@ -388,7 +390,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     let settled: Option<crate::ganon_trials::Settled> = crate::ganon_trials::settle(s, seed)?;
     let s: &Settings = settled.as_ref().map(|t| &t.settings).unwrap_or(s);
     let forced: Vec<Entry> = o.plando.iter().cloned().chain(gt.iter().flat_map(|m| m.entries())).collect();
-    let Prep { p, mut lay, owned, w, vanilla, pk, gates, spawn, mut base } = prepare(d, s, seed, &forced)?;
+    let Prep { p, mut lay, owned, w, vanilla, pk, gates, bosses, spawn, mut base } = prepare(d, s, seed, &forced)?;
     let door: bool = crate::start_age::needs_door(p.age, &p.door);
     if door && !crate::start_age::crosses(&w, &base, &pk.free)? {
         return Err(E::Msg(crate::start_age::stuck(&p.door).to_string()));
@@ -511,7 +513,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
         loop {
             let quick: bool = p.songs == Songs::Anywhere && redo + 1 < crate::slice::song_spots::TRIES;
             let (tries, switch): (u32, u32) = if quick { (o.tries.min(crate::slice::song_spots::QUICK_TRIES), o.switch.min(crate::slice::song_spots::QUICK_SWITCH)) } else { (o.tries, o.switch) };
-            let g: Placement = match fill_ordered(&w, &base, &pk.free, ok, order, &mut rng, tries, &fixed, p.strict_layouts().is_empty() && gates.is_none() && !door, r, reach, switch, &watch) {
+            let g: Placement = match fill_ordered(&w, &base, &pk.free, ok, order, &mut rng, tries, &fixed, p.strict_layouts().is_empty() && gates.is_none() && bosses.is_none() && !door, r, reach, switch, &watch) {
                 Ok(g) => g,
                 // A run out of time (or cancelled) stops here with that message, not a retry's.
                 Err(_) if quick && watch.check().is_ok() => {
@@ -674,6 +676,9 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     if let Some(l) = &gates {
         seed_file.entrances = l.to_map();
     }
+    if let Some(b) = &bosses {
+        seed_file.entrances.extend(b.to_map());
+    }
     if let Some(r) = &spawn {
         seed_file.spawns = r.to_map();
     }
@@ -705,6 +710,9 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
                 let _ = writeln!(t, "  {loc}: {item}");
             }
         }
+        if let Some(b) = &bosses {
+            t.insert_str(0, &crate::boss_shuffle::spoiler(b));
+        }
         if let Some(l) = &gates {
             t.insert_str(0, &crate::entr::text::spoiler(l));
         }
@@ -728,6 +736,9 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     seed_file.giver_test = mark;
     if let Some(l) = gates.as_ref().filter(|_| !o.race) {
         rep.push_str(&crate::entr::text::report(l));
+    }
+    if let Some(b) = bosses.as_ref().filter(|_| !o.race) {
+        let _ = writeln!(rep, "{}", crate::boss_shuffle::note(b));
     }
     if let Some(r) = spawn.as_ref().filter(|_| !o.race) {
         rep.push_str(&crate::spawn::report(r, p.age == crate::start_age::Age::Adult));
