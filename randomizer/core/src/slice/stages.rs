@@ -74,6 +74,7 @@ pub const STAGES: [(&str, Stage); 46] = [
     ("scrub rows", scrub_rows),
     ("debug location names", debug_names),
     ("threads of time keys", key_log),
+    ("winter hyrule", winter),
 ];
 
 fn triforce(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
@@ -81,6 +82,13 @@ fn triforce(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
         Some(h) => crate::triforce::stage(rf, h, c.work, more),
         None => Ok(()),
     }
+}
+
+fn winter(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
+    if c.p.winter {
+        crate::winter::stage(rf, more, c.work)?;
+    }
+    Ok(())
 }
 
 fn key_log(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
