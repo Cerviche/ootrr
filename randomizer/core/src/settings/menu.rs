@@ -315,8 +315,8 @@ const KEY_RINGS: View = View {
 const KEY_RING_COUNT: View = View {
     id: crate::key_rings::COUNT,
     label: "Keyring Dungeon Count",
-    tip: "How many dungeons have a keyring when Keyrings is Count. The dungeons are picked at random.",
-    kind: Kind::Number(1, 7, true, ""),
+    tip: "How many dungeons have a keyring when Keyrings is Count. The dungeons are picked at random. 8 means every dungeon and the Treasure Chest Game, when its keys are shuffled. Untested in game.",
+    kind: Kind::Number(1, 8, true, ""),
     opts: &[],
 };
 
@@ -792,7 +792,6 @@ pub const LOCATIONS_TAB: &[PortSection] = &[
     port(
         "Rewards",
         &[
-            Entry::Plain("shuffle_treasure_reward"),
             Entry::Plain("shuffle_potion_shop"),
             Entry::Plain("shuffle_weird_egg"),
             Entry::Plain("adult_trade_shuffle"),
@@ -895,6 +894,7 @@ pub const MENU: &[Page] = &[
         ],
     },
     Page { id: "cosmetics", label: "Cosmetics", heading: GAMEPLAY, sections: &[sec("Looks", &["mega_like_likes"])] },
+    Page { id: "treasure_chest_game", label: "Treasure Chest Game", heading: IN_DEV, sections: &[sec("Treasure Chest Game", &[crate::slice::treasure::SETTING])] },
     Page { id: "seasonal", label: "Seasonal", heading: GAMEPLAY, sections: &[sec("Winter", &[crate::winter::SETTING])] },
     Page { id: "boss_shuffle", label: "Boss Shuffle", heading: IN_DEV, sections: &[sec("Boss doors", &[crate::boss_shuffle::SETTING])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names", crate::difficulty::ONE_HIT]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
@@ -1122,9 +1122,9 @@ mod tests {
     }
 
     #[test]
-    fn former_in_dev_settings_have_their_homes_and_no_page_stays_in_dev() {
+    fn former_in_dev_settings_have_their_homes_and_only_the_treasure_chest_game_page_stays_in_dev() {
         let in_dev: Vec<&str> = MENU.iter().filter(|p| p.heading == IN_DEV).map(|p| p.id).collect();
-        assert_eq!(in_dev, Vec::<&str>::new());
+        assert_eq!(in_dev, vec!["treasure_chest_game"]);
         for (id, page) in [
             (crate::child_wallet::SETTING, "locations"),
             ("shop_wallet_none", "locations"),
@@ -1628,5 +1628,13 @@ mod tests {
             assert_eq!(n, "", "{id}");
         }
         assert!(seen.len() >= 2, "{seen:?}");
+    }
+
+    #[test]
+    fn the_keyring_count_view_goes_from_one_to_eight_like_its_setting() {
+        let Kind::Number(min, max, _, _) = KEY_RING_COUNT.kind else { panic!("the keyring count is not a number view") };
+        let s: &crate::settings::Setting = schema().get(crate::key_rings::COUNT).unwrap();
+        assert_eq!((min, max), (1, 8));
+        assert_eq!((s.min, s.max), (min, max));
     }
 }

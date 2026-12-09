@@ -853,8 +853,11 @@ pub fn build() -> Schema {
             .tip("Opens the way to Gerudo Fortress: the broken bridge in Gerudo Valley is repaired from the start, so adult Link can cross without Epona or the Longshot. The carpenters in the Thieves' Hideout are not rescued, so the guards, the rescue and the Gerudo Membership Card stay as they are. Experimental."),
     );
     s.push(
-        Setting::toggle(73, "shuffle_treasure_reward", "shuffle", "Treasure Chest Game reward", false)
-            .tip("The Treasure Chest Game's Piece of Heart holds a random item. Only the first win gives it."),
+        Setting::choice(73, crate::slice::treasure::SETTING, "shuffle", "Treasure Chest Game", crate::slice::treasure::OFF)
+            .tip("What the Treasure Chest Game can hold.")
+            .opt(crate::slice::treasure::OFF, "Off", "The game keeps its usual keys, rupees and Piece of Heart.")
+            .opt(crate::slice::treasure::REWARD, "Reward only", "The final Piece of Heart holds a random item. Only the first win gives it.")
+            .opt(crate::slice::treasure::KEYS, "Keys and chests", "The six keys are shuffled and each one opens one more door for good. Your first paid game, the ten room chests and the reward hold random items. Keys are not placed at Gold Skulltulas. A key in a pot, crate, rock, grass or beehive is lost if you do not pick it up, so save first. Untested in game."),
     );
     s.extend(crate::shops::plan::settings());
     s.extend(crate::skull_repeat::settings());

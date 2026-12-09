@@ -79,6 +79,7 @@ pub struct Plan {
     pub chu_drops: bool,
     pub qol: crate::qol::Opts,
     pub treasure: bool,
+    pub tcg_keys: bool,
     pub day_skulls: bool,
     pub kit: crate::start_items::Kit,
     pub open: crate::open_world::Opts,
@@ -183,7 +184,7 @@ pub const NO_BAG: (&str, &str) = (crate::bombchu_bag::SETTING, "off");
 
 impl Plan {
     pub fn keys_roam(&self) -> bool {
-        self.keys.small.roams() || self.rings.on()
+        self.keys.small.roams() || self.rings.dungeons()
     }
 
     pub fn fire_loop_open(&self) -> bool {
@@ -291,6 +292,9 @@ impl Plan {
         }
         out.extend(self.trials.logic());
         out.extend(self.arrows.logic());
+        if self.tcg_keys {
+            out.push(("shuffle_tcgkeys", "any"));
+        }
         if self.skulls != crate::slice::skulls::Mode::Off {
             out.push((crate::slice::skull_rules::KEY, crate::slice::skull_rules::ON));
         }
@@ -419,7 +423,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let chest_sizes: bool = crate::chest_size::mode(s, &mut bad);
     let qol: crate::qol::Opts = crate::qol::read(s, &mut bad);
     let npc: crate::npc_hints::Opts = crate::npc_hints::read(s, gates.zelda, &mut bad);
-    let treasure: bool = crate::slice::treasure::mode(s, &mut bad);
+    let (treasure, tcg_keys): (bool, bool) = crate::slice::treasure::mode(s, &mut bad);
     let day_skulls: bool = toggle(s, crate::slice::skull_day::SETTING, &mut bad);
     let open: crate::open_world::Opts = crate::open_world::read(s, &mut bad);
     let trials: crate::ganon_trials::Trials = crate::ganon_trials::read(s, &mut bad);
@@ -492,7 +496,8 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let places: crate::progression_places::Opts = crate::progression_places::read(s, &mut bad);
     let skull_repeat: Option<crate::skull_repeat::Repeat> = crate::skull_repeat::read(s, &mut bad);
     let read_rings: crate::key_rings::Opts = crate::key_rings::read(s, &mut bad);
-    let rings: crate::key_rings::Opts = if keys.small == Keep::Vanilla { crate::key_rings::Opts::Off } else { read_rings };
+    let kept_rings: crate::key_rings::Opts = if tcg_keys { read_rings } else { read_rings.without(crate::key_rings::TCG.logic) };
+    let rings: crate::key_rings::Opts = if keys.small == Keep::Vanilla { crate::key_rings::Opts::Off } else { kept_rings };
     if !bad.is_empty() {
         let lines: Vec<String> = bad.iter().map(|b| format!("  {b}")).collect();
         return Err(E::Msg(format!(
@@ -583,6 +588,9 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     if treasure {
         notes.push(crate::slice::treasure::NOTE.to_string());
     }
+    if tcg_keys {
+        notes.push(crate::slice::tcg_keys::NOTE.to_string());
+    }
     notes.extend(open.notes()?);
     notes.extend(difficulty.notes());
     if bridge {
@@ -668,7 +676,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     }
     notes.extend(given.iter().map(|n| n.to_string()));
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
-    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, bag, chu_drops, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, child_wallet, sot_swap, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, winter, spawn, skull_repeat, rings, age })
+    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, bag, chu_drops, qol, treasure, tcg_keys, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, child_wallet, sot_swap, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, winter, spawn, skull_repeat, rings, age })
 }
 
 #[cfg(test)]
