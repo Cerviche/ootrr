@@ -798,8 +798,17 @@ mod tests {
         t[a..b].lines().filter(|l| l.contains(&format!(": {item} (vanilla "))).count()
     }
 
+    /// The spoiler without its "Loot pool changes" section, which rightly lists the six keys a
+    /// keyring replaces under "Removed".
+    fn outside_loot_pool(t: &str) -> String {
+        match (t.find("Loot pool changes\n"), t.find("\nTotal Heart Pool")) {
+            (Some(a), Some(b)) if a < b => format!("{}{}", &t[..a], &t[b..]),
+            _ => t.to_string(),
+        }
+    }
+
     fn named(t: &str, item: &str) -> usize {
-        t.replace(VANILLA_KEY, "").matches(item).count()
+        outside_loot_pool(t).replace(VANILLA_KEY, "").matches(item).count()
     }
 
     fn dungeon_rings(g: &Generated) -> Vec<&'static str> {
@@ -1028,7 +1037,7 @@ mod tests {
             let at: Vec<String> = file_spots(&g, GAME_RING);
             assert!(pair == (1, 0) || pair == (0, 6), "seed {n} {small}: {pair:?}");
             assert_eq!((at.len(), file_spots(&g, KEY_ITEM).len()), pair, "seed {n} {small}");
-            assert!(named(t, KEY_ITEM) == 0 || t.matches(GAME_RING).count() == 0, "seed {n} {small}: the spoiler names both");
+            assert!(named(t, KEY_ITEM) == 0 || outside_loot_pool(t).matches(GAME_RING).count() == 0, "seed {n} {small}: the spoiler names both");
             assert!(pair.0 == 1 || !must, "seed {n} {small}: {pair:?}");
             let (w, _): (World, Placement) = crate::slice::starts::rebuild(&d, &g.seed_file).unwrap();
             outside += at.iter().filter(|l| w.regions[w.locs[w.loc(l).unwrap()].region].dungeon.is_none()).count();
@@ -1125,18 +1134,18 @@ mod tests {
     }
 
     const PINS: [(&str, &str); 12] = [
-        ("count 7 a", "e888da38c13ceb1ad329895ca9ec593e7323700402e2cc082e99d5501c3f9f19 62c2066a"),
-        ("count 7 b", "db94c17e491c26fd3a2b5c6394ca9af009da23490d28b774b6f172529b9cfa86 6eb59870"),
-        ("count 7 c", "5b019a0f69b4419cb7ff0a942337eccd3596a65be9a05fc04115378d4249b7b3 1bfd83cb"),
-        ("random a", "500b2de464e0e9a41b94c9e587655f3261b0a54b9530b0f2df1f7548c084350d 178b72a8"),
-        ("random b", "87a89f5ff1e9f6d82075fc20234853958ad2a693863ddea316b7393d16f1b21a bfdd48cb"),
-        ("random c", "2e1f405967e2c89d7b16326f85832e222dd32d5d1149dbff6868dc9e0be866be 4e029b65"),
-        ("selection a", "5631424ae017bd7bfeb52256c16b7039ef0e176465dbc7b61e5d61a6308e70d0 c48c6dd8"),
-        ("selection b", "700eb1c7d63744995b619462c46951e654aff10c236247a81caeb9fdfcaa3ec7 4e45f6ea"),
-        ("selection c", "21f0f89e40542af035b302fb231794c3c05728d84ebd79f9653aac0616e3ad80 4578a649"),
-        ("keys a", "3e409d70fa03e62e6011f6ee68f2415d465ce2d5cf05c6c7e6ab0e55f7aead0f f9f362b5"),
-        ("keys b", "365c6fa50fceb30e7117480babd9b4081cdf4dcc357f71b2c1f2323510b3087a 4d7a7f3f"),
-        ("keys c", "3d37c2c54a30fd90b3ef73e43a868f6969472a8b9b5f387dadd4aaa1aa6d2fcc 6b6db4f7"),
+        ("count 7 a", "7e64e54f2594f3a7012ab5a2da62f9589348186ccca7d818cf03f4aa38d65b63 33cb3bc4"),
+        ("count 7 b", "31058dc93de7f48be7dc6b81398b07f39088eb9507aa6cdd472bab724a8d8bbd f326b3ff"),
+        ("count 7 c", "cbc16ff838725a2babcb56e6dc6bff1972e0031c98eab40f9e39d52dc7741aae 08a96794"),
+        ("random a", "d1aa333425aec9102b2f3686a852190a807ce9ca90854523c46bae1be5c20aca ea3722b4"),
+        ("random b", "c87e27b0f811fa5c064e1a6d8ae0bb8c61afb48e3f5ccd69382dc5419aad88cf e9d36e8a"),
+        ("random c", "6450e5d87b702964a3a3e1eec7884edf869a36b1839a796dbd9f41629cec577f e1410e54"),
+        ("selection a", "8f22d050ea5a168f46f0763d7d4547ab1b0ad54bb0feddc5ed46fd8f5d479813 329fe258"),
+        ("selection b", "841d65af64a861b7012fb1560fe96d14b2bc8a3dc09fe24b1facd4654957e434 5253ac6e"),
+        ("selection c", "0626322602170805095bedc4bf285ee40ef9d02ba6514fcaa78df8452e1b6eb9 aa008ab7"),
+        ("keys a", "4a559626432e21704d402b743e52b14955110450ce3e20410dd050b0ac094be5 37c2b9b4"),
+        ("keys b", "3d0ea0135ea26062ef9f7a9200d265bbd9dcdcb0e6ea94378611e15bc66509f5 f679274d"),
+        ("keys c", "fd9cc9e81c127dbc4b159c8cd42c2b2ca2678e80bd3adeb297eae245b7f3a5db f7dc463e"),
     ];
 
     #[test]

@@ -349,10 +349,10 @@ mod tests {
     fn heart_checks_follow_shuffle_settings_without_changing_fixed_items() {
         let cases = [
             ("defaults", vec![], false, false, false, true),
-            ("treasure", vec![("shuffle_treasure_reward", Value::Bool(true))], true, false, false, true),
+            ("treasure", vec![("shuffle_treasure_reward", Value::s("reward"))], true, false, false, true),
             ("frog bug", vec![("shuffle_frog_bug_heart", Value::Bool(true))], false, true, false, true),
             ("crater scrub", vec![("shuffle_scrubs_a", Value::Bool(true))], false, false, true, true),
-            ("optional checks", vec![("shuffle_treasure_reward", Value::Bool(true)), ("shuffle_frog_bug_heart", Value::Bool(true)), ("shuffle_scrubs_a", Value::Bool(true))], true, true, true, true),
+            ("optional checks", vec![("shuffle_treasure_reward", Value::s("reward")), ("shuffle_frog_bug_heart", Value::Bool(true)), ("shuffle_scrubs_a", Value::Bool(true))], true, true, true, true),
             ("frog songs", vec![("shuffle_frog_songs", Value::Bool(true))], false, false, false, true),
             ("rewards off", vec![("shuffle_rewards", Value::s("off")), ("shuffle_frog_bug_heart", Value::Bool(true)), ("shuffle_scrubs_a", Value::Bool(true))], false, false, false, false),
             ("freestanding dungeons", vec![("shuffle_freestanding_items", Value::s("dungeons"))], false, false, false, true),
@@ -429,7 +429,7 @@ mod tests {
                 let s = with(&[
                     ("starting_hearts", Value::Int(start)),
                     ("heart_pool", Value::s("pieces")),
-                    ("shuffle_treasure_reward", Value::Bool(enabled)),
+                    ("shuffle_treasure_reward", Value::s(if enabled { "reward" } else { "off" })),
                     ("shuffle_frog_songs", Value::Bool(enabled)),
                     ("shuffle_frog_bug_heart", Value::Bool(enabled)),
                     ("shuffle_scrubs_a", Value::Bool(enabled)),

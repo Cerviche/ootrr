@@ -465,7 +465,7 @@ pub fn medigoron(seed: &crate::settings::seed::SeedFile) -> bool {
 mod tests {
     use super::*;
     use crate::json::Json;
-    use crate::settings::menu::{menu_json, problems, IN_DEV};
+    use crate::settings::menu::{control, menu_json, problems, RANDOMIZER};
     use crate::settings::{schema, Loaded, Value};
     use crate::slice::support::{plan, Plan};
     use crate::logic_val::Val;
@@ -578,7 +578,7 @@ mod tests {
     }
 
     #[test]
-    fn the_setting_has_one_place_in_the_menu_on_an_in_dev_page() {
+    fn the_setting_has_one_place_in_the_menu_on_the_shuffle_page() {
         assert_eq!(problems(schema()), Vec::<String>::new());
         let j: Json = menu_json(schema());
         let mut homes: Vec<String> = Vec::new();
@@ -594,7 +594,8 @@ mod tests {
                 }
             }
         }
-        assert_eq!(homes, vec![IN_DEV.to_string()]);
+        assert_eq!(homes, vec![RANDOMIZER.to_string()]);
+        assert_eq!(control(SETTING).map(|c| c.page.id), Some("locations"));
         assert!(!schema().settings.iter().any(|s| s.id == "shuffle_tcg_keys"));
     }
 

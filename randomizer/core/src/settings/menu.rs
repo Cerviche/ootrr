@@ -487,6 +487,7 @@ const GANONS_CASTLE: PortSection = port(
 );
 
 const WORLD_TAB: &[PortSection] = &[
+    port("Start", &[Entry::View(&STARTING_AGE), Entry::Plain(crate::spawn::SETTING)]),
     port(
         "Triggers",
         &[Entry::Plain("door_of_time_escape"), Entry::Plain("nocturne_trigger"), Entry::Plain("prelude_trigger"), Entry::Plain(crate::bombchu_open::SETTING)],
@@ -512,7 +513,7 @@ const WORLD_TAB: &[PortSection] = &[
 ];
 
 const STARTING_TAB: &[PortSection] = &[
-    port("Start", &[Entry::View(&STARTING_AGE), Entry::Plain(crate::spawn::SETTING), Entry::Plain("starting_hearts"), Entry::Plain("heart_pool"), Entry::Plain("start_reward")]),
+    port("Start", &[Entry::Plain("starting_hearts"), Entry::Plain("heart_pool"), Entry::Plain("start_reward")]),
     port("Songs", &[Entry::Plain("starting_songs")]),
     port("Items", &[Entry::Plain("starting_items")]),
 ];
@@ -564,6 +565,7 @@ const DUNGEONS_TAB: &[PortSection] = &[
             ),
             port("Boss Souls", &[Entry::Plain(crate::boss_souls::SETTING), Entry::Plain(crate::boss_souls::GANON_SETTING)]),
             port("Keyrings", &[Entry::View(&KEY_RINGS), Entry::View(&KEY_RING_COUNT), Entry::Plain(crate::key_rings::PICK)]),
+            port("Boss Shuffle", &[Entry::Plain(crate::boss_shuffle::SETTING)]),
         ];
 
 const FREESTANDING: View = View {
@@ -801,6 +803,7 @@ pub const LOCATIONS_TAB: &[PortSection] = &[
             Entry::View(&BIG_POE),
         ],
     ),
+    port("Treasure Chest Game", &[Entry::Plain(crate::slice::treasure::SETTING)]),
 ];
 
 const EXPERIMENTAL_TAB: &[PortSection] = &[
@@ -894,9 +897,7 @@ pub const MENU: &[Page] = &[
         ],
     },
     Page { id: "cosmetics", label: "Cosmetics", heading: GAMEPLAY, sections: &[sec("Looks", &["mega_like_likes"])] },
-    Page { id: "treasure_chest_game", label: "Treasure Chest Game", heading: IN_DEV, sections: &[sec("Treasure Chest Game", &[crate::slice::treasure::SETTING])] },
     Page { id: "seasonal", label: "Seasonal", heading: GAMEPLAY, sections: &[sec("Winter", &[crate::winter::SETTING])] },
-    Page { id: "boss_shuffle", label: "Boss Shuffle", heading: IN_DEV, sections: &[sec("Boss doors", &[crate::boss_shuffle::SETTING])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names", crate::difficulty::ONE_HIT]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];
 pub fn problems(sch: &Schema) -> Vec<String> {
@@ -1122,10 +1123,15 @@ mod tests {
     }
 
     #[test]
-    fn former_in_dev_settings_have_their_homes_and_only_the_treasure_chest_game_page_stays_in_dev() {
+    fn former_in_dev_settings_have_their_homes_and_no_page_stays_in_dev() {
         let in_dev: Vec<&str> = MENU.iter().filter(|p| p.heading == IN_DEV).map(|p| p.id).collect();
-        assert_eq!(in_dev, vec!["treasure_chest_game"]);
+        assert!(in_dev.is_empty(), "{in_dev:?}");
         for (id, page) in [
+            ("starting_age", "world"),
+            (crate::spawn::SETTING, "world"),
+            (crate::boss_shuffle::SETTING, "dungeon"),
+            (crate::slice::treasure::SETTING, "locations"),
+            (crate::winter::SETTING, "seasonal"),
             (crate::child_wallet::SETTING, "locations"),
             ("shop_wallet_none", "locations"),
             ("fairy_wallet_affordable", "locations"),
