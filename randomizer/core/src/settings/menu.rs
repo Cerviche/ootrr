@@ -512,7 +512,7 @@ const WORLD_TAB: &[PortSection] = &[
 ];
 
 const STARTING_TAB: &[PortSection] = &[
-    port("Start", &[Entry::View(&STARTING_AGE), Entry::Plain(crate::spawn::SETTING), Entry::Plain("starting_hearts"), Entry::Plain("start_reward")]),
+    port("Start", &[Entry::View(&STARTING_AGE), Entry::Plain(crate::spawn::SETTING), Entry::Plain("starting_hearts"), Entry::Plain("heart_pool"), Entry::Plain("start_reward")]),
     port("Songs", &[Entry::Plain("starting_songs")]),
     port("Items", &[Entry::Plain("starting_items")]),
 ];
@@ -896,6 +896,7 @@ pub const MENU: &[Page] = &[
     },
     Page { id: "cosmetics", label: "Cosmetics", heading: GAMEPLAY, sections: &[sec("Looks", &["mega_like_likes"])] },
     Page { id: "seasonal", label: "Seasonal", heading: GAMEPLAY, sections: &[sec("Winter", &[crate::winter::SETTING])] },
+    Page { id: "boss_shuffle", label: "Boss Shuffle", heading: IN_DEV, sections: &[sec("Boss doors", &[crate::boss_shuffle::SETTING])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names", crate::difficulty::ONE_HIT]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];
 pub fn problems(sch: &Schema) -> Vec<String> {

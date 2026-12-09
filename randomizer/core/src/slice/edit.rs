@@ -360,6 +360,10 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     crate::scrubs_b::stage_banc(&mut rf, &scrub_jobs, &mut edits)?;
     let gate_notes: Vec<String> = crate::entr::build::apply(&mut rf, seed, &mut edits)?;
+    let bosses: Option<crate::boss_shuffle::Pairing> = crate::boss_shuffle::Pairing::from_map(&seed.entrances)?;
+    if let Some(b) = &bosses {
+        crate::boss_shuffle::apply_maps(&mut rf, b, &mut edits)?;
+    }
     for (i, t) in ts.iter().enumerate() {
         let got: Vec<&str> = edits
             .iter()
@@ -715,6 +719,9 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     if p.sot_swap {
         crate::sot_swap::stage(&mut rf, &mut late, &work, &p.door)?;
+    }
+    if let Some(b) = &bosses {
+        crate::boss_shuffle::stage(&mut rf, &mut late, &work, b, p.qol.navi != crate::qol::navi_return::Mode::Off)?;
     }
     crate::ganon_door::stage(&mut rf, &mut late, &work, &crate::ganon_door::needs(p.master_sword, p.qol.skip_escape, p.souls.ganon()))?;
     if p.npc.has(crate::npc_hints::Kind::Skulltulas) {
