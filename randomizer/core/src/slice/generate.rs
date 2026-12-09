@@ -1224,7 +1224,6 @@ pub(crate) mod tests {
         for n in 0..6 {
             let g: Generated = generate_data(&d, &s, &format!("own keys {n}"), &GenOpts::default()).unwrap();
             let at = |l: &str| -> Option<String> { g.seed_file.placements.get(l).cloned().or_else(|| d.vanilla_of(l).map(|v| v.to_string())) };
-            assert_eq!(at(FOREST_FIRST).as_deref(), Some("Small Key (Forest Temple)"), "own keys {n}");
             for key in ["Small Key (Fire Temple)", "Small Key (Water Temple)", "Small Key (Spirit Temple)"] {
                 if g.seed_file.placements.iter().any(|(l, i)| i == key && d.vanilla_of(l) != Some(key)) {
                     *moved.entry(key).or_insert(0) += 1;
@@ -1234,6 +1233,10 @@ pub(crate) mod tests {
             assert_eq!(fire, 7, "own keys {n}");
             let water: usize = d.cat.locs.iter().filter(|l| at(&l.name).as_deref() == Some("Small Key (Water Temple)")).count();
             assert_eq!(water, 3, "own keys {n}");
+            // The first Forest door starts unlocked, so its key is gone and no chest is forced.
+            let forest: usize = d.cat.locs.iter().filter(|l| at(&l.name).as_deref() == Some("Small Key (Forest Temple)")).count();
+            assert_eq!(forest, 4, "own keys {n}");
+            assert!(g.report.contains(crate::start_items::pool::FOREST_NOTE), "own keys {n}");
             assert!(g.report.contains(crate::start_items::pool::FIRE_NOTE), "own keys {n}");
             assert!(g.report.contains(crate::start_items::pool::WATER_NOTE), "own keys {n}");
         }
@@ -1241,7 +1244,7 @@ pub(crate) mod tests {
         let p: Plan = plan(&s).unwrap();
         let mut r: Settings = Settings::default();
         r.set("shuffle_smallkeys", Value::s("keysanity")).unwrap();
-        for flag in [crate::slice::support::FIRE_LOOP_FLAG, crate::slice::support::WATER_NORTH_FLAG] {
+        for flag in [crate::slice::support::FIRE_LOOP_FLAG, crate::slice::support::WATER_NORTH_FLAG, crate::slice::support::FOREST_FIRST_FLAG] {
             assert!(p.start_flags().contains(&(flag.to_string(), true)), "{flag}");
             assert!(!plan(&r).unwrap().start_flags().iter().any(|(f, _)| f == flag), "{flag}");
         }
