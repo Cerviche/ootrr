@@ -122,6 +122,7 @@ pub struct Plan {
     /// crate::slice::no_logic::GUARD: with No Logic, reroll fills that lock an item behind itself.
     pub lockout_guard: bool,
     pub blockages: bool,
+    pub winter: bool,
     /// crate::spawn: the seed rolls where a new save starts and where Navi's trip home leads.
     pub spawn: bool,
     pub places: crate::progression_places::Opts,
@@ -477,6 +478,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let no_logic: bool = crate::slice::no_logic::read(s, &mut bad);
     let lockout_guard: bool = no_logic && toggle(s, crate::slice::no_logic::GUARD, &mut bad);
     let blockages: bool = crate::dungeon_blockages::read(s, &mut bad);
+    let winter: bool = toggle(s, crate::winter::SETTING, &mut bad);
     let spawn: bool = crate::spawn::read(s, &mut bad);
     // The schema locks the setting off without these two; a value set directly is refused here.
     if spawn && gates.forest != Forest::Open {
@@ -666,7 +668,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     }
     notes.extend(given.iter().map(|n| n.to_string()));
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
-    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, bag, chu_drops, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, child_wallet, sot_swap, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, spawn, skull_repeat, rings, age })
+    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, bag, chu_drops, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, child_wallet, sot_swap, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, winter, spawn, skull_repeat, rings, age })
 }
 
 #[cfg(test)]

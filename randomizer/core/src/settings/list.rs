@@ -307,6 +307,7 @@ pub fn build() -> Schema {
             .when("logic_rules", "no_logic")
             .disabled_as(Value::Bool(false)),
         Setting::toggle(crate::dungeon_blockages::NUM, crate::dungeon_blockages::SETTING, "world", crate::dungeon_blockages::LABEL, false).tip(crate::dungeon_blockages::TIP),
+        Setting::toggle(crate::winter::NUM, crate::winter::SETTING, "world", crate::winter::LABEL, false).tip(crate::winter::TIP),
     ];
     s.push(
         Setting::choice(2, "starting_age", "world", "Starting age", "child")
