@@ -728,6 +728,10 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     if let Some(b) = &bosses {
         crate::boss_shuffle::stage(&mut rf, &mut late, &work, b, p.qol.navi != crate::qol::navi_return::Mode::Off)?;
     }
+    if p.qol.navi != crate::qol::navi_return::Mode::Off {
+        let moved: Vec<usize> = bosses.as_ref().map(crate::boss_shuffle::arena::moved).unwrap_or_default();
+        crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::boss_shuffle::FLOW, |f| crate::boss_shuffle::patch_door_undo(f, &moved))?;
+    }
     if let Some(g) = grottos.as_ref().filter(|g| g.moved()) {
         crate::grotto_shuffle::stage(&mut rf, &mut late, &work, g)?;
     }
