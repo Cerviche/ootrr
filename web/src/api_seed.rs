@@ -24,13 +24,18 @@ pub fn describe(sf: &SeedFile) -> Hr<Json> {
     out.put("placement_count", Json::Int(sf.placements.len() as i64));
     out.put("placements_ready", (!sf.placements.is_empty()).into());
     out.put("placements", Json::Arr(ps));
-    let doors: Vec<Json> = if sf.entrances.is_empty() {
+    let doors: Vec<Json> = if !sf.entrances.keys().any(|k| ootrr_core::entr::gate_key(k)) {
         Vec::new()
     } else {
         let l: Layout = Layout::from_map(&sf.entrances)?;
         text::rows(&l).into_iter().map(|(a, b)| Json::Arr(vec![a.into(), b.into()])).collect()
     };
     out.put("entrances", Json::Arr(doors));
+    let grottos: Vec<Json> = match ootrr_core::grotto_shuffle::Pairing::from_map(&sf.entrances)? {
+        Some(p) => ootrr_core::grotto_shuffle::rows(&p).into_iter().map(|(a, b)| Json::Arr(vec![a.into(), b.into()])).collect(),
+        None => Vec::new(),
+    };
+    out.put("grottos", Json::Arr(grottos));
     Ok(out)
 }
 

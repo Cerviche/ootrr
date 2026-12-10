@@ -58,6 +58,10 @@ export function full_text(res, ctx) {
   if (doors.length) {
     out.push(`Entrances (${doors.length})`, RULE, ...doors.map(([a, b]) => `  ${a} -> ${b}`), "");
   }
+  const grottos = res.grottos || [];
+  if (grottos.length) {
+    out.push(`Grottos (${grottos.length})`, RULE, ...grottos.map(([a, b]) => `  ${a} -> ${b}`), "");
+  }
   if (steps.length) {
     const t = rows_text(steps.flat());
     out.push(`Playthrough (${steps.length} steps)`, RULE, ...t.head);
@@ -87,6 +91,11 @@ export function text(res) {
   if (doors.length) {
     lines.push("", "Entrances");
     for (const [a, b] of doors) lines.push(`  ${a} -> ${b}`);
+  }
+  const grottos = res.grottos || [];
+  if (grottos.length) {
+    lines.push("", "Grottos");
+    for (const [a, b] of grottos) lines.push(`  ${a} -> ${b}`);
   }
   const steps = sp.playthrough || [];
   const pt = rows_text(steps.flat());

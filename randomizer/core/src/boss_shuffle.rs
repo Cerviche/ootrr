@@ -419,7 +419,7 @@ pub fn choose(s: &Settings, w: &mut World, seed: &str, pool: &Placement, free: &
 
 pub fn restore(w: &mut World, m: &BM<String, String>) -> Res<()> {
     let Some(p) = Pairing::from_map(m)? else { return Ok(()) };
-    let l: Option<Layout> = if m.keys().any(|k| !k.starts_with(KEY)) { Some(Layout::from_map(m)?) } else { None };
+    let l: Option<Layout> = if m.keys().any(|k| crate::entr::gate_key(k)) { Some(Layout::from_map(m)?) } else { None };
     let x: Wires = wires(w)?;
     wire(w, &x, &p, l.as_ref())
 }
