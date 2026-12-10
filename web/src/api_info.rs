@@ -34,18 +34,30 @@ pub fn info(sh: &Shared) -> Json {
 
 /// The parts the Cosmetics page offers a colour for, in page order.
 pub fn color_parts() -> Json {
-    Json::Arr(
-        colors::ITEMS
-            .iter()
-            .map(|i| {
-                let j: Json = Json::obj().with("id", i.id.into()).with("label", i.label.into()).with("group", i.group.into());
-                match i.parent {
-                    Some(p) => j.with("parent", p.into()),
-                    None => j,
-                }
-            })
-            .collect(),
-    )
+    let mut parts: Vec<Json> = colors::ITEMS
+        .iter()
+        .map(|i| {
+            let j: Json = Json::obj().with("id", i.id.into()).with("label", i.label.into()).with("group", i.group.into());
+            match i.parent {
+                Some(p) => j.with("parent", p.into()),
+                None => j,
+            }
+        })
+        .collect();
+    // Manual slots use the same picker and share strings as other cosmetics.
+    // The UI keeps them out of the random color actions.
+    for (kind, group, accent) in colors::containers::GROUPS {
+        for category in colors::containers::Category::ALL {
+            for (trim, tone) in [(false, "Body"), (true, accent)] {
+                parts.push(Json::obj()
+                    .with("id", colors::containers::part_id(kind, category, trim).into())
+                    .with("group", group.into())
+                    .with("label", format!("{} · {tone}", category.label()).into())
+                    .with("manual", Json::Bool(true)));
+            }
+        }
+    }
+    Json::Arr(parts)
 }
 
 fn gaps(p: &Preset) -> Vec<String> {

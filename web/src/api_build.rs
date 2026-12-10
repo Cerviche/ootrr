@@ -216,7 +216,7 @@ pub fn cosmetics(b: &Json) -> Hr<Cosmetics> {
     let mut pairs: Vec<(String, String)> = Vec::new();
     if let Some(v) = b.get("color_parts") {
         let o: &[(String, Json)] = v.as_obj().ok_or_else(|| refuse("Colors: the part colors must be a list of part names and colors."))?;
-        if o.len() > colors::ITEMS.len() {
+        if o.len() > colors::ITEMS.len() + 2 * colors::containers::Category::ALL.len() * colors::containers::GROUPS.len() {
             return Err(refuse("Colors: too many part colors."));
         }
         for (k, x) in o {
@@ -395,7 +395,7 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
             }
         }
         c.begin("Read the game files and edit the chests");
-        match slice::build_for(&p.seed, &romfs, &p.load, &p.name, p.host) {
+        match slice::edit::build_for_colored(&p.seed, &romfs, &p.load, &p.name, p.host, None, &p.cos.parts) {
             Ok(mut built) => {
                 c.begin(if hash.is_some() { "Draw the Randomizer line and the seed hash on the title logo" } else if title { "Draw the Randomizer line under the title logo" } else { "Leave the title logo as the game's" });
                 match if title { ootrr_core::title_logo::apply_with(&built.root, &romfs, hash.as_deref()) } else { Ok(Vec::new()) } {

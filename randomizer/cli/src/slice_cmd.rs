@@ -237,7 +237,7 @@ pub fn build(a: &[String]) -> Res<()> {
             cos.icon = false;
         }
     }
-    let b: Built = slice::build_for(&seed, romfs, P::new(load), name, host)?;
+    let b: Built = slice::edit::build_for_colored(&seed, romfs, P::new(load), name, host, None, &cos.parts)?;
     let c: &BuildCounts = &b.counts;
     print!("{}", b.report);
     if cos.title {

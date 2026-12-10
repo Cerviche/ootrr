@@ -143,10 +143,10 @@ export function restore_colors(o) {
   cos.reroll = o.reroll;
   cos.style = o.style === "shared" ? "shared" : "random";
   if (o.parts && typeof o.parts === "object") {
-    for (const [k, v] of Object.entries(o.parts).slice(0, 64)) if (known.has(k) && typeof v === "string" && PICK.test(v)) cos.parts[k] = v;
+    for (const [k, v] of Object.entries(o.parts).slice(0, known.size)) if (known.has(k) && typeof v === "string" && PICK.test(v)) cos.parts[k] = v;
   }
   if (o.locks && typeof o.locks === "object") {
-    for (const [k, v] of Object.entries(o.locks).slice(0, 64)) if (known.has(k) && v === true) cos.locks[k] = true;
+    for (const [k, v] of Object.entries(o.locks).slice(0, known.size)) if (known.has(k) && v === true) cos.locks[k] = true;
   }
 }
 
@@ -154,6 +154,10 @@ export function color_request(cos) {
   const parts = cos.parts || {};
   const out = {};
   if (cos.reroll) {
+    // Container colors are explicit picks even when character colors reroll.
+    for (const p of (state.info && state.info.color_parts) || []) {
+      if (p.manual && /^#[0-9a-f]{6}$/i.test(parts[p.id] || "")) out[p.id] = parts[p.id];
+    }
     for (const [k, v] of Object.entries(cos.locks || {})) if (v) out[k] = parts[k] || "original";
     return { colors: cos.style === "shared" ? "shared" : "random", color_parts: out };
   }

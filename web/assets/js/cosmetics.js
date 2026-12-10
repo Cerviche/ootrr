@@ -103,7 +103,7 @@ export function colour_editor() {
     busy = true;
     try {
       const c = await rolled(style);
-      for (const p of ps) if (c[p.id]) cos.parts[p.id] = c[p.id];
+      for (const p of ps) if (!p.manual && c[p.id]) cos.parts[p.id] = c[p.id];
       if (ps.length > 1) cos.style = style;
       changed();
     } catch (e) {
@@ -143,7 +143,7 @@ export function colour_editor() {
     return h("div", { class: `crow${lk ? " lk" : ""}` }, sw,
       h("div", { class: "cname" }, h("span", null, p.label), text),
       h("div", { class: "cacts" },
-        ib("die", `Randomize ${g} ${p.label}`, () => roll_into([p], "random")),
+        p.manual ? null : ib("die", `Randomize ${g} ${p.label}`, () => roll_into([p], "random")),
         ib("reset", `Reset ${g} ${p.label}`, () => {
           delete cos.parts[p.id];
           changed();
@@ -199,8 +199,8 @@ export function colour_editor() {
     });
     fill(body,
       h("div", { class: "cedbar" },
-        h("button", { type: "button", class: "btn", onclick: () => roll_into(unlocked(ps), "random") }, "Randomize unlocked"),
-        h("button", { type: "button", class: "btn", onclick: () => roll_into(unlocked(ps), "shared") }, "Shades of one color"),
+        h("button", { type: "button", class: "btn", onclick: () => roll_into(unlocked(ps).filter((p) => !p.manual), "random") }, "Randomize unlocked"),
+        h("button", { type: "button", class: "btn", onclick: () => roll_into(unlocked(ps).filter((p) => !p.manual), "shared") }, "Shades of one color"),
         h("button", { type: "button", class: "btn", onclick: () => {
           for (const p of unlocked(ps)) delete cos.parts[p.id];
           changed();
