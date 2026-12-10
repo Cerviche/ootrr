@@ -1,3 +1,4 @@
+use ootrr_core::boss_shuffle;
 use ootrr_core::entr::text;
 use ootrr_core::entr::Layout;
 use ootrr_core::json::Json;
@@ -24,13 +25,18 @@ pub fn describe(sf: &SeedFile) -> Hr<Json> {
     out.put("placement_count", Json::Int(sf.placements.len() as i64));
     out.put("placements_ready", (!sf.placements.is_empty()).into());
     out.put("placements", Json::Arr(ps));
-    let doors: Vec<Json> = if sf.entrances.is_empty() {
+    let doors: Vec<Json> = if !sf.entrances.keys().any(|k| !k.starts_with(boss_shuffle::KEY)) {
         Vec::new()
     } else {
         let l: Layout = Layout::from_map(&sf.entrances)?;
         text::rows(&l).into_iter().map(|(a, b)| Json::Arr(vec![a.into(), b.into()])).collect()
     };
     out.put("entrances", Json::Arr(doors));
+    let bosses: Vec<Json> = match boss_shuffle::Pairing::from_map(&sf.entrances)? {
+        Some(p) => boss_shuffle::rows(&p).into_iter().map(|(a, b)| Json::Arr(vec![a.into(), b.into()])).collect(),
+        None => Vec::new(),
+    };
+    out.put("bosses", Json::Arr(bosses));
     Ok(out)
 }
 
