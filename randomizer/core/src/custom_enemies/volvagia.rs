@@ -20,7 +20,7 @@ use crate::staging::{grow_out, Out, BANC_DICT};
 use crate::zs;
 
 pub const BASE: &str = "Enemy_DungeonBoss_Volvagia";
-pub const CLASS: &str = "Enemy_Volvagia_Roam";
+pub const CLASS: &str = "Enemy_C_Volvagia";
 pub const STAGE: &str = "Banc/DreamWorld/VolvagiaStage_Static.bcett.byml.zs";
 pub const ANCHOR: &str = "DestinationAnchor";
 pub const CENTRE: &str = "RoomCenter";
@@ -43,7 +43,7 @@ pub const BOSS_SHOW: &str = "?Component/BattlePresentationParam/EnemyCommon.game
 pub const DEATH_KEY: &str = "DeathRef";
 pub const DEATH_OWN: &str = "Component/DeathParam/Enemy_DungeonBoss_Volvagia.game__component__DeathParam.bgyml";
 pub const DEATH_PLAIN: &str = "Component/DeathParam/DungeonBossCommon.game__component__DeathParam.bgyml";
-pub const DEATH_CLONE: &str = "Component/DeathParam/Enemy_Volvagia_Roam.game__component__DeathParam.bgyml";
+pub const DEATH_CLONE: &str = "Component/DeathParam/Enemy_C_Volvagia.game__component__DeathParam.bgyml";
 pub const DEATH_TABLE_BASE: &str = "DungeonBossVolvagia";
 pub const DESTROY: &str = "IsRequestDestruction";
 pub const PROCEDURES: &str = "DeathProcedures";
@@ -440,7 +440,7 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
     let placed: Vec<u64> = place(&mut y, &r, s, &[&mraw, &land])?;
     let mout: Vec<u8> = y.write()?;
     m.outs.push(Out { path: s.arena.file.to_string(), z: zs::compress_raw(&mout, Some(mid))?, old: mraw.len(), new: mout.len() });
-    m.lines.push(format!("{CLASS}: new actor class, pack {} bytes with {} files ({} of its own) and its own death table; it is not placed once {BEATEN} is set", raw.len(), es.len(), own().len()));
+    m.lines.push(format!("{CLASS}: new actor class, pack {} bytes with {} files ({} of its own) and its own death table, not placed once {BEATEN} is set", raw.len(), es.len(), own().len()));
     m.lines.push(format!("{}: {CLASS} and {} anchors placed around {:?}, lift {}, scale {} (actor {})", s.arena.file, placed.len() - 1, s.arena.at, s.lift, s.scale, placed.first().map(|h| h.to_string()).unwrap_or_default()));
     Ok(m)
 }
