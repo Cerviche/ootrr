@@ -791,7 +791,6 @@ pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, p: &Pa
     }
     arena::stage(rf, late, work, p)?;
     crate::story_skip::stage_late_file(rf, late, work, crate::chest_slot::LIST, |raw| {
-        // Arena rows for the relocated bosses come from this seed’s pairing.
         let raw: Vec<u8> = add_flag(raw, p)?;
         if !barinade {
             return Ok(raw);
