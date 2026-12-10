@@ -43,6 +43,7 @@ pub const GROUPS: [(&str, &str, &str); 3] = [
     ("chest", "Chests", "Trim"),
 ];
 
+/// Stable key shared by the editor, CLI, build requests and color strings.
 pub fn part_id(group: &str, category: Category, accent: bool) -> String {
     let reward = [
         "small_key",

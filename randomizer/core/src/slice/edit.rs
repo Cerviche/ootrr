@@ -237,6 +237,8 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     build_data_colored(d, seed, romfs, load, mod_name, host, extra, hook, &crate::colors::Picks::new())
 }
 
+/// Carry the manual palette into the asset-writing phase while retaining the
+/// same item data, seed, and optional build hook as the ordinary entry point.
 pub(crate) fn build_data_colored(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, extra: &Extra, mut hook: Option<&mut Hook>, container_colors: &crate::colors::Picks) -> Res<Built> {
     let loaded = seed.settings()?;
     let p = plan(&loaded.settings)?;

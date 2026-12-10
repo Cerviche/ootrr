@@ -44,6 +44,8 @@ impl Staged {
         self.outputs.push(out);
     }
 
+    /// Budget cloned assets from their stock entries, then account for any
+    /// growth in existing scenes and tables using the normal staging rules.
     pub fn grow(&self, rf: &mut Romfs, table: &mut Rst) -> Res<usize> {
         let mut count = 0;
         for (name, (source, old, new)) in &self.peers {
@@ -94,6 +96,8 @@ struct Finish {
 }
 
 impl Finish {
+    // Ignore non-RGB choices here as well as at the input boundary. An unset
+    // pair keeps the seed’s normal appearance, including upstream gold twins.
     fn get(picks: &crate::colors::Picks, group: &str, category: Category) -> Option<Self> {
         let colors =
             [false, true].map(
@@ -168,6 +172,8 @@ fn on_crossbeam(u: f32, v: f32) -> bool {
     })
 }
 
+// Texture and model names are patched in place, so the finish code replaces
+// a single character and keeps the original string length.
 fn code(style: Finish) -> char {
     ['K', 'B', 'P', 'H', 'S', 'M', 'J'][style.category as usize]
 }
@@ -198,6 +204,8 @@ pub(crate) fn stage(
     twins: &twin::Plan,
     picks: &crate::colors::Picks,
 ) -> Res<Staged> {
+    // Key by both scene and placement hash so alternate appearances of the
+    // same location can be resolved against the correct built scene.
     let mut maps = BTreeMap::<&str, BTreeMap<u64, (Option<Kind>, Finish)>>::new();
     for target in targets {
         let group = match target.kind {
@@ -293,6 +301,8 @@ pub(crate) fn stage(
         return Ok(staged);
     }
 
+    // Register only the variants used in scenes. The game looks up actor
+    // metadata and tags by actor name, so cloned packs need matching rows.
     let mut rows_to_clone = Vec::new();
     let deaths = if variants.iter().any(|(_, _, twin)| *twin) {
         twin::pack::deaths(rf)?
@@ -364,6 +374,8 @@ pub(crate) fn stage(
     Ok(staged)
 }
 
+// A twin and a stock actor can share the same appearance, but the twin needs
+// its own actor pack so it retains the upstream breakable lifecycle.
 fn styled_actor_name(source: &str, style: Finish, is_twin: bool) -> String {
     let name = actor_name(source, style);
     if is_twin {
@@ -409,6 +421,8 @@ fn stage_variant(
         .to_string();
     let flying = source.starts_with(FLYING);
     let mut model = read_entry(&files, &model_path)?;
+    // NoBake and special chest actors may inherit their visual binding. Read
+    // that binding from the original pack before assigning a private model.
     if chest && model.root.get("ModelProjectName").is_none() {
         let parent = value(&model.root, "$parent")?;
         let packed = parent
@@ -417,6 +431,8 @@ fn stage_variant(
             .ok_or(Error::Format("container texture: invalid ModelInfo parent"))?;
         model = read_entry(&files, &format!("{packed}.bgyml"))?;
     }
+    // Flying pots keep a separate material-animation wrapper. Its references
+    // are edited below, while the underlying binding gives the actual mesh.
     let binding = if flying {
         read_entry(&files, FLYING_MODEL)?
     } else {
@@ -468,6 +484,8 @@ fn stage_variant(
         ),
         None => None,
     };
+    // Chest and crate meshes need distinct names so a loaded stock mesh
+    // cannot be resolved in place of a custom one.
     let unique_model = chest || source.starts_with("Obj_BrokenBox_");
     let rename_model = |name: &str| {
         if unique_model {
@@ -547,6 +565,8 @@ fn stage_variant(
         sarc::set(&mut files, &new_file, bytes);
     }
     components.remove("BancPrimitiveModelComponentRef");
+    // Reuse the gold twin’s actor settings and death components. The cosmetic
+    // variant still has to drive the same pickup-reveal logic when broken.
     if !deaths.is_empty() {
         components.set(
             twin::pack::SETTING,
@@ -574,6 +594,8 @@ fn stage_variant(
     let out = staging::rewrite(rf, &pack(source), |_| sarc::write(&files))?;
     staged.clone_resource(out, pack(actor));
 
+    // Intact and fractured meshes can reference the same albedo. Stage each
+    // cloned model and texture once even if several packs point to it.
     for (_, _, _, _, _, source_project, target_project, fmdb, new_fmdb) in &models {
         let old_resource = format!("{source_project}.{fmdb}");
         let resource = format!("{target_project}.{new_fmdb}");
@@ -657,6 +679,8 @@ fn variant_project(source: &str, id: char, style: Finish) -> String {
     format!("{}{}{id}", &source[..source.len() - 2], code(style))
 }
 
+// Select the mask for the source albedo. Wooden crate and pot masks use
+// normalized atlas coordinates so the same regions are painted at every mip.
 fn stage_texture(rf: &mut Romfs, staged: &mut Staged, albedo: &str, style: Finish) -> Res<String> {
     let name = albedo.replacen("_A_", &format!("_{}_", code(style)), 1);
     let path = format!("Tex/{name}.bntx.zs");
@@ -708,6 +732,8 @@ fn checked_rename(bytes: &mut [u8], source: &str, target: &str) -> Res<()> {
     Ok(())
 }
 
+// Only clone the chest actor families whose bindings are handled below.
+// Invisible chests use a different model path and keep their own appearance.
 fn is_chest(actor: &str) -> bool {
     let actor = actor.strip_suffix("_NoBake").unwrap_or(actor);
     matches!(

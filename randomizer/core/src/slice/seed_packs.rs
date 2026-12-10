@@ -193,6 +193,8 @@ pub fn build(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host) -
     build_hooked(seed, romfs, load, mod_name, host, None, &crate::colors::Picks::new())
 }
 
+/// Forward the same palette through both build paths, including when a seed
+/// needs additional pickup actor packs.
 pub fn build_hooked(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, hook: Option<&mut crate::slice::edit::Hook>, colors: &crate::colors::Picks) -> Res<Built> {
     let d: Data = crate::child_wallet::load(&seed.settings()?.settings)?;
     let order: Verdict = fixed_actors(&d, seed)?;

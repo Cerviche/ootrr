@@ -103,6 +103,7 @@ export function colour_editor() {
     busy = true;
     try {
       const c = await rolled(style);
+      // Manual reward colors stay in the picker and out of both roll modes.
       for (const p of ps) if (!p.manual && c[p.id]) cos.parts[p.id] = c[p.id];
       if (ps.length > 1) cos.style = style;
       changed();

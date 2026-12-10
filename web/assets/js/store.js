@@ -142,6 +142,8 @@ export function restore_colors(o) {
   }
   cos.reroll = o.reroll;
   cos.style = o.style === "shared" ? "shared" : "random";
+  // The editor now has more than 64 slots when container colors are included.
+  // Use the advertised set to bound restored entries and reject unknown IDs.
   if (o.parts && typeof o.parts === "object") {
     for (const [k, v] of Object.entries(o.parts).slice(0, known.size)) if (known.has(k) && typeof v === "string" && PICK.test(v)) cos.parts[k] = v;
   }

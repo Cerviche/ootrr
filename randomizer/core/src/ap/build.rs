@@ -146,6 +146,8 @@ pub fn build(p: &Patch, romfs: &P, load: &P, name: &str, host: Host) -> Res<(Bui
     build_colored(p, romfs, load, name, host, &crate::colors::Picks::new())
 }
 
+/// Apply the palette during the slot build, alongside the Archipelago check
+/// hook, while the seed still has its foreign-item metadata available.
 pub fn build_colored(p: &Patch, romfs: &P, load: &P, name: &str, host: Host, colors: &crate::colors::Picks) -> Res<(Built, Summary)> {
     let _one = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let _extras: Extras = Extras::on();
