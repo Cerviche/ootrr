@@ -15,6 +15,9 @@ use crate::slice::data::Data;
 use crate::staging::{self, Out};
 use crate::{sarc, song_models::rename, tex::repaint};
 
+const LARGE_CHEST_ANIM: &str = "Obj_TBox_A_02_Animation";
+const LARGE_CHEST_CLIP: &str = "Obj_TBox_A_02_Color";
+const FLYING_CLIP: &str = "Enemy_FlyingPot_Color";
 const FLYING: &str = "Enemy_FlyingPot";
 const FLYING_MODEL: &str = "Component/ModelInfo/Enemy_FlyingPot.engine__component__ModelInfo.bgyml";
 const FLYING_ALBEDOS: [&str; 7] = [
@@ -96,8 +99,8 @@ struct Finish {
 }
 
 impl Finish {
-    // Ignore non-RGB choices here as well as at the input boundary. An unset
-    // pair keeps the seed’s normal appearance, including upstream gold twins.
+    // Ignore non-RGB choices here as well as at the input boundary. The
+    // placement pass handles unpainted junk pots when a pot palette is active.
     fn get(picks: &crate::colors::Picks, group: &str, category: Category) -> Option<Self> {
         let colors =
             [false, true].map(
@@ -192,6 +195,42 @@ fn actor_name(source: &str, style: Finish) -> String {
     }
 }
 
+// ModelInfo, GameActorInfo and ActorInfo all participate in loading material
+// animations. Give the private project and clip the same names at every layer.
+fn remap_material_animation(node: &mut Node, project: &str, clip: &str, style: Finish) {
+    let new_project = actor_name(project, style);
+    let new_clip = actor_name(clip, style);
+    let remap = |path: &str| path.replace(project, &new_project).replace(clip, &new_clip);
+    if let Some(name) = node.get(crate::soul_model::FMAB_ROW).and_then(Node::as_str) {
+        node.set(crate::soul_model::FMAB_ROW, Node::Str(remap(name)));
+    }
+    if let Some(variants) = node.get_mut(rows::VARIATION).and_then(Node::as_arr_mut) {
+        for variant in variants {
+            if let Some(path) = variant.get("Fmab").and_then(Node::as_str) {
+                variant.set("Fmab", Node::Str(remap(path)));
+            }
+        }
+    }
+}
+
+fn remap_animation_resource(node: &mut Node, source: &str, target: &str) {
+    if let Some(resources) = node.get_mut("AnimationResources").and_then(Node::as_arr_mut) {
+        for resource in resources {
+            if resource.get("ModelProjectName").and_then(Node::as_str) == Some(source) {
+                resource.set("ModelProjectName", Node::Str(target.to_string()));
+            }
+        }
+    }
+}
+
+fn material_animation(fmdb: &str) -> Option<(&'static str, &'static str)> {
+    match fmdb {
+        "Obj_TBox_A_02" => Some((LARGE_CHEST_ANIM, LARGE_CHEST_CLIP)),
+        FLYING => Some((FLYING, FLYING_CLIP)),
+        _ => None,
+    }
+}
+
 /// Resolve each selected category to the actual built actor by scene and hash.
 /// No variant is generated unless a shuffled container uses a selected color.
 pub(crate) fn stage(
@@ -207,6 +246,12 @@ pub(crate) fn stage(
     // Key by both scene and placement hash so alternate appearances of the
     // same location can be resolved against the correct built scene.
     let mut maps = BTreeMap::<&str, BTreeMap<u64, (Option<Kind>, Finish)>>::new();
+    let pot_palette = Category::ALL.into_iter().any(|category| Finish::get(picks, "pot", category).is_some());
+    let twin_by_location: BTreeMap<_, _> = twins
+        .spots
+        .iter()
+        .map(|spot| ((spot.file.as_str(), spot.hash), spot))
+        .collect();
     for target in targets {
         let group = match target.kind {
             Kind::Pot | Kind::Flying => "pot",
@@ -220,8 +265,18 @@ pub(crate) fn stage(
             .pots
             .get(&target.name)
             .is_some_and(|loc| chest_size::major(item, &chest_size::at(loc), ctx));
-        if let Some(style) = Finish::get(picks, group, category(item, major)) {
-            for file in &target.files {
+        let category = category(item, major);
+        let picked = Finish::get(picks, group, category);
+        for file in &target.files {
+            // An unset Other items pot uses its original clay when pot cosmetics
+            // are active. Replace only the twin's appearance so reward tracking
+            // and the original pot that returns after collection stay intact.
+            let style = picked.or_else(|| {
+                (pot_palette && group == "pot" && category == Category::Junk
+                    && twin_by_location.contains_key(&(file.as_str(), target.hash)))
+                    .then_some(Finish { category, colors: [None, None] })
+            });
+            if let Some(style) = style {
                 maps.entry(file)
                     .or_default()
                     .insert(target.hash, (Some(target.kind), style));
@@ -246,13 +301,6 @@ pub(crate) fn stage(
             }
         }
     }
-    // A twin holds the reward until collected. Its original counterpart keeps
-    // the stock appearance when it returns after collection.
-    let twin_by_location: BTreeMap<_, _> = twins
-        .spots
-        .iter()
-        .map(|spot| ((spot.file.as_str(), spot.hash), spot))
-        .collect();
     let mut staged = Staged::default();
     let mut variants = BTreeSet::new();
     let work = work.to_path_buf();
@@ -311,7 +359,7 @@ pub(crate) fn stage(
     };
     for (source, style, is_twin) in variants {
         let actor = styled_actor_name(&source, style, is_twin);
-        let (project, fmdb) = stage_variant(
+        let (project, fmdb, material) = stage_variant(
             rf,
             &mut staged,
             &source,
@@ -319,12 +367,12 @@ pub(crate) fn stage(
             style,
             if is_twin { &deaths } else { &[] },
         )?;
-        rows_to_clone.push((source, actor, project, fmdb, is_twin));
+        rows_to_clone.push((source, actor, project, fmdb, is_twin, style, material));
     }
     for table in [rows::ACTOR_INFO, rows::GAME_ACTOR_INFO] {
         staging::edit_staged(rf, &mut staged.outputs, &work, table, true, |raw| {
             let mut byml = Byml::parse(raw)?;
-            for (source, actor, project, fmdb, is_twin) in &rows_to_clone {
+            for (source, actor, project, fmdb, is_twin, style, material) in &rows_to_clone {
                 let Some(mut row) = rows::find(&byml, source).cloned() else {
                     if table == rows::GAME_ACTOR_INFO {
                         continue;
@@ -338,22 +386,18 @@ pub(crate) fn stage(
                     let original = value(&row, "ModelProjectName")?.to_string();
                     row.set("ModelProjectName", Node::Str(project.clone()));
                     row.set("FmdbName", Node::Str(fmdb.clone()));
-                    if let Some(resources) =
-                        row.get_mut("AnimationResources").and_then(Node::as_arr_mut)
-                    {
-                        for resource in resources {
-                            if resource.get("ModelProjectName").and_then(Node::as_str)
-                                == Some(original.as_str())
-                            {
-                                resource.set("ModelProjectName", Node::Str(project.clone()));
-                            }
-                        }
+                    remap_animation_resource(&mut row, &original, project);
+                    if let Some((anim, _)) = material {
+                        remap_animation_resource(&mut row, anim, &actor_name(anim, *style));
                     }
                 } else {
                     row.remove("IsBakeCaster");
                     if *is_twin {
                         row.remove(rows::RESPAWN);
                     }
+                }
+                if let Some((anim, clip)) = material {
+                    remap_material_animation(&mut row, anim, clip, *style);
                 }
                 rows::insert(&mut byml, row)?;
             }
@@ -363,7 +407,7 @@ pub(crate) fn stage(
     use crate::pickup_pack::tag::{TAG, Table};
     staging::edit_staged(rf, &mut staged.outputs, &work, TAG, true, |raw| {
         let mut table = Table::parse(raw)?;
-        for (source, actor, _, _, _) in &rows_to_clone {
+        for (source, actor, ..) in &rows_to_clone {
             let tags = table.tags_of(source);
             if !tags.is_empty() {
                 table.insert(actor, &tags)?;
@@ -395,7 +439,7 @@ fn stage_variant(
     actor: &str,
     style: Finish,
     deaths: &[sarc::Entry],
-) -> Res<(String, String)> {
+) -> Res<(String, String, Option<(&'static str, &'static str)>)> {
     let pack = |name| format!("Pack/Actor/{name}.pack.zs");
     let actor_param = |name| format!("Actor/{name}.engine__actor__ActorParam.bgyml");
     let original = actor_param(source);
@@ -445,7 +489,12 @@ fn stage_variant(
         .and_then(Node::as_str)
         .unwrap_or(&old_project)
         .to_string();
-    let project = if flying {
+    // An unpainted twin can share the original meshes and textures outright.
+    // It still needs its own actor pack to retain the shuffled reward lifecycle.
+    let painted = style.colors.iter().any(Option::is_some);
+    let project = if !painted {
+        old_project.clone()
+    } else if flying {
         format!("Enemy_Flyin{}Pot", code(style))
     } else if chest {
         let mut name = actor_name(&old_project, style);
@@ -460,21 +509,23 @@ fn stage_variant(
             style,
         )
     };
-    if flying {
-        let variants = model
-            .root
-            .get_mut("ModelVariationAnims")
-            .and_then(Node::as_arr_mut)
-            .ok_or(Error::Format(
-                "flying pot texture: missing material animation",
-            ))?;
-        for variant in variants {
-            let new_ref = value(variant, "Fmab")?.replace(
-                &format!("/{FLYING}/output/"),
-                &format!("/{project}/output/"),
-            );
-            variant.set("Fmab", Node::Str(new_ref));
-        }
+    let material = material_animation(&model_name);
+    if let Some((anim, clip)) = material {
+        remap_material_animation(&mut model.root, anim, clip, style);
+    }
+    if model_name == "Obj_TBox_A_02" {
+        // The large chest's animation component preloads a separate project.
+        // The NoBake actor inherits this same component from the regular chest.
+        let file = format!("Component/AnimationParam/{model_name}.engine__component__AnimationParam.bgyml");
+        let mut params = read_entry(&files, &file)?;
+        remap_animation_resource(&mut params.root, LARGE_CHEST_ANIM, &actor_name(LARGE_CHEST_ANIM, style));
+        remap_animation_resource(&mut params.root, &old_project, &project);
+        let new_file = format!("Component/AnimationParam/{actor}.engine__component__AnimationParam.bgyml");
+        let bytes = params.write()?;
+        let old_len = sarc::get(&files, &file).unwrap().data.len();
+        staged.peers.insert(new_file.clone(), (file, old_len, bytes.len()));
+        components.set("AnimationRef", Node::Str(format!("?{new_file}")));
+        sarc::set(&mut files, &new_file, bytes);
     }
     let destruction_path = match components.get("DestructionRef").and_then(Node::as_str) {
         Some(path) => Some(path.trim_start_matches('?').to_string()),
@@ -484,15 +535,11 @@ fn stage_variant(
         ),
         None => None,
     };
-    // Chest and crate meshes need distinct names so a loaded stock mesh
-    // cannot be resolved in place of a custom one.
-    let unique_model = chest || source.starts_with("Obj_BrokenBox_");
+    // A room can load stock, gold and several custom finishes of one pot
+    // model together. Give each finish a private mesh name as well as a private
+    // project so the model cache cannot reuse a differently coloured mesh.
     let rename_model = |name: &str| {
-        if unique_model {
-            actor_name(name, style)
-        } else {
-            name.to_string()
-        }
+        if painted { actor_name(name, style) } else { name.to_string() }
     };
     let new_model_name = rename_model(&model_name);
     let mut models = vec![(
@@ -536,21 +583,7 @@ fn stage_variant(
             new_fmdb,
         ));
     }
-    let chest_anim = "Obj_TBox_A_02_Animation";
-    let colored_anim = actor_name(chest_anim, style);
-    for (key, folder, file, suffix, params, _, model_project, model_name, new_name) in &mut models {
-        if model_name == "Obj_TBox_A_02" {
-            if let Some(variants) = params
-                .root
-                .get_mut("ModelVariationAnims")
-                .and_then(Node::as_arr_mut)
-            {
-                for variant in variants {
-                    let path = value(variant, "Fmab")?.replace(chest_anim, &colored_anim);
-                    variant.set("Fmab", Node::Str(path));
-                }
-            }
-        }
+    for (key, folder, file, suffix, params, _, model_project, _, new_name) in &mut models {
         let new_file = format!("{folder}/{actor}.engine__component__{suffix}.bgyml");
         params
             .root
@@ -593,6 +626,9 @@ fn stage_variant(
     entry.data = bytes;
     let out = staging::rewrite(rf, &pack(source), |_| sarc::write(&files))?;
     staged.clone_resource(out, pack(actor));
+    if !painted {
+        return Ok((project, new_model_name, None));
+    }
 
     // Intact and fractured meshes can reference the same albedo. Stage each
     // cloned model and texture once even if several packs point to it.
@@ -634,6 +670,8 @@ fn stage_variant(
     // The large chest's material animation switches between two albedos,
     // so both frames must reference the custom textures.
     if model_name == "Obj_TBox_A_02" {
+        let chest_anim = LARGE_CHEST_ANIM;
+        let colored_anim = actor_name(chest_anim, style);
         let path = format!("Model/{colored_anim}.anim.bfres.zs");
         if !staged.peers.contains_key(&path) {
             let a = stage_texture(rf, staged, "Mt_Obj_TBox_A_02_Alb.00", style)?;
@@ -641,6 +679,7 @@ fn stage_variant(
             let out = staging::rewrite(rf, &format!("Model/{chest_anim}.anim.bfres.zs"), |raw| {
                 let mut bytes = raw.to_vec();
                 checked_rename(&mut bytes, chest_anim, &colored_anim)?;
+                checked_rename(&mut bytes, LARGE_CHEST_CLIP, &actor_name(LARGE_CHEST_CLIP, style))?;
                 checked_rename(&mut bytes, "Mt_Obj_TBox_A_02_Alb.00", &a)?;
                 checked_rename(&mut bytes, "Mt_Obj_TBox_A_02_Alb.01", &b)?;
                 Ok(bytes)
@@ -665,6 +704,9 @@ fn stage_variant(
         let out = staging::rewrite(rf, &stock_file, |raw| {
             let mut bytes = raw.to_vec();
             checked_rename(&mut bytes, &stock_animation, &animation)?;
+            if flying {
+                checked_rename(&mut bytes, FLYING_CLIP, &actor_name(FLYING_CLIP, style))?;
+            }
             for (source, target) in &albedos {
                 checked_rename(&mut bytes, source, target)?;
             }
@@ -672,7 +714,7 @@ fn stage_variant(
         })?;
         staged.clone_resource(out, animation_file);
     }
-    Ok((project, new_model_name))
+    Ok((project, new_model_name, material))
 }
 
 fn variant_project(source: &str, id: char, style: Finish) -> String {
@@ -813,6 +855,53 @@ mod tests {
             )
             .unwrap_or_else(|e| panic!("{source}: {e}"));
         }
+        // Check actual resource bindings as a successful asset build alone
+        // cannot catch a large chest that still preloads the stock animation.
+        let load = |rf: &mut Romfs, path: &str| {
+            let out = staged.outputs.iter().find(|out| out.path == path).unwrap_or_else(|| panic!("missing {path}"));
+            rf.zs.decompress(&out.z).unwrap()
+        };
+        for source in ["Obj_TBox_A_02", "Obj_TBox_A_02_NoBake", "Enemy_FlyingPot_IceCavern"] {
+            let actor = actor_name(source, finish);
+            let pack = sarc::parse(&load(&mut rf, &format!("Pack/Actor/{actor}.pack.zs"))).unwrap();
+            let (animation, clip) = if is_chest(source) {
+                (LARGE_CHEST_ANIM, LARGE_CHEST_CLIP)
+            } else {
+                (FLYING, FLYING_CLIP)
+            };
+            let project = actor_name(animation, finish);
+            let clip = actor_name(clip, finish);
+            if is_chest(source) {
+                let params = read_entry(&pack, &format!("Component/AnimationParam/{actor}.engine__component__AnimationParam.bgyml")).unwrap();
+                let resources = params.root.get("AnimationResources").unwrap().as_arr().unwrap();
+                assert!(resources.iter().any(|r| value(r, "ModelProjectName").ok() == Some(project.as_str())));
+            }
+            let model = read_entry(&pack, &format!("Component/ModelInfo/{actor}.engine__component__ModelInfo.bgyml")).unwrap();
+            let variants = model.root.get(rows::VARIATION).unwrap().as_arr().unwrap();
+            assert!(variants.iter().all(|v| value(v, "Fmab").unwrap().ends_with(&format!("/{clip}.fmab"))));
+            let raw = load(&mut rf, &format!("Model/{project}.anim.bfres.zs"));
+            assert!(raw.windows(clip.len()).any(|b| b == clip.as_bytes()));
+            if is_chest(source) {
+                for frame in ["00", "01"] {
+                    let texture = format!("Mt_Obj_TBox_J_02_Alb.{frame}");
+                    assert!(raw.windows(texture.len()).any(|b| b == texture.as_bytes()));
+                }
+            }
+        }
+        let _ = load(&mut rf, "Model/Obj_PotJ8.Obj_Pot_J_08.bfres.zs");
+        // The unpainted junk twin has private gameplay parameters and uses the
+        // exact stock project and mesh, so there is no gold albedo to load.
+        let mut unpainted = Staged::default();
+        let junk = Finish { category: Category::Junk, colors: [None, None] };
+        let actor = styled_actor_name("Obj_Pot_A_02", junk, true);
+        let deaths = twin::pack::deaths(&mut rf).unwrap();
+        let (project, fmdb, _) = stage_variant(&mut rf, &mut unpainted, "Obj_Pot_A_02", &actor, junk, &deaths).unwrap();
+        assert_eq!((project.as_str(), fmdb.as_str()), ("Obj_Pot_A", "Obj_Pot_A_02"));
+        assert_eq!(unpainted.outputs.len(), 1);
+        let pack = sarc::parse(&rf.zs.decompress(&unpainted.outputs[0].z).unwrap()).unwrap();
+        let params = read_entry(&pack, &format!("Actor/{actor}.engine__actor__ActorParam.bgyml")).unwrap();
+        assert_eq!(value(params.root.get("Components").unwrap(), twin::pack::SETTING).unwrap(), twin::pack::ALWAYS);
+
         let mut table = rsizetable::load(&mut rf).unwrap();
         staged.grow(&mut rf, &mut table).unwrap();
         for out in &staged.outputs {

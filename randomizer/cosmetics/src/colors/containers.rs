@@ -68,8 +68,8 @@ pub fn is_part(id: &str) -> bool {
     })
 }
 
-/// Colors from the original container designs. Other rewards keep the seed's
-/// stock appearance, including the upstream gold twins where applicable.
+/// Colors from the original container designs. Other rewards have no default
+/// tint. With pot cosmetics active, this lets junk pots use their original clay.
 pub fn default_color(group: &str, category: Category, accent: bool) -> Option<[u8; 3]> {
     const IVORY: [u8; 3] = [255, 244, 211];
     const CHARCOAL: [u8; 3] = [54, 59, 68];
