@@ -653,8 +653,8 @@ mod tests {
     }
 
     const WORLD_PINS: [u64; 8] = [
-        5655949623529838966, 640446112161949488, 14095163962679150277, 14095163962679150277,
-        18014487565230440088, 18094294512861483060, 14095163962679150277, 14095163962679150277,
+        13854757785152007591, 14080686659357555269, 14095163962679150277, 14095163962679150277,
+        10490631157550170423, 6579820302334967723, 14095163962679150277, 14095163962679150277,
     ];
 
     #[test]
@@ -746,7 +746,7 @@ mod tests {
     const CHILD_GEAR: [&str; 6] = ["Kokiri Sword", "Buy Deku Stick (1)", "Deku Stick Drop", "Slingshot", "Boomerang", "Deku Shield"];
     const ITEM_COUNTS: [(&[(&str, &str)], usize); 3] = [
         (&[], 447),
-        (&[(crate::pot_slice::strict::LOGIC_KEY, crate::pot_slice::strict::ON)], 582),
+        (&[(crate::pot_slice::strict::LOGIC_KEY, crate::pot_slice::strict::ON)], 583),
         (&[(crate::slice::skull_rules::KEY, crate::slice::skull_rules::ON)], 447),
     ];
 

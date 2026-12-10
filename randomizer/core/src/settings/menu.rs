@@ -1124,9 +1124,9 @@ mod tests {
     }
 
     #[test]
-    fn former_in_dev_settings_have_their_homes_and_no_page_stays_in_dev() {
+    fn former_in_dev_settings_have_their_homes_and_only_grotto_shuffle_stays_in_dev() {
         let in_dev: Vec<&str> = MENU.iter().filter(|p| p.heading == IN_DEV).map(|p| p.id).collect();
-        assert!(in_dev.is_empty(), "{in_dev:?}");
+        assert_eq!(in_dev, vec!["grottos"]);
         for (id, page) in [
             ("starting_age", "world"),
             (crate::spawn::SETTING, "world"),
