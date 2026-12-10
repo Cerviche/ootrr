@@ -44,8 +44,7 @@ pub fn color_parts() -> Json {
             }
         })
         .collect();
-    // Manual slots use the same picker and share strings as other cosmetics.
-    // The UI keeps them out of the random color actions.
+    // Container slots use the existing picker and start locked to the default palette.
     for (kind, group, accent) in colors::containers::GROUPS {
         for category in colors::containers::Category::ALL {
             for (trim, tone) in [(false, "Body"), (true, accent)] {
@@ -53,7 +52,9 @@ pub fn color_parts() -> Json {
                     .with("id", colors::containers::part_id(kind, category, trim).into())
                     .with("group", group.into())
                     .with("label", format!("{} · {tone}", category.label()).into())
-                    .with("manual", Json::Bool(true)));
+                    .with("default_locked", Json::Bool(true))
+                    .with("default_color", colors::containers::default_color(kind, category, trim)
+                        .map(|rgb| colors::Pick::Rgb(rgb).id()).unwrap_or_else(|| "original".to_string()).into()));
             }
         }
     }

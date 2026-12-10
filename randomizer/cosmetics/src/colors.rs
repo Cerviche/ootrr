@@ -98,11 +98,6 @@ pub fn parse_picks(pairs: &[(String, String)]) -> Res<Picks> {
             return Err(E::Msg(format!("colors: there is no part named {k}")));
         }
         let p: Pick = Pick::parse(v).ok_or_else(|| E::Msg(format!("colors: {k} takes original, random or a #rrggbb color, not {v}")))?;
-        // Containers represent fixed reward categories. Their palette must
-        // come from explicit RGB picks, never from a randomized color roll.
-        if containers::is_part(k) && p == Pick::Random {
-            return Err(E::Msg(format!("colors: {k} takes a manually chosen color")));
-        }
         out.insert(k.clone(), p);
     }
     Ok(out)

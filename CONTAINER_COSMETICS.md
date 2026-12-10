@@ -2,7 +2,17 @@
 
 The Cosmetic Editor has **Pots**, **Crates**, and **Chests** groups. Pick a body color and an accent color for each reward category you want to highlight. The accent colors the pot shoulder, the wooden crate crossbeam, or the chest trim. The seven categories are small keys, boss keys, Pieces of Heart, Heart Containers, Gold Skulltula Tokens, major items, and other items.
 
-A container gets a custom appearance only when its location is shuffled and its reward category has a color pick. Reset both picks in a category to use the appearance the seed would otherwise build. Container picks are manual and are carried in cosmetic share strings. Existing share strings retain their original part IDs and meaning. Character-color randomization and build rerolls leave the manual container picks alone.
+A container gets a custom appearance only when its location is shuffled and its reward category has a color pick. The editor starts with the palette below locked. Unlock a slot to include it when you roll colors or enable **Re-roll unlocked parts on every build**. You can still edit a locked color by hand. Resetting a slot restores its palette color. Color share strings preserve custom picks and explicit unlocks.
+
+| Reward | Pot body / shoulder | Crate body / crossbeam | Chest body / trim |
+|---|---|---|---|
+| Small key | Silver / dark blue | Ivory / dark blue | Wood tone / silver |
+| Boss key | Dark blue / gold | Dark blue / ivory | Dark blue / gold |
+| Piece of Heart | Ivory / ruby | Ivory / bright red | Ruby / silver |
+| Heart Container | Ivory / ruby | Bright red / ivory | Ruby / gold |
+| Gold Skulltula Token | Charcoal / ivory | Charcoal / ivory | Charcoal / gold |
+| Major item | Deep purple / charcoal | Deep purple / charcoal | Deep purple / charcoal |
+| Other item | Seed appearance | Seed appearance | Seed appearance |
 
 ## Build behavior
 

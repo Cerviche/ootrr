@@ -130,6 +130,11 @@ function old_picks(o) {
   return out;
 }
 
+// An explicit false survives reload and overrides a container's default lock.
+export function color_locked(cos, part) {
+  return cos.locks?.[part.id] ?? !!part.default_locked;
+}
+
 export function restore_colors(o) {
   const cos = state.cosmetic;
   const known = new Set(((state.info && state.info.color_parts) || []).map((p) => p.id));
@@ -148,21 +153,25 @@ export function restore_colors(o) {
     for (const [k, v] of Object.entries(o.parts).slice(0, known.size)) if (known.has(k) && typeof v === "string" && PICK.test(v)) cos.parts[k] = v;
   }
   if (o.locks && typeof o.locks === "object") {
-    for (const [k, v] of Object.entries(o.locks).slice(0, known.size)) if (known.has(k) && v === true) cos.locks[k] = true;
+    for (const [k, v] of Object.entries(o.locks).slice(0, known.size)) if (known.has(k) && typeof v === "boolean") cos.locks[k] = v;
   }
 }
 
 export function color_request(cos) {
   const parts = cos.parts || {};
   const out = {};
+  const available = (state.info && state.info.color_parts) || [];
   if (cos.reroll) {
-    // Container colors are explicit picks even when character colors reroll.
-    for (const p of (state.info && state.info.color_parts) || []) {
-      if (p.manual && /^#[0-9a-f]{6}$/i.test(parts[p.id] || "")) out[p.id] = parts[p.id];
+    for (const p of available) {
+      if (color_locked(cos, p)) out[p.id] = parts[p.id] || p.default_color || "original";
+      // The seed build resolves container colors before the other cosmetics.
+      else if (p.default_locked) out[p.id] = "random";
     }
-    for (const [k, v] of Object.entries(cos.locks || {})) if (v) out[k] = parts[k] || "original";
     return { colors: cos.style === "shared" ? "shared" : "random", color_parts: out };
   }
-  for (const [k, v] of Object.entries(parts)) if (PICK.test(v)) out[k] = v;
+  for (const p of available) {
+    const pick = parts[p.id] || p.default_color;
+    if (PICK.test(pick || "")) out[p.id] = pick;
+  }
   return { colors: Object.keys(out).length ? "custom" : "off", color_parts: out };
 }

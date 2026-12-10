@@ -67,3 +67,46 @@ pub fn is_part(id: &str) -> bool {
         })
     })
 }
+
+/// Colors from the original container designs. Other rewards keep the seed's
+/// stock appearance, including the upstream gold twins where applicable.
+pub fn default_color(group: &str, category: Category, accent: bool) -> Option<[u8; 3]> {
+    const IVORY: [u8; 3] = [255, 244, 211];
+    const CHARCOAL: [u8; 3] = [54, 59, 68];
+    const BLUE: [u8; 3] = [43, 90, 160];
+    const PURPLE: [u8; 3] = [154, 85, 211];
+    const GOLD: [u8; 3] = [255, 211, 147];
+    const SILVER: [u8; 3] = [234, 243, 255];
+    const RUBY: [u8; 3] = [217, 38, 59];
+    const RED: [u8; 3] = [255, 57, 74];
+    let pair = match (group, category) {
+        (_, Category::Junk) => return None,
+        ("crate" | "pot", Category::Skull) => [CHARCOAL, IVORY],
+        ("crate", Category::SmallKey) => [IVORY, BLUE],
+        ("pot", Category::SmallKey) => [SILVER, BLUE],
+        ("crate", Category::BossKey) => [BLUE, IVORY],
+        ("pot", Category::BossKey) => [BLUE, GOLD],
+        ("crate", Category::Piece) => [IVORY, RED],
+        ("pot", Category::Piece | Category::Heart) => [IVORY, RUBY],
+        ("crate", Category::Heart) => [RED, IVORY],
+        ("crate" | "pot", Category::Major) => [PURPLE, CHARCOAL],
+        (_, Category::SmallKey) => [[251, 220, 175], SILVER],
+        (_, Category::BossKey) => [BLUE, GOLD],
+        (_, Category::Piece) => [RUBY, SILVER],
+        (_, Category::Heart) => [RUBY, GOLD],
+        (_, Category::Skull) => [CHARCOAL, GOLD],
+        (_, Category::Major) => [PURPLE, CHARCOAL],
+    };
+    Some(pair[usize::from(accent)])
+}
+
+/// Uses the same seed and shared hue as the regular color editor.
+pub fn roll(style: super::Colors, seed: &str, id: &str) -> [u8; 3] {
+    use crate::rng::Rng;
+    if style == super::Colors::Shared {
+        let base = super::roll(&mut Rng::from_text(&format!("{seed} colors shared")));
+        super::shade_of(base, &mut Rng::from_text(&format!("{seed} colors shade {id}")))
+    } else {
+        super::part_roll(seed, id)
+    }
+}
