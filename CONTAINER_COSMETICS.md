@@ -2,7 +2,7 @@
 
 The Cosmetic Editor has **Pots**, **Crates**, and **Chests** groups. Pick a body color and an accent color for each reward category you want to highlight. The accent colors the pot shoulder, the wooden crate crossbeam, or the chest trim. The seven categories are small keys, boss keys, Pieces of Heart, Heart Containers, Gold Skulltula Tokens, major items, and other items.
 
-A shuffled container uses its reward category’s selected colours. With a pot palette active, shuffled pots containing Other items use their original clay when both Other items slots are unset. The editor starts with the palette below locked. Unlock a slot to include it when you roll colors or enable **Re-roll unlocked parts on every build**. You can still edit a locked color by hand. Resetting a slot restores its palette color. Color share strings preserve custom picks and explicit unlocks.
+A shuffled container uses its reward category’s selected colours. With a pot palette active, shuffled pots use their original clay whenever their reward category has no selected colours. With no pot palette, the upstream gold appearance applies. The editor starts with the palette below locked. Unlock a slot to include it when you roll colors or enable **Re-roll unlocked parts on every build**. You can still edit a locked color by hand. Resetting a slot restores its palette color. Color share strings preserve custom picks and explicit unlocks.
 
 | Reward | Pot body / shoulder | Crate body / crossbeam | Chest body / trim |
 |---|---|---|---|

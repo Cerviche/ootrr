@@ -246,12 +246,27 @@ pub(crate) fn stage(
     // Key by both scene and placement hash so alternate appearances of the
     // same location can be resolved against the correct built scene.
     let mut maps = BTreeMap::<&str, BTreeMap<u64, (Option<Kind>, Finish)>>::new();
-    let pot_palette = Category::ALL.into_iter().any(|category| Finish::get(picks, "pot", category).is_some());
+    let pot_palette = Category::ALL.into_iter().any(|category| {
+        [false, true].into_iter().any(|accent| picks.contains_key(&part_id("pot", category, accent)))
+    });
     let twin_by_location: BTreeMap<_, _> = twins
         .spots
         .iter()
         .map(|spot| ((spot.file.as_str(), spot.hash), spot))
         .collect();
+    if pot_palette {
+        // The twin plan is the source of truth for every shuffled pot that
+        // would render gold. Start those placements at stock clay, including
+        // categories with no manual colour, then layer selected finishes below.
+        // The original actor and the flag and pickup links remain untouched.
+        let original = Finish { category: Category::Junk, colors: [None, None] };
+        for spot in &twins.spots {
+            if Kind::Pot.gyaml(spot.kind.from) {
+                maps.entry(spot.file.as_str()).or_default()
+                    .insert(spot.hash, (Some(Kind::Pot), original));
+            }
+        }
+    }
     for target in targets {
         let group = match target.kind {
             Kind::Pot | Kind::Flying => "pot",
@@ -265,18 +280,8 @@ pub(crate) fn stage(
             .pots
             .get(&target.name)
             .is_some_and(|loc| chest_size::major(item, &chest_size::at(loc), ctx));
-        let category = category(item, major);
-        let picked = Finish::get(picks, group, category);
-        for file in &target.files {
-            // An unset Other items pot uses its original clay when pot cosmetics
-            // are active. Replace only the twin's appearance so reward tracking
-            // and the original pot that returns after collection stay intact.
-            let style = picked.or_else(|| {
-                (pot_palette && group == "pot" && category == Category::Junk
-                    && twin_by_location.contains_key(&(file.as_str(), target.hash)))
-                    .then_some(Finish { category, colors: [None, None] })
-            });
-            if let Some(style) = style {
+        if let Some(style) = Finish::get(picks, group, category(item, major)) {
+            for file in &target.files {
                 maps.entry(file)
                     .or_default()
                     .insert(target.hash, (Some(target.kind), style));
@@ -422,6 +427,9 @@ pub(crate) fn stage(
 // its own actor pack so it retains the upstream breakable lifecycle.
 fn styled_actor_name(source: &str, style: Finish, is_twin: bool) -> String {
     let name = actor_name(source, style);
+    if is_twin && style.colors == [None, None] {
+        return format!("{source}_ClayTwin");
+    }
     if is_twin {
         format!("{name}_Twin")
     } else {
