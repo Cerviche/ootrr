@@ -248,12 +248,17 @@ struct Slots {
     hide: (u16, u16),
 }
 
-/// The question, the answer switch and the map change, returning the question.
-fn offer(f: &mut Flow, s: &Slots, label: &str, to: (&str, &str), stay: u16) -> Res<u16> {
+/// The question, the answer switch and the map change, returning the question. A trip out of
+/// the map of boss `fight`'s room first undoes a fight left unfinished
+/// (crate::boss_shuffle::arena::undo_fight).
+fn offer(f: &mut Flow, s: &Slots, label: &str, to: (&str, &str), stay: u16, fight: Option<usize>) -> Res<u16> {
     let go: u16 = push(f, Kind::Action { next: NONE, actor: s.warp.0, act: s.warp.1, params: Some(warp(to.0, to.1)) })?;
     let hide: u16 = push(f, Kind::Action { next: go, actor: s.hide.0, act: s.hide.1, params: None })?;
     let stop: u16 = push(f, Kind::Action { next: hide, actor: s.stop.0, act: s.stop.1, params: None })?;
-    let leave: u16 = push(f, Kind::Action { next: stop, actor: s.leave.0, act: s.leave.1, params: None })?;
+    let mut leave: u16 = push(f, Kind::Action { next: stop, actor: s.leave.0, act: s.leave.1, params: None })?;
+    if let Some(b) = fight {
+        leave = crate::boss_shuffle::arena::undo_fight(f, b, false, leave)?;
+    }
     let pick: u16 = push(f, Kind::Switch { actor: s.choice.0, query: s.choice.1, cases: two(leave, stay), params: None })?;
     push(f, Kind::Action { next: pick, actor: s.talk.0, act: s.talk.1, params: Some(talk(label)) })
 }
@@ -300,8 +305,8 @@ pub fn patch_flow_to(b: &mut Bf, mode: Mode, homes: &Homes) -> Res<usize> {
     };
     let mut tail: u16 = stay;
     if mode == Mode::Everywhere {
-        let kid: u16 = offer(f, &s, ASK_CHILD, homes.child, stay)?;
-        let adult: u16 = offer(f, &s, ASK_ADULT, homes.adult, stay)?;
+        let kid: u16 = offer(f, &s, ASK_CHILD, homes.child, stay, None)?;
+        let adult: u16 = offer(f, &s, ASK_ADULT, homes.adult, stay, None)?;
         tail = push(f, Kind::Switch { actor: s.child.0, query: s.child.1, cases: two(kid, adult), params: None })?;
         for m in STAY.iter().rev() {
             tail = is_map(f, &s, m, stay, tail)?;
@@ -310,7 +315,8 @@ pub fn patch_flow_to(b: &mut Bf, mode: Mode, homes: &Homes) -> Res<usize> {
     let mut asked: Vec<(&str, u16)> = Vec::new();
     for (_, banc, start) in DUNGEONS {
         if !asked.iter().any(|(b, _)| *b == banc) {
-            let q: u16 = offer(f, &s, ASK_DUNGEON, (banc, start), stay)?;
+            let fight: Option<usize> = crate::boss_shuffle::BOSSES.iter().position(|b| b.map == banc);
+            let q: u16 = offer(f, &s, ASK_DUNGEON, (banc, start), stay, fight)?;
             asked.push((banc, q));
         }
     }
