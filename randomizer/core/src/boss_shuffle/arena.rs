@@ -220,7 +220,7 @@ pub fn undo_fight(f: &mut Flow, b: usize, moved: bool, next: u16) -> Res<u16> {
         tail = add(f, Kind::Action { next: tail, actor: set.0, act: set.1, params: clear(&flag(a.tag, 1)) })?;
         let is: (u16, u16) = query_slot(f, DATA, "EventQueryIsGameDataBool")?;
         let read = |k: usize| cont(vec![("Index", Val::Int(-1)), ("GameDataName", Val::Str(flag(a.tag, k)))]);
-        tail = add(f, Kind::Switch { actor: is.0, query: is.1, cases: vec![Case { val: 0, ev: tail }, Case { val: 1, ev: next }], params: Some(read(2)) })?;
+        tail = add(f, Kind::Switch { actor: is.0, query: is.1, cases: vec![Case { val: 0, ev: next }, Case { val: 1, ev: tail }], params: Some(read(2)) })?;
         (is, read(1))
     } else {
         let back: (u16, u16) = slot(f, STEPS, ROLLBACK)?;
@@ -235,7 +235,8 @@ pub fn undo_fight(f: &mut Flow, b: usize, moved: bool, next: u16) -> Res<u16> {
         let q: Cont = cont(vec![("Index", Val::Int(-1)), ("GameDataName", Val::Str(format!("Step_{}", a.quest))), ("Value", Val::Str(a.steps[1].to_string()))]);
         (query_slot(f, DATA, "EventQueryIsGameDataEnum")?, q)
     };
-    add(f, Kind::Switch { actor: ask.0, query: ask.1, cases: vec![Case { val: 0, ev: next }, Case { val: 1, ev: tail }], params: Some(params) })
+    // A game data query answers 0 for true and 1 for false.
+    add(f, Kind::Switch { actor: ask.0, query: ask.1, cases: vec![Case { val: 0, ev: tail }, Case { val: 1, ev: next }], params: Some(params) })
 }
 
 fn add(f: &mut Flow, kind: Kind) -> Res<u16> {
