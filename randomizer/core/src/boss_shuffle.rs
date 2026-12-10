@@ -604,6 +604,34 @@ pub fn patch_doors(b: &mut Bf, p: &Pairing) -> Res<()> {
     Ok(())
 }
 
+/// Behind every boss door, once it opens, a fight Link left unfinished is undone
+/// (arena::undo_fight): each boss in its own room by its quest, and each boss in `moved` by its
+/// arena flags. Navi's trip lets Link leave a fight before the kill, which left the boss gone for
+/// good. The undo cannot run on the trip itself: clearing the flags while Link stands in the
+/// arena brings back the trigger that starts the fight, which then fires under him before the map
+/// changes. At the door, outside the room, a fight still marked as underway is always one left.
+pub fn patch_door_undo(b: &mut Bf, moved: &[usize]) -> Res<()> {
+    let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == FLOW).ok_or(E::Format("boss shuffle: the boss door flow is missing"))?;
+    crate::qol::navi_return::system_actor(f, "ChallengeSystemActor")?;
+    let cuts: Vec<u16> = ENTRIES.iter().map(|e| cut(f, e)).collect::<Res<_>>()?;
+    for c in cuts {
+        let Kind::Action { next: rest, .. } = f.events[usize::from(c)].kind else {
+            return Err(E::Format("boss shuffle: the wait after the door opens is not an action"));
+        };
+        let mut head: u16 = rest;
+        for d in (0..8).rev() {
+            head = arena::undo_fight(f, d, false, head)?;
+        }
+        for d in moved.iter().rev() {
+            head = arena::undo_fight(f, *d, true, head)?;
+        }
+        if let Kind::Action { next, .. } = &mut f.events[usize::from(c)].kind {
+            *next = head;
+        }
+    }
+    Ok(())
+}
+
 pub fn patch_endings(b: &mut Bf) -> Res<()> {
     let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == crate::story_skip::ENDING_FLOW).ok_or(E::Format("boss shuffle: the dungeon ending flow is missing"))?;
     let set: (u16, u16) = slot(f, "GameDataActor", "EventTriggerSetGameDataInt")?;
@@ -706,9 +734,7 @@ pub fn patch_navi(b: &mut Bf, p: &Pairing) -> Res<()> {
         }
         let (_, banc, start) = nr::DUNGEONS.iter().find(|x| x.0 == BOSSES[d].map).copied().ok_or_else(|| E::Msg(format!("boss shuffle: Return with Navi has no start for {}", BOSSES[d].map)))?;
         let go: u16 = push(f, Kind::Action { next: NONE, actor: k.go.0, act: k.go.1, params: Some(nr::warp(banc, start)) })?;
-        // After the leave: leaving the fight's safety section puts back the flags it began with.
-        let undo: u16 = arena::undo_fight(f, t, true, go)?;
-        let leave: u16 = push(f, Kind::Action { next: undo, actor: k.leave.0, act: k.leave.1, params: None })?;
+        let leave: u16 = push(f, Kind::Action { next: go, actor: k.leave.0, act: k.leave.1, params: None })?;
         let clear: u16 = push(f, Kind::Action { next: leave, actor: k.set_int.0, act: k.set_int.1, params: Some(int(0)) })?;
         let pick: u16 = push(f, Kind::Switch { actor: choice.0, query: choice.1, cases: vec![Case { val: 0, ev: clear }, Case { val: 1, ev: stay }], params: None })?;
         let ask: u16 = push(f, Kind::Action { next: pick, actor: talk.0, act: talk.1, params: Some(nr::talk(nr::ASK_DUNGEON)) })?;

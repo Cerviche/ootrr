@@ -200,14 +200,13 @@ pub fn done_exp(tag: &str) -> String {
     exp(tag, Ask::Equal, 3)
 }
 
-/// Events of a trip out of boss `b`'s room, run before it (`next`) to undo a fight Link leaves
-/// unfinished. A boss fight shuts its room, but Navi's trip leaves the game's safety section, so
-/// Link could leave mid-fight; the quest then stayed on the fight's step with the appearance's
-/// flags set, which skip the appearance and keep the boss from showing again (Twinrova). When the
-/// fight is underway, its quest goes back to the step before it (with `moved`, the arena's Met
-/// flag is cleared instead) and the fight's flags are cleared, so the next visit starts it again.
-/// A beaten boss is past the fight's step (or, moved, has its Dead flag) and is left alone. Returns
-/// the first event.
+/// Events that undo boss `b`'s fight when it is underway, then go on to `next`: its quest goes
+/// back to the step before the fight (with `moved`, the arena's Met flag is cleared instead) and
+/// the fight's flags are cleared, so the room starts it again. A boss fight shuts its room, but
+/// Navi's trip leaves the game's safety section, so Link can leave before the kill; the quest
+/// then stayed on the fight's step with the appearance's flags set, which keep the boss from
+/// showing again (Twinrova). A beaten boss is past the fight's step (or, moved, has its Dead
+/// flag) and is left alone. Returns the first event.
 pub fn undo_fight(f: &mut Flow, b: usize, moved: bool, next: u16) -> Res<u16> {
     use crate::start_state::{query_slot, slot};
     let a: &Arena = &ARENAS[b];
@@ -218,7 +217,6 @@ pub fn undo_fight(f: &mut Flow, b: usize, moved: bool, next: u16) -> Res<u16> {
         tail = add(f, Kind::Action { next: tail, actor: set.0, act: set.1, params: clear(n) })?;
     }
     let (ask, params): ((u16, u16), Cont) = if moved {
-        // Plain flag reads: the game left the arena's expression false here with Met set.
         tail = add(f, Kind::Action { next: tail, actor: set.0, act: set.1, params: clear(&flag(a.tag, 1)) })?;
         let is: (u16, u16) = query_slot(f, DATA, "EventQueryIsGameDataBool")?;
         let read = |k: usize| cont(vec![("Index", Val::Int(-1)), ("GameDataName", Val::Str(flag(a.tag, k)))]);
