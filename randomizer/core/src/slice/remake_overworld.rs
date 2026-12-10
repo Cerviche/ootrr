@@ -188,14 +188,14 @@ mod tests {
     }
 
     #[test]
-    fn a_child_alone_opens_the_hf_rocks_near_cow_grotto_chest() {
+    fn a_child_alone_cannot_open_the_hf_rocks_near_cow_grotto_chest() {
         let d: Data = Data::load().unwrap();
         let w: World = world(&d).unwrap();
         let g: Vec<ItemId> = vec![w.item("Progressive Strength Upgrade").unwrap(); 3];
         let s: Search = explore(&w, &without(&w, &d, &["Time Travel"]), &g);
         assert!(s.loc_access(w.loc("HF Child Above Drawbridge Wonderitem 1").unwrap()));
         assert!(!s.loc_access(w.loc("HF Deku Scrub Grotto").unwrap()));
-        assert!(s.loc_access(w.loc("HF Rocks Near Cow Grotto Chest").unwrap()));
+        assert!(!s.loc_access(w.loc("HF Rocks Near Cow Grotto Chest").unwrap()), "the fairy note is read as an adult first");
     }
 
     #[test]
