@@ -171,13 +171,6 @@ pub const BOSSES: [Boss; 8] = [
         gate_inside: false,
     },
 ];
-
-/// Every boss door must play the boss door event in each of its states, or the shuffle's warp
-/// (hooked in that event) never runs. The adult temples' boss doors already name it under all four
-/// keys. Spirit's real boss door (8544..., the door out of the Iron Knuckle room) leaves
-/// NomralEvent and OpenChainEvent to the actor's plain defaults, and the Twinrova room module
-/// unlocks it (LockPlusZ = not SageOfSpirit_IsAfter_Step10_Exp) once Twinrova is beaten anywhere:
-/// the unlocked door then plays NomralEvent, so it needs the boss event too.
 pub const DOOR_EDITS: [(&str, &str, u64, &str, &str, &str); 10] = [
     ("Deku Tree", "Banc/InsideTheDekuTree/InsideTheDekuTree_Static.bcett.byml.zs", 2271429267365535837, "ShutterEvent", "", BOSS_EVENT),
     ("Dodongos Cavern", "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs", 16871561526373450485, "ShutterEvent", "", BOSS_EVENT),
@@ -185,7 +178,7 @@ pub const DOOR_EDITS: [(&str, &str, u64, &str, &str, &str); 10] = [
     ("Jabu Jabus Belly", "Banc/InsideJabuJabuBelly/InsideJabuJabuBelly_Static.bcett.byml.zs", 16960089353963703273, "ShutterEvent", "Common_Dungeon_OpenShutterWithLockMoveToPlusZ_JabuJabu", BOSS_EVENT),
     ("Spirit Temple", "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", 8544696912463075599, "NomralEvent", "", BOSS_EVENT),
     ("Spirit Temple", "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", 8544696912463075599, "ShutterEvent", PLAIN_EVENT, BOSS_EVENT),
-    ("Spirit Temple", "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", 8544696912463075599, "OpenChainEvent", "", BOSS_CHAIN),
+    ("Spirit Temple", "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", 8544696912463075599, "NomralEvent", "", BOSS_EVENT),
     ("Spirit Temple", "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", 8544696912463075599, "OpenChainShutterEvent", "Common_Dungeon_OpenDoorChainLockMoveToPlusZ", BOSS_CHAIN),
     ("Spirit Temple", "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", 16853997340662105473, "NomralEvent", BOSS_EVENT, PLAIN_EVENT),
     ("Spirit Temple", "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", 16853997340662105473, "ShutterEvent", BOSS_EVENT, PLAIN_EVENT),
@@ -424,10 +417,14 @@ pub fn restore(w: &mut World, m: &BM<String, String>) -> Res<()> {
     wire(w, &x, &p, l.as_ref())
 }
 
+pub fn rows(p: &Pairing) -> Vec<(String, String)> {
+    BOSSES.iter().enumerate().map(|(i, b)| (b.dungeon.to_string(), BOSSES[p.to[i]].name.to_string())).collect()
+}
+
 pub fn spoiler(p: &Pairing) -> String {
     let mut t: String = String::from("Boss doors\n");
-    for (i, b) in BOSSES.iter().enumerate() {
-        t.push_str(&format!("  {} -> {}\n", b.dungeon, BOSSES[p.to[i]].name));
+    for (door, boss) in rows(p) {
+        t.push_str(&format!("  {door} -> {boss}\n"));
     }
     t.push('\n');
     t
@@ -603,6 +600,79 @@ pub fn patch_endings(b: &mut Bf) -> Res<()> {
     Ok(())
 }
 
+pub const BARINADE: usize = 2;
+pub const WATER_STONE: &str = "Get_StoneOfWater";
+const WATER_STONE_PATH: &str = "Work/Challenge/Get_StoneOfWater.game__challenge__Challenge.gyml";
+pub const BARINADE_MET: &str = "OOTRR_BarinadeMet";
+pub const BARINADE_DOWN: &str = "OOTRR_BarinadeDown";
+pub const BARINADE_DONE: &str = "OOTRR_BarinadeDone";
+pub const OCTO_DOWN: &str = "Get_StoneOfWater_BigOctoDefeat";
+pub const WATER_EXPS: [(&str, &str); 4] = [
+    ("Get_StoneOfWater_IsAfter_Step13_Exp", BARINADE_MET),
+    ("Get_StoneOfWater_IsAfter_Step13_01_Exp", BARINADE_DOWN),
+    ("Get_StoneOfWater_IsAfter_Step14_Exp", BARINADE_DONE),
+    ("Get_StoneOfWater_IsCompleted_Exp", BARINADE_DONE),
+];
+
+fn guard_step(f: &mut Flow, i: usize, flag: &str) -> Res<()> {
+    let next: u16 = match &f.events[i].kind {
+        Kind::Action { next, .. } => *next,
+        _ => return Err(E::Format("boss shuffle: a Zora quest step write is not an action")),
+    };
+    let set: (u16, u16) = slot(f, "GameDataActor", "EventTriggerSetGameDataBool")?;
+    let ask: (u16, u16) = query_slot(f, "GameDataActor", "EventQueryIsGameDataBool")?;
+    let old: Event = f.events[i].clone();
+    let write: u16 = push(f, old.kind)?;
+    let c: Cont = cont(vec![("GameDataName", Val::Str(flag.to_string())), ("Index", Val::Int(-1)), ("Value", Val::Bool(1))]);
+    let mark: u16 = push(f, Kind::Action { next, actor: set.0, act: set.1, params: Some(c) })?;
+    let q: Cont = cont(vec![("GameDataName", Val::Str(OCTO_DOWN.to_string())), ("Index", Val::Int(-1))]);
+    f.events[i].kind = Kind::Switch { actor: ask.0, query: ask.1, cases: vec![Case { val: 0, ev: write }, Case { val: 1, ev: mark }], params: Some(q) };
+    Ok(())
+}
+
+fn step_writes(f: &Flow, step: &str) -> Vec<usize> {
+    let is_str = |v: Option<&Val>, want: &str| matches!(v, Some(Val::Str(s)) if s == want || s == WATER_STONE_PATH);
+    (0..f.events.len())
+        .filter(|&i| act_name(f, i as u16) == Some(("ChallengeSystemActor", "EventExecuteProgressChallengeStep")))
+        .filter(|&i| f.events[i].kind.params().is_some_and(|p| is_str(p.get("ChallengeName"), WATER_STONE) && is_str(p.get("StepName"), step)))
+        .collect()
+}
+
+fn guard_one(b: &mut Bf, flow: &str, step: &str, flag: &str) -> Res<()> {
+    let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == flow).ok_or_else(|| E::Msg(format!("boss shuffle: the flow {flow} is missing")))?;
+    let hits: Vec<usize> = step_writes(f, step);
+    if hits.is_empty() {
+        return Err(E::Msg(format!("boss shuffle: {flow} never moves the Zora quest to {step}, the game files differ")));
+    }
+    for i in hits {
+        guard_step(f, i, flag)?;
+    }
+    Ok(())
+}
+
+pub fn patch_barinade(b: &mut Bf) -> Res<()> {
+    guard_one(b, WATER_STONE, "Step13_01", BARINADE_MET)?;
+    guard_one(b, WATER_STONE, "Step14", BARINADE_DOWN)
+}
+
+pub fn patch_barinade_ending(b: &mut Bf) -> Res<()> {
+    guard_one(b, crate::story_skip::ENDING_FLOW, "Complete", BARINADE_DONE)
+}
+
+pub fn add_barinade_flags(y: &mut Byml) -> Res<()> {
+    use crate::bool_exp::{row_hash, tok, OP_BOOL, OP_OR};
+    crate::ap::saved::add_bools(y, &[BARINADE_MET.to_string(), BARINADE_DOWN.to_string(), BARINADE_DONE.to_string()])?;
+    let exps: &mut Vec<Node> = y.root.get_mut("Data").and_then(|d| d.get_mut("BoolExp")).and_then(Node::as_arr_mut).ok_or(E::Format("boss shuffle: the flag list has no BoolExp table"))?;
+    for (name, flag) in WATER_EXPS {
+        let h: u64 = u64::from(crate::flags::hash_name(name));
+        let r: &mut Node = exps.iter_mut().find(|r| row_hash(r) == Some(h)).ok_or_else(|| E::Msg(format!("boss shuffle: the flag list has no {name}")))?;
+        let v: &mut Vec<Node> = r.get_mut("Values").and_then(Node::as_arr_mut).ok_or_else(|| E::Msg(format!("boss shuffle: {name} has no formula")))?;
+        v.push(tok(OP_BOOL, Some(u64::from(crate::flags::hash_name(flag)))));
+        v.push(tok(OP_OR, None));
+    }
+    Ok(())
+}
+
 pub fn patch_navi(b: &mut Bf, p: &Pairing) -> Res<()> {
     use crate::qol::navi_return as nr;
     let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == nr::FLOW).ok_or(E::Format("boss shuffle: the NaviHint flow is missing"))?;
@@ -714,8 +784,21 @@ pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, p: &Pa
     if navi {
         crate::story_skip::stage_late(rf, late, work, crate::qol::navi_return::FLOW, |b| patch_navi(b, p))?;
     }
+    let barinade: bool = p.from(BARINADE) != BARINADE;
+    if barinade {
+        crate::story_skip::stage_late(rf, late, work, WATER_STONE, patch_barinade)?;
+        crate::story_skip::stage_late(rf, late, work, crate::story_skip::ENDING_FLOW, patch_barinade_ending)?;
+    }
     arena::stage(rf, late, work, p)?;
-    crate::story_skip::stage_late_file(rf, late, work, crate::chest_slot::LIST, |raw| add_flag(raw, p))
+    crate::story_skip::stage_late_file(rf, late, work, crate::chest_slot::LIST, |raw| {
+        let raw: Vec<u8> = add_flag(raw)?;
+        if !barinade {
+            return Ok(raw);
+        }
+        let mut y: Byml = Byml::parse(&raw)?;
+        add_barinade_flags(&mut y)?;
+        y.write()
+    })
 }
 
 pub fn sources(m: &BM<String, String>) -> Res<[usize; 8]> {

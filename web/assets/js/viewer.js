@@ -136,6 +136,9 @@ function entrances(res) {
   return sortable(["Entrance", "Leads to"], res.entrances);
 }
 
+function bosses(res) {
+  return sortable(["Boss door", "Leads to"], res.bosses);
+}
 function grottos(res) {
   return sortable(["Grotto hole", "Leads to"], res.grottos);
 }
@@ -155,6 +158,7 @@ export function viewer(res) {
     ["Playthrough", () => playthrough(res)],
     ["Settings used", () => used(res)],
   ];
+  if (res.bosses && res.bosses.length) views.splice(1, 0, ["Boss Doors", () => bosses(res)]);
   if (res.entrances && res.entrances.length) views.splice(1, 0, ["Entrances", () => entrances(res)]);
   if (res.grottos && res.grottos.length) views.splice(1, 0, ["Grottos", () => grottos(res)]);
   const body = h("div");
