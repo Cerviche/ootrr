@@ -1,4 +1,4 @@
-//! HF Rocks Near Cow Grotto Chest, the chest in the rocks east of the cow grotto hole, opens only
+//! HF Paradox Chest, the chest in the rocks east of the cow grotto hole, opens only
 //! for a child who read Navi's fairy note beside it as an adult (HrlField_Note_11 sets
 //! HaveReadHrlField_Note11; the note is only in the adult map, and the adult chest is an open
 //! prop). Its actor, Obj_TBox_A_01_memo11, starts HrlField_Note_11_Treaurebox from its own
