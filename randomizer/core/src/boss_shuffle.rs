@@ -706,10 +706,11 @@ pub fn patch_navi(b: &mut Bf, p: &Pairing) -> Res<()> {
         }
         let (_, banc, start) = nr::DUNGEONS.iter().find(|x| x.0 == BOSSES[d].map).copied().ok_or_else(|| E::Msg(format!("boss shuffle: Return with Navi has no start for {}", BOSSES[d].map)))?;
         let go: u16 = push(f, Kind::Action { next: NONE, actor: k.go.0, act: k.go.1, params: Some(nr::warp(banc, start)) })?;
-        let leave: u16 = push(f, Kind::Action { next: go, actor: k.leave.0, act: k.leave.1, params: None })?;
+        // After the leave: leaving the fight's safety section puts back the flags it began with.
+        let undo: u16 = arena::undo_fight(f, t, true, go)?;
+        let leave: u16 = push(f, Kind::Action { next: undo, actor: k.leave.0, act: k.leave.1, params: None })?;
         let clear: u16 = push(f, Kind::Action { next: leave, actor: k.set_int.0, act: k.set_int.1, params: Some(int(0)) })?;
-        let undo: u16 = arena::undo_fight(f, t, true, clear)?;
-        let pick: u16 = push(f, Kind::Switch { actor: choice.0, query: choice.1, cases: vec![Case { val: 0, ev: undo }, Case { val: 1, ev: stay }], params: None })?;
+        let pick: u16 = push(f, Kind::Switch { actor: choice.0, query: choice.1, cases: vec![Case { val: 0, ev: clear }, Case { val: 1, ev: stay }], params: None })?;
         let ask: u16 = push(f, Kind::Action { next: pick, actor: talk.0, act: talk.1, params: Some(nr::talk(nr::ASK_DUNGEON)) })?;
         let in_room: u16 = is_map(f, &k, BOSSES[t].map, ask, head)?;
         head = is_from(f, &k, d as i32 + 1, in_room, head)?;

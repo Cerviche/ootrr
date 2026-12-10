@@ -249,16 +249,16 @@ struct Slots {
 }
 
 /// The question, the answer switch and the map change, returning the question. A trip out of
-/// the map of boss `fight`'s room first undoes a fight left unfinished
-/// (crate::boss_shuffle::arena::undo_fight).
+/// the map of boss `fight`'s room undoes a fight left unfinished just before the map change
+/// (crate::boss_shuffle::arena::undo_fight), after the safety section is left.
 fn offer(f: &mut Flow, s: &Slots, label: &str, to: (&str, &str), stay: u16, fight: Option<usize>) -> Res<u16> {
-    let go: u16 = push(f, Kind::Action { next: NONE, actor: s.warp.0, act: s.warp.1, params: Some(warp(to.0, to.1)) })?;
+    let mut go: u16 = push(f, Kind::Action { next: NONE, actor: s.warp.0, act: s.warp.1, params: Some(warp(to.0, to.1)) })?;
+    if let Some(b) = fight {
+        go = crate::boss_shuffle::arena::undo_fight(f, b, false, go)?;
+    }
     let hide: u16 = push(f, Kind::Action { next: go, actor: s.hide.0, act: s.hide.1, params: None })?;
     let stop: u16 = push(f, Kind::Action { next: hide, actor: s.stop.0, act: s.stop.1, params: None })?;
-    let mut leave: u16 = push(f, Kind::Action { next: stop, actor: s.leave.0, act: s.leave.1, params: None })?;
-    if let Some(b) = fight {
-        leave = crate::boss_shuffle::arena::undo_fight(f, b, false, leave)?;
-    }
+    let leave: u16 = push(f, Kind::Action { next: stop, actor: s.leave.0, act: s.leave.1, params: None })?;
     let pick: u16 = push(f, Kind::Switch { actor: s.choice.0, query: s.choice.1, cases: two(leave, stay), params: None })?;
     push(f, Kind::Action { next: pick, actor: s.talk.0, act: s.talk.1, params: Some(talk(label)) })
 }
