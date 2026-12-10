@@ -37,6 +37,11 @@ pub fn describe(sf: &SeedFile) -> Hr<Json> {
         None => Vec::new(),
     };
     out.put("bosses", Json::Arr(bosses));
+    let grottos: Vec<Json> = match ootrr_core::grotto_shuffle::Pairing::from_map(&sf.entrances)? {
+        Some(p) => ootrr_core::grotto_shuffle::rows(&p).into_iter().map(|(a, b)| Json::Arr(vec![a.into(), b.into()])).collect(),
+        None => Vec::new(),
+    };
+    out.put("grottos", Json::Arr(grottos));
     Ok(out)
 }
 

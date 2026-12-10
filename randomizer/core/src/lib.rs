@@ -133,6 +133,7 @@ pub mod songs;
 pub mod spawn;
 pub mod sot_swap;
 pub mod boss_shuffle;
+pub mod grotto_shuffle;
 pub mod spots;
 pub mod staging;
 pub mod teleport;

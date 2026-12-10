@@ -105,6 +105,9 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     if let Some(n) = crate::skull_repeat::tokens_of(over) {
         crate::skull_repeat::apply(&mut files, n)?;
     }
+    if crate::grotto_shuffle::wanted(over) {
+        crate::grotto_shuffle::prepare(&mut files)?;
+    }
     crate::wallet_prices::strip(&mut files, own)?;
     let mut helpers: String = HELPERS.to_string();
     if child {
