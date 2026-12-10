@@ -717,20 +717,13 @@ pub fn patch_navi(b: &mut Bf, p: &Pairing) -> Res<()> {
     Ok(())
 }
 
+/// Adds the moved arenas' flags and `OOTRR_BossFrom`, the boss door Link came through. The
+/// door is kept in the save: loading a game in a moved boss's room must still send Link back
+/// to the dungeon he came from, with Navi or the room's way out.
 pub fn add_flag(raw: &[u8], p: &Pairing) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
     arena::add_rows(&mut y, &arena::moved(p))?;
-    let h: u32 = crate::ap::saved::hash(FROM);
-    let rows: &mut Vec<Node> = y.root.get_mut("Data").and_then(|d| d.get_mut("Int")).and_then(|b| b.as_arr_mut()).ok_or(E::Format("boss shuffle: the flag list has no Int table"))?;
-    if rows.iter().any(|r| matches!(r.get("Hash"), Some(Node::U32(x)) if *x == h)) {
-        return Err(E::Format("boss shuffle: the flag list already has OOTRR_BossFrom"));
-    }
-    rows.push(Node::Map(vec![
-        ("DefaultValue".to_string(), Node::I32(0)),
-        ("Hash".to_string(), Node::U32(h)),
-        ("ResetTypeValue".to_string(), Node::I32(crate::ap::saved::RESET_NEW_GAME)),
-        ("SaveFileIndex".to_string(), Node::I32(-1)),
-    ]));
+    crate::ap::saved::add_ints(&mut y, &[FROM.to_string()])?;
     y.write()
 }
 
