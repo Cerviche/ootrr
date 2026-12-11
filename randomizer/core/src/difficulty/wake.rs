@@ -120,6 +120,17 @@ pub fn patch_entries(es: &mut [Entry]) -> Res<()> {
     Ok(())
 }
 
+pub fn done(rf: &mut Romfs, have: crate::qol::Have) -> Res<bool> {
+    let z: Vec<u8> = match have(PACK) {
+        Some(b) => b,
+        None => return Ok(false),
+    };
+    let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&z)?)?;
+    let t: &Entry = es.iter().find(|e| e.name == TABLE).ok_or(Error::Format("knight wake: the knight pack is missing its blackboard"))?;
+    let y: Byml = Byml::parse(&t.data)?;
+    Ok(y.root.get(BOOLS).and_then(Node::as_arr).is_some_and(|l| l.iter().any(|r| r.get("BBKey").and_then(Node::as_str) == Some(KEY))))
+}
+
 pub fn stage_one(rf: &mut Romfs, have: crate::qol::Have, p: &str) -> Res<Out> {
     let z: Vec<u8> = match have(p) {
         Some(b) => b,
@@ -275,7 +286,11 @@ mod tests {
         let mut want: Vec<String> = PACKS.iter().map(|p| p.to_string()).collect();
         want.sort();
         assert_eq!(holders, want, "the packs that hold the sit graph or the knight blackboard");
-        let all: Vec<Out> = crate::difficulty::encounters::stage(&mut rf, &none).unwrap();
+        let d: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
+        let mut adds: Vec<crate::enemy_rando::plan::Add> = crate::enemy_rando::plan::extras("seed", crate::enemy_rando::swap_mix::Mix::Vanilla, 900, d, &[], &[]).unwrap();
+        adds.retain(|a| a.kind == crate::difficulty::horde::wake_kind());
+        assert!(!adds.is_empty(), "the extras hold an added knight");
+        let all: Vec<Out> = crate::enemy_rando::write::write_extras(&mut rf, &none, &adds).unwrap();
         let packs: Vec<&str> = all.iter().filter(|o| o.path.ends_with(".pack.zs")).map(|o| o.path.as_str()).collect();
         assert_eq!(packs, PACKS.to_vec());
         let outs: Vec<Out> = all.into_iter().filter(|o| PACKS.contains(&o.path.as_str())).collect();
