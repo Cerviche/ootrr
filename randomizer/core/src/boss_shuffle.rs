@@ -15,6 +15,7 @@ use crate::slice::edit::Edited;
 use crate::staging::Out;
 use crate::start_state::{query_slot, slot};
 use crate::world::{ExitId, LocId, Placement, RegionId, World};
+use crate::logic_items::ItemId;
 
 pub mod arena;
 
@@ -171,14 +172,13 @@ pub const BOSSES: [Boss; 8] = [
         gate_inside: false,
     },
 ];
-pub const DOOR_EDITS: [(&str, &str, u64, &str, &str, &str); 10] = [
+pub const DOOR_EDITS: [(&str, &str, u64, &str, &str, &str); 9] = [
     ("Deku Tree", "Banc/InsideTheDekuTree/InsideTheDekuTree_Static.bcett.byml.zs", 2271429267365535837, "ShutterEvent", "", BOSS_EVENT),
     ("Dodongos Cavern", "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs", 16871561526373450485, "ShutterEvent", "", BOSS_EVENT),
     ("Jabu Jabus Belly", "Banc/InsideJabuJabuBelly/InsideJabuJabuBelly_Static.bcett.byml.zs", 16960089353963703273, "NomralEvent", "Common_Dungeon_OpenShutterMoveToPlusZ_JabuJabu", BOSS_EVENT),
     ("Jabu Jabus Belly", "Banc/InsideJabuJabuBelly/InsideJabuJabuBelly_Static.bcett.byml.zs", 16960089353963703273, "ShutterEvent", "Common_Dungeon_OpenShutterWithLockMoveToPlusZ_JabuJabu", BOSS_EVENT),
     ("Spirit Temple", "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", 8544696912463075599, "NomralEvent", "", BOSS_EVENT),
     ("Spirit Temple", "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", 8544696912463075599, "ShutterEvent", PLAIN_EVENT, BOSS_EVENT),
-    ("Spirit Temple", "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", 8544696912463075599, "NomralEvent", "", BOSS_EVENT),
     ("Spirit Temple", "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", 8544696912463075599, "OpenChainShutterEvent", "Common_Dungeon_OpenDoorChainLockMoveToPlusZ", BOSS_CHAIN),
     ("Spirit Temple", "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", 16853997340662105473, "NomralEvent", BOSS_EVENT, PLAIN_EVENT),
     ("Spirit Temple", "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", 16853997340662105473, "ShutterEvent", BOSS_EVENT, PLAIN_EVENT),
@@ -261,7 +261,13 @@ pub struct Wires {
     /// behind that door (the game ends the door's dungeon there, crate::entr::blue_warp).
     cleared: Vec<LocId>,
     warp_room: Vec<RegionId>,
+    /// The Lake Hylia way into the Water Temple and the Iron Boots: when Morpha is not behind the
+    /// Water Temple's boss door, that way also needs the boots (WATER_ENTRY).
+    water: Option<(Orig, ItemId)>,
 }
+
+/// The exit whose rule tightens to the Iron Boots route when Morpha has moved.
+pub const WATER_ENTRY: &str = "Lake Hylia -> Water Temple Lobby";
 
 /// The logic event that the dungeon behind a boss door is done.
 pub fn cleared(dungeon: &str) -> String {
@@ -290,7 +296,7 @@ fn put(w: &mut World, o: &Orig) {
 pub fn wires(w: &World) -> Res<Wires> {
     let ex: crate::entr::logic::Wires = crate::entr::logic::wires(w)?;
     let region = |n: &str| w.region(n).ok_or_else(|| E::Msg(format!("boss shuffle: the logic has no region {n}")));
-    let mut out: Wires = Wires { door: Vec::new(), back: Vec::new(), room: Vec::new(), before: Vec::new(), warp: Vec::new(), land: ex.land.clone(), cleared: Vec::new(), warp_room: Vec::new() };
+    let mut out: Wires = Wires { door: Vec::new(), back: Vec::new(), room: Vec::new(), before: Vec::new(), warp: Vec::new(), land: ex.land.clone(), cleared: Vec::new(), warp_room: Vec::new(), water: None };
     for b in BOSSES {
         let room: RegionId = region(b.room)?;
         let mut doors: Vec<Orig> = Vec::new();
@@ -317,6 +323,9 @@ pub fn wires(w: &World) -> Res<Wires> {
         out.cleared.push(l);
         out.warp_room.push(room);
     }
+    let entry: Option<ExitId> = w.exits.iter().position(|e| e.name == WATER_ENTRY);
+    let boots: Option<ItemId> = w.item("Iron_Boots").or_else(|| w.item("Iron Boots"));
+    out.water = entry.zip(boots).map(|(e, b)| (orig(w, e), b));
     Ok(out)
 }
 
@@ -345,6 +354,13 @@ pub fn wire(w: &mut World, x: &Wires, p: &Pairing, l: Option<&Layout>) -> Res<()
             let own: Rule = if BOSSES[i].gate_inside { yes.clone() } else { o.rule.clone() };
             w.exits[o.exit].to = x.room[t];
             w.exits[o.exit].rule = and(&own, &inner);
+        }
+    }
+    if let Some((o, boots)) = &x.water {
+        w.exits[o.exit].rule = o.rule.clone();
+        let water: usize = BOSSES.iter().position(|b| b.dungeon == "Water Temple").ok_or(E::Format("boss shuffle: the Water Temple is not a boss dungeon"))?;
+        if p.to[water] != water {
+            w.exits[o.exit].rule = and(&o.rule, &Rule::new(Rn::Has(*boots, 1)));
         }
     }
     for (d, l) in x.cleared.iter().enumerate() {
@@ -588,6 +604,34 @@ pub fn patch_doors(b: &mut Bf, p: &Pairing) -> Res<()> {
     Ok(())
 }
 
+/// Behind every boss door, once it opens, a fight Link left unfinished is undone
+/// (arena::undo_fight): each boss in its own room by its quest, and each boss in `moved` by its
+/// arena flags. Navi's trip lets Link leave a fight before the kill, which left the boss gone for
+/// good. The undo cannot run on the trip itself: clearing the flags while Link stands in the
+/// arena brings back the trigger that starts the fight, which then fires under him before the map
+/// changes. At the door, outside the room, a fight still marked as underway is always one left.
+pub fn patch_door_undo(b: &mut Bf, moved: &[usize]) -> Res<()> {
+    let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == FLOW).ok_or(E::Format("boss shuffle: the boss door flow is missing"))?;
+    crate::qol::navi_return::system_actor(f, "ChallengeSystemActor")?;
+    let cuts: Vec<u16> = ENTRIES.iter().map(|e| cut(f, e)).collect::<Res<_>>()?;
+    for c in cuts {
+        let Kind::Action { next: rest, .. } = f.events[usize::from(c)].kind else {
+            return Err(E::Format("boss shuffle: the wait after the door opens is not an action"));
+        };
+        let mut head: u16 = rest;
+        for d in (0..8).rev() {
+            head = arena::undo_fight(f, d, false, head)?;
+        }
+        for d in moved.iter().rev() {
+            head = arena::undo_fight(f, *d, true, head)?;
+        }
+        if let Kind::Action { next, .. } = &mut f.events[usize::from(c)].kind {
+            *next = head;
+        }
+    }
+    Ok(())
+}
+
 pub fn patch_endings(b: &mut Bf) -> Res<()> {
     let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == crate::story_skip::ENDING_FLOW).ok_or(E::Format("boss shuffle: the dungeon ending flow is missing"))?;
     let set: (u16, u16) = slot(f, "GameDataActor", "EventTriggerSetGameDataInt")?;
@@ -701,20 +745,13 @@ pub fn patch_navi(b: &mut Bf, p: &Pairing) -> Res<()> {
     Ok(())
 }
 
+/// Adds the moved arenas' flags and `OOTRR_BossFrom`, the boss door Link came through. The
+/// door is kept in the save: loading a game in a moved boss's room must still send Link back
+/// to the dungeon he came from, with Navi or the room's way out.
 pub fn add_flag(raw: &[u8], p: &Pairing) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
     arena::add_rows(&mut y, &arena::moved(p))?;
-    let h: u32 = crate::ap::saved::hash(FROM);
-    let rows: &mut Vec<Node> = y.root.get_mut("Data").and_then(|d| d.get_mut("Int")).and_then(|b| b.as_arr_mut()).ok_or(E::Format("boss shuffle: the flag list has no Int table"))?;
-    if rows.iter().any(|r| matches!(r.get("Hash"), Some(Node::U32(x)) if *x == h)) {
-        return Err(E::Format("boss shuffle: the flag list already has OOTRR_BossFrom"));
-    }
-    rows.push(Node::Map(vec![
-        ("DefaultValue".to_string(), Node::I32(0)),
-        ("Hash".to_string(), Node::U32(h)),
-        ("ResetTypeValue".to_string(), Node::I32(crate::ap::saved::RESET_NEW_GAME)),
-        ("SaveFileIndex".to_string(), Node::I32(-1)),
-    ]));
+    crate::ap::saved::add_ints(&mut y, &[FROM.to_string()])?;
     y.write()
 }
 
@@ -828,6 +865,10 @@ mod tests {
             assert!(region_of(&w, &x, b).ends_with("Blue Warp"), "{}", region_of(&w, &x, b));
         }
         let vanilla: Vec<String> = (0..BOSSES.len()).map(|b| region_of(&w, &x, b)).collect();
+        let (water, boots): (Orig, ItemId) = x.water.clone().expect("the Water Temple entrance and the Iron Boots");
+        let rule = |w: &World| format!("{:?}", w.exits[water.exit].rule.node);
+        let plain: String = rule(&w);
+        let tight: String = format!("{:?}", and(&water.rule, &Rule::new(Rn::Has(boots, 1))).node);
         let p: Pairing = Pairing { to: [1, 2, 0, 4, 5, 6, 7, 3] };
         for _ in 0..2 {
             wire(&mut w, &x, &p, None).unwrap();
@@ -836,6 +877,7 @@ mod tests {
                 let r: RegionId = w.locs[x.cleared[door]].region;
                 assert_eq!(w.regions[r].locations.iter().filter(|l| **l == x.cleared[door]).count(), 1);
             }
+            assert_eq!(rule(&w), tight, "Morpha moved, the Water Temple needs the Iron Boots");
         }
         for (r, reg) in w.regions.iter().enumerate() {
             for l in &reg.locations {
@@ -844,6 +886,15 @@ mod tests {
         }
         wire(&mut w, &x, &Pairing::vanilla(), None).unwrap();
         assert_eq!((0..BOSSES.len()).map(|b| region_of(&w, &x, b)).collect::<Vec<String>>(), vanilla);
+        assert_eq!(rule(&w), plain, "Morpha home, the Water Temple rule is back");
+    }
+
+    #[test]
+    fn door_edits_touch_each_door_field_once() {
+        let mut seen = std::collections::BTreeSet::new();
+        for (_, file, h, key, _, _) in DOOR_EDITS {
+            assert!(seen.insert((file, h, key)), "{file}: door {h} {key} is edited twice in DOOR_EDITS");
+        }
     }
 
     /// The world gates that wait on a dungeon ask whether that dungeon is done, not whether its

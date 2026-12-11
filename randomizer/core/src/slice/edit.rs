@@ -275,7 +275,7 @@ pub(crate) fn build_data_colored(d: Data, seed: &SeedFile, romfs: &P, load: &P, 
         let Some(i) = d.item(item) else { continue };
         let Some((k, dg)) = crate::gift_keys::credited(i) else { continue };
         let whole: bool = k != crate::gift_keys::Item::Small || crate::key_rings::amount(dg) == 1;
-        if (k == crate::gift_keys::Item::Small && !roam) || (whole && d.vanilla_of(loc) == Some(item.as_str())) || crate::gift_keys::spot(&d, loc) || crate::shops::is_loc(loc) {
+        if (k == crate::gift_keys::Item::Small && !roam && !crate::dungeon_credit::away(&d, loc, dg)) || (whole && d.vanilla_of(loc) == Some(item.as_str())) || crate::gift_keys::spot(&d, loc) || crate::shops::is_loc(loc) {
             continue;
         }
         let c = crate::debug_names::LocCredit { loc: loc.clone(), item: k, dungeon: dg };
@@ -286,7 +286,7 @@ pub(crate) fn build_data_colored(d: Data, seed: &SeedFile, romfs: &P, load: &P, 
             chest_cs.push(c);
         }
     }
-    let mut keys: Vec<&'static str> = if roam { KEY_DUNGEONS.to_vec() } else { Vec::new() };
+    let mut keys: Vec<&'static str> = if roam { KEY_DUNGEONS.to_vec() } else { crate::dungeon_credit::away_dungeons(&d, seed) };
     let sent: Vec<(crate::gift_keys::Item, &'static str)> = crate::slice::data::extra_dungeon_items();
     for k in crate::gift_keys::small_dungeons(&gift_keys).into_iter().chain(sent.iter().filter(|(i, _)| *i == crate::gift_keys::Item::Small).map(|(_, d)| *d)) {
         if !keys.contains(&k) {
@@ -443,8 +443,8 @@ pub(crate) fn build_data_colored(d: Data, seed: &SeedFile, romfs: &P, load: &P, 
     let chest_fams: BS<&str> = upgrades.iter().map(|u| u.0.as_str()).collect();
     let gs: Vec<crate::progressive::Grant> = wrap_grants(&d, seed, &chest_fams, &placed);
     let cow_grants: Vec<crate::flow_extra::cows::ProgressiveGrant> = crate::flow_extra::cows::progressive_grants(&d, &placed)?;
-    if !upgrades.is_empty() || roam || gr.active() || !passes.silver_used.is_empty() || !passes.souls_used.is_empty() {
-        let mut outs: Vec<crate::staging::Out> = if !upgrades.is_empty() || roam { stage_upgrades(&mut rf, &upgrades, None, &kids, &keys, p.bag)? } else { Vec::new() };
+    if !upgrades.is_empty() || roam || !keys.is_empty() || gr.active() || !passes.silver_used.is_empty() || !passes.souls_used.is_empty() {
+        let mut outs: Vec<crate::staging::Out> = if !upgrades.is_empty() || roam || !keys.is_empty() { stage_upgrades(&mut rf, &upgrades, None, &kids, &keys, !roam, p.bag)? } else { Vec::new() };
         crate::dungeon_grant::stage(&mut rf, &mut outs, &gr, &passes.marks.used)?;
         crate::slice::silver::stage(&mut rf, &mut outs, &passes.silver_used)?;
         crate::boss_souls::chest::stage(&mut rf, &mut outs, &passes.souls_used)?;
@@ -481,6 +481,9 @@ pub(crate) fn build_data_colored(d: Data, seed: &SeedFile, romfs: &P, load: &P, 
     let windows: Vec<(&str, &str)> = if held_keys.is_empty() { Vec::new() } else { vec![crate::story_skip::ITEM_GET] };
     let small_held: bool = held_keys.contains(&crate::gift_keys::Item::Small);
     crate::gift_keys::apply(&mut rf, &mut staged.files, &gift_keys, &windows, small_held)?;
+    if let Some(h) = p.triforce {
+        crate::triforce::stage_gifts(&mut rf, &mut staged.files, &crate::triforce::gifts(&d, seed), h)?;
+    }
     // A special chest in a flow the location edits also changed (the Iron Boots chest next to King
     // Zora's thaw gift in SageOfWater) takes its edit on top of them: its own copy was rebuilt
     // from the game's file and, written later, put King Zora's Zora Tunic back.
@@ -657,7 +660,7 @@ pub(crate) fn build_data_colored(d: Data, seed: &SeedFile, romfs: &P, load: &P, 
     }
     // Bugs drop without the empty-bottle lock: a filled first bottle never unlocks them.
     crate::difficulty::lottery::stage_free_bugs(&mut rf, &mut late, &work)?;
-    let difficulty_notes: Vec<String> = crate::difficulty::worked(&mut rf, &pk, &p.difficulty, &seed.seed, &mut late)?;
+    let (difficulty_notes, swapped_leevers): (Vec<String>, bool) = crate::difficulty::worked(&mut rf, &pk, &p.difficulty, &seed.seed, &crate::enemy_rando::swap_plando::parse_all(&seed.enemies)?, &mut late)?;
     crate::merchant_prices::stage_bean(&mut rf, seed, p.rewards.merchant_prices, p.rewards.bean_sale, &mut late)?;
     // Scenes that are dropped: Link runs the item get with what their check holds.
     let marks: BM<String, String> = crate::slice::data::away().marks;
@@ -746,6 +749,10 @@ pub(crate) fn build_data_colored(d: Data, seed: &SeedFile, romfs: &P, load: &P, 
     if let Some(b) = &bosses {
         crate::boss_shuffle::stage(&mut rf, &mut late, &work, b, p.qol.navi != crate::qol::navi_return::Mode::Off)?;
     }
+    if p.qol.navi != crate::qol::navi_return::Mode::Off {
+        let moved: Vec<usize> = bosses.as_ref().map(crate::boss_shuffle::arena::moved).unwrap_or_default();
+        crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::boss_shuffle::FLOW, |f| crate::boss_shuffle::patch_door_undo(f, &moved))?;
+    }
     if let Some(g) = grottos.as_ref().filter(|g| g.moved()) {
         crate::grotto_shuffle::stage(&mut rf, &mut late, &work, g)?;
     }
@@ -777,6 +784,10 @@ pub(crate) fn build_data_colored(d: Data, seed: &SeedFile, romfs: &P, load: &P, 
     // A Bow or Slingshot from any gift or pickup brings its starting bag, as a chest's does.
     crate::starter_bags::stage(&mut rf, &mut late, &work)?;
     crate::dungeon_packs::stage(&mut rf, &mut late, &work, &crate::dungeon_packs::credits(&d, seed))?;
+    // Triforce pieces on the ground, in breakables and at Gold Skulltulas count in the pickup get.
+    if let Some(h) = p.triforce.filter(|_| crate::triforce::picked_up(&d, seed)) {
+        crate::triforce::stage_gets(&mut rf, &mut late, &work, h)?;
+    }
     // The Master Sword as an item: held up standing like the other swords, and with a pickup pack.
     crate::master_sword::item::stage(&mut rf, &mut late, &work)?;
     crate::bombchu_bag::stage(&mut rf, &mut late, &work, p.bag)?;
@@ -844,6 +855,8 @@ pub(crate) fn build_data_colored(d: Data, seed: &SeedFile, romfs: &P, load: &P, 
     if p.fast {
         crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::fast::reveal::GIVE_FLOW, crate::fast::reveal::patch_give)?;
     }
+    let giant: bool = p.difficulty.gate_list().iter().any(|g| g.new_kind == crate::difficulty::gates::LEEVER_GIANT);
+    let custom_placed: crate::custom_enemies::Placed = crate::custom_enemies::scan_placed(&mut rf, &late, giant, swapped_leevers)?;
     let mut debug_missed: Vec<String> = Vec::new();
     let mut paths: BS<&str> = BS::new();
     if let Some(o) = late.iter().find(|o| !paths.insert(o.path.as_str())) {
@@ -905,21 +918,16 @@ pub(crate) fn build_data_colored(d: Data, seed: &SeedFile, romfs: &P, load: &P, 
     let (cow_files, cow_lines): (usize, Vec<String>) = crate::cow_clone::write(&mut rf, &pk, &mut rst)?;
     extra += cow_files;
     extra += crate::triforce_look::write(&mut rf, &pk, &mut rst, p.triforce.is_some())?;
-    let leever_classes: Vec<&str> = if p.difficulty.gate_list().iter().any(|g| g.new_kind == crate::difficulty::gates::LEEVER_GIANT) { vec![crate::difficulty::leevers::SMALL_CLASS, crate::difficulty::leevers::GIANT_CLASS] } else { Vec::new() };
-    extra += crate::difficulty::leevers::write(&mut rf, &pk, &mut rst, &leever_classes)?;
-    if p.difficulty.encounters {
-        extra += crate::difficulty::beamos::write(&mut rf, &pk, &mut rst)?;
-        extra += crate::difficulty::hand::write(&mut rf, &pk, &mut rst)?;
-    }
+    extra += crate::custom_enemies::write_placed(&mut rf, &pk, &mut rst, &custom_placed, p.difficulty.encounters)?;
     let volvagia_lines: Vec<String> = if p.difficulty.volvagia {
-        let (n, l): (usize, Vec<String>) = crate::difficulty::volvagia::write(&mut rf, &pk, &mut rst)?;
+        let (n, l): (usize, Vec<String>) = crate::custom_enemies::volvagia::write(&mut rf, &pk, &mut rst)?;
         extra += n;
         l
     } else {
         Vec::new()
     };
     let mega_lines: Vec<String> = if p.difficulty.mega_like {
-        let (n, l): (usize, Vec<String>) = crate::difficulty::mega_like::write(&mut rf, &pk, &mut rst)?;
+        let (n, l): (usize, Vec<String>) = crate::custom_enemies::likelike_storage::write(&mut rf, &pk, &mut rst)?;
         extra += n;
         l
     } else {
@@ -976,11 +984,9 @@ pub(crate) fn build_data_colored(d: Data, seed: &SeedFile, romfs: &P, load: &P, 
         crate::child_wallet::look::stage(&mut rf, &work, &mut key_outs)?;
     }
     crate::pot_slice::twin::stage(&mut rf, &work, &mut key_outs, &twins)?;
-    let lone: bool = crate::slice::tcg_keys::ringed() && !crate::key_colors::tcg_ring::shared(&d, seed, colors);
     if crate::slice::tcg_keys::ringed() {
         crate::key_colors::tcg_ring::files(&mut rf, &mut key_outs)?;
-    }
-    if lone {
+        crate::key_colors::tcg_ring::plain(&mut rf, &work, &mut key_outs)?;
         crate::key_colors::tcg_ring::wear_actor(&mut rf, &work, &mut key_outs)?;
     }
     for o in key_outs {
@@ -1060,6 +1066,18 @@ pub(crate) fn build_data_colored(d: Data, seed: &SeedFile, romfs: &P, load: &P, 
             grown += crate::staging::grow_out(&mut rf, t, &o)?;
         }
     }
+    // Last chest edit: the cow grotto rocks chest asks for the fairy note whatever event the
+    // features above gave it (crate::note_chest).
+    for o in crate::note_chest::stage(&mut rf, &pk.work.join("romfs"))? {
+        pk.write_romfs(&o.path, &o.z)?;
+        extra += 1;
+        if rst.is_none() {
+            rst = Some(rsizetable::load(&mut rf)?);
+        }
+        if let Some(t) = rst.as_mut() {
+            grown += crate::staging::grow_out(&mut rf, t, &o)?;
+        }
+    }
     crate::flow_extra::entries::check(&mut rf, &pk.work.join("romfs"))?;
     let loads: Option<(crate::staging::Out, crate::flow_extra::analyzed::Added)> = crate::flow_extra::analyzed::worked(&mut rf, &pk.work.join("romfs"))?;
     if let Some((o, _)) = &loads {
@@ -1097,9 +1115,6 @@ pub(crate) fn build_data_colored(d: Data, seed: &SeedFile, romfs: &P, load: &P, 
     };
     let mut notes: Vec<String> = p.notes.clone();
     notes.extend(difficulty_notes);
-    if crate::slice::tcg_keys::ringed() && !lone {
-        notes.push(crate::key_colors::tcg_ring::NOTE.to_string());
-    }
     if !debug_missed.is_empty() {
         notes.push(format!("Debug location names could not hook: {}", debug_missed.join(", ")));
     }
