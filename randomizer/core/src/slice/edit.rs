@@ -639,7 +639,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     // Bugs drop without the empty-bottle lock: a filled first bottle never unlocks them.
     crate::difficulty::lottery::stage_free_bugs(&mut rf, &mut late, &work)?;
-    let difficulty_notes: Vec<String> = crate::difficulty::worked(&mut rf, &pk, &p.difficulty, &seed.seed, &mut late)?;
+    let (difficulty_notes, swapped_leevers): (Vec<String>, bool) = crate::difficulty::worked(&mut rf, &pk, &p.difficulty, &seed.seed, &crate::enemy_rando::swap_plando::parse_all(&seed.enemies)?, &mut late)?;
     crate::merchant_prices::stage_bean(&mut rf, seed, p.rewards.merchant_prices, p.rewards.bean_sale, &mut late)?;
     // Scenes that are dropped: Link runs the item get with what their check holds.
     let marks: BM<String, String> = crate::slice::data::away().marks;
@@ -830,6 +830,8 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     if p.fast {
         crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::fast::reveal::GIVE_FLOW, crate::fast::reveal::patch_give)?;
     }
+    let giant: bool = p.difficulty.gate_list().iter().any(|g| g.new_kind == crate::difficulty::gates::LEEVER_GIANT);
+    let custom_placed: crate::custom_enemies::Placed = crate::custom_enemies::scan_placed(&mut rf, &late, giant, swapped_leevers)?;
     let mut debug_missed: Vec<String> = Vec::new();
     let mut paths: BS<&str> = BS::new();
     if let Some(o) = late.iter().find(|o| !paths.insert(o.path.as_str())) {
@@ -891,21 +893,16 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     let (cow_files, cow_lines): (usize, Vec<String>) = crate::cow_clone::write(&mut rf, &pk, &mut rst)?;
     extra += cow_files;
     extra += crate::triforce_look::write(&mut rf, &pk, &mut rst, p.triforce.is_some())?;
-    let leever_classes: Vec<&str> = if p.difficulty.gate_list().iter().any(|g| g.new_kind == crate::difficulty::gates::LEEVER_GIANT) { vec![crate::difficulty::leevers::SMALL_CLASS, crate::difficulty::leevers::GIANT_CLASS] } else { Vec::new() };
-    extra += crate::difficulty::leevers::write(&mut rf, &pk, &mut rst, &leever_classes)?;
-    if p.difficulty.encounters {
-        extra += crate::difficulty::beamos::write(&mut rf, &pk, &mut rst)?;
-        extra += crate::difficulty::hand::write(&mut rf, &pk, &mut rst)?;
-    }
+    extra += crate::custom_enemies::write_placed(&mut rf, &pk, &mut rst, &custom_placed, p.difficulty.encounters)?;
     let volvagia_lines: Vec<String> = if p.difficulty.volvagia {
-        let (n, l): (usize, Vec<String>) = crate::difficulty::volvagia::write(&mut rf, &pk, &mut rst)?;
+        let (n, l): (usize, Vec<String>) = crate::custom_enemies::volvagia::write(&mut rf, &pk, &mut rst)?;
         extra += n;
         l
     } else {
         Vec::new()
     };
     let mega_lines: Vec<String> = if p.difficulty.mega_like {
-        let (n, l): (usize, Vec<String>) = crate::difficulty::mega_like::write(&mut rf, &pk, &mut rst)?;
+        let (n, l): (usize, Vec<String>) = crate::custom_enemies::likelike_storage::write(&mut rf, &pk, &mut rst)?;
         extra += n;
         l
     } else {
