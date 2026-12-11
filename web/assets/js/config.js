@@ -59,6 +59,7 @@ const SHUFFLE = (what) => [
 
 const CONFIG = { id: "config", label: "Configuration", heading: "Configuration" };
 const COSMETICS = { id: "cosmetics", label: "Cosmetics", heading: "Configuration" };
+const MUSIC = { id: "music", label: "Music", heading: "Configuration" };
 const MODS = { id: "mods", label: "Mods", heading: "Mods" };
 
 export const FIELDS = [
@@ -78,19 +79,19 @@ export const FIELDS = [
     tip: "Write Spoiler.txt and Seed.ootrr next to the mod. The spoiler lists where every item is." },
   { id: "race_seed", page: CONFIG, section: "Seed", label: "Generate a race seed",
     tip: "A seed nobody can see the items of. Share its Seed.ootrr: everyone builds the same seed and sees the same five icons on the title screen. Everyone needs the same app version." },
-  { id: "music", page: COSMETICS, section: "Music and sound", label: "Music",
+  { id: "music", page: MUSIC, section: "Music and sound", label: "Music",
     tip: "Turn it off for no music at all: background music, fanfares and jingles, including the Lost Woods music that guides you. Which track plays where is set in Music by place." },
-  { id: "custom_music", page: COSMETICS, section: "Music and sound", label: "Custom music folder",
+  { id: "custom_music", page: MUSIC, section: "Music and sound", label: "Custom music folder",
     tip: "Optional. A folder of .wav and .ogg (Vorbis or Opus) songs, and of Ship of Harkinian .otr or .o2r music packs (sequence packs need the N64 ROM; streamed-audio packs, with their left and right channels joined, do not), that join the music shuffle. An .ogg song loops at its LOOPSTART/LOOPEND tags when it has them. A song or pack tune whose name ends in _fanfare plays at fanfare places. Each song is encoded once, when a seed first uses it, and kept in the app's data folder; a seed carries only the songs it plays, as links to those files when it is on the same drive, so they take no extra disk space. Pick songs for places in Music by place, or let it re-roll the places at each build: then every song gets a place while places last. Untested in game." },
-  { id: "n64_rom", page: COSMETICS, section: "Music and sound", label: "N64 ROM for music packs",
+  { id: "n64_rom", page: MUSIC, section: "Music and sound", label: "N64 ROM for music packs",
     tip: "Only for .otr and .o2r music packs: they hold the notes of each tune, and the instruments come from your own Ocarina of Time N64 ROM (NTSC 1.0, .z64, .n64 or .v64). Leave it empty if the ROM is in the custom music folder." },
-  { id: "battle_music", page: COSMETICS, section: "Music and sound", label: "Battle music",
+  { id: "battle_music", page: MUSIC, section: "Music and sound", label: "Battle music",
     tip: "Turn it off and ordinary enemies no longer start the battle music, so the area music plays on through fights. Mini-bosses and bosses keep their music. Untested in game." },
-  { id: "fanfares", page: COSMETICS, section: "Music and sound", label: "Fanfares",
+  { id: "fanfares", page: MUSIC, section: "Music and sound", label: "Fanfares",
     tip: "Turn it off to mute the fanfares: item gets, puzzle solved, boss cleared, game over and the like. The area music still pauses for them as usual. Untested in game." },
-  { id: "now_playing", page: COSMETICS, section: "Music and sound", label: "Song title card",
+  { id: "now_playing", page: MUSIC, section: "Music and sound", label: "Song title card",
     tip: "When the music of an area starts, a small card in the corner names the song, a little after the card that names the place. It needs a music shuffle, music picks or custom music; battle, boss and fanfare music show no card. Untested in game." },
-  { id: "sfx", page: COSMETICS, section: "Music and sound", label: "Sound effect shuffle", choices: SHUFFLE("sounds"), tip: "Shuffle the sound effects." },
+  { id: "sfx", page: MUSIC, section: "Music and sound", label: "Sound effect shuffle", choices: SHUFFLE("sounds"), tip: "Shuffle the sound effects." },
   { id: "title_logo", page: COSMETICS, section: "Title screen", label: "Randomizer line under the logo",
     tip: "Show a Randomizer line under the title logo. Turn it off if another mod changes the title screen." },
   { id: "hud_icon", page: COSMETICS, section: "Buttons", label: "OOTRR icon on the item button",
@@ -98,7 +99,7 @@ export const FIELDS = [
   { id: "colors", page: COSMETICS, section: "Colors", label: "Part colors",
     tip: "Recolor the tunics, swords, shields, Navi, hair and more. Pick a color or roll one, and lock the parts you want to keep." },
   { id: "cosseed", page: COSMETICS, section: "Colors", label: "Cosmetic seed", tip: "Leave it empty for new random music, sounds and colors each build. Type a cosmetic seed from the build notes to repeat them." },
-  { id: "music_places", page: COSMETICS, section: "Music by place", label: "Tracks",
+  { id: "music_places", page: MUSIC, section: "Music by place", label: "Tracks",
     tip: "The track each place plays: its own, another game track of its kind, or one of your songs. The seed plays exactly what is shown here. Turn on re-rolling to deal new tracks to the unlocked places at each build, the way part colors re-roll." },
 ].map((f) => ({ ...f, page_label: f.page.label, heading: f.page.heading, page: f.page.id }));
 
