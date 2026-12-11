@@ -117,7 +117,7 @@ pub fn allowed(d: &Data, w: &World, p: &Plan, it: ItemId, l: LocId) -> bool {
         return false;
     };
     if i.name == crate::triforce::ITEM {
-        return p.triforce.is_some() && crate::triforce::spot_ok(d, name);
+        return p.triforce.is_some() && crate::triforce::spot_ok(d, w, p, it, l);
     }
     if !buildable(d, w, p, it, l) {
         return false;
@@ -487,7 +487,8 @@ pub fn pooled(d: &Data, s: &Settings, w: &World, p: &mut Plan, vanilla: &Placeme
         p.notes.extend(n);
     }
     if let Some(h) = p.triforce {
-        crate::triforce::fill_pool(d, w, h, free, &mut base, seed)?;
+        let pr: &Plan = p;
+        crate::triforce::fill_pool(w, h, free, &mut base, seed, &|it: ItemId, l: LocId| allowed(d, w, pr, it, l))?;
     }
     let rn: Vec<String> = crate::key_rings::pool(w, &p.rings, free, &mut base, seed)?;
     p.notes.extend(rn);
