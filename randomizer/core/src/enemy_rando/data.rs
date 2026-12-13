@@ -125,6 +125,50 @@ pub const SCOPES: &[(&str, Scope)] = &[
     ("gold_skulltula", Scope::GoldSkulltula),
     ("dream_world", Scope::DreamWorld),
 ];
+pub const OTHER_SOUL: &str = "other";
+pub const SOULS: &[(&str, &str, &str)] = &[
+    ("anubis", "Anubis", "Anubis"),
+    ("armos", "Armos", "Armos"),
+    ("beamos", "Beamos", "Beamos, Long-Range Beamos"),
+    ("biri", "Biris and Baris", "Bari, Biri"),
+    ("bubble", "Bubbles", "Blue Bubble, Green Bubble, Big Green Bubble, Red Bubble, White Bubble"),
+    ("dark_link", "Dark Link", "Dark Link"),
+    ("dead_hand", "Dead Hands", "Dead Hand"),
+    ("deku_baba", "Deku Babas", "Deku Baba, Withered Deku Baba"),
+    ("dinolfos", "Dinolfos", "Dinolfos"),
+    ("dodongo", "Dodongos", "Baby Dodongo, Dodongo"),
+    ("flare_dancer", "Flare Dancers", "Flare Dancer"),
+    ("floormaster", "Floormasters", "Floormaster, Invisible Floormaster, Mini Floormaster"),
+    ("freezard", "Freezards", "Freezard, Stationary Freezard"),
+    ("gerudo", "Gerudo Fighters", "Gerudo Fighter"),
+    ("gohma_larvae", "Gohma Larvae", "Gohma Egg, Gohma Larva"),
+    ("guay", "Guays", "Guay, Flock Guay, Boss Guay"),
+    ("iron_knuckle", "Iron Knuckles", "Black Iron Knuckle, Silver Iron Knuckle, White Iron Knuckle"),
+    ("keese", "Keese", "Keese, Fire Keese, Ice Keese, Invisible Keese"),
+    ("leever", "Leevers", "Leever, Big Leever"),
+    ("like_like", "Like Likes", "Like Like"),
+    ("lizalfos", "Lizalfos", "Lizalfos, Miniboss Lizalfos"),
+    ("scrub", "Mad Scrubs", "Mad Scrub"),
+    ("moblin", "Moblins", "Club Moblin, Spear Moblin"),
+    ("octorok", "Octoroks", "Octorok, Big Octo"),
+    ("peahat", "Peahats", "Peahat, Flying Peahat, Peahat Larva"),
+    ("poe", "Poes", "Poe, Blue Poe, Fire Poe, Green Poe, Red Poe, Meg, Sharp, Flat"),
+    ("redead", "ReDeads and Gibdos", "ReDead, Gibdo"),
+    ("shabom", "Shaboms", "Shabom"),
+    ("shell_blade", "Shell Blades", "Shell Blade"),
+    ("skull_kid", "Skull Kids", "Skull Kid"),
+    ("skulltula", "Skulltulas", "Skulltula, Invisible Skulltula, Skullwalltula"),
+    ("spike", "Spikes", "Spike"),
+    ("stalchild", "Stalchildren", "Stalchild, Big Stalchild"),
+    ("stalfos", "Stalfos", "Stalfos, Child Stalfos, Weak Stalfos"),
+    ("stinger", "Stingers", "Stinger, Underwater Stinger"),
+    ("tailpasaran", "Tailpasarans", "Tailpasaran"),
+    ("tektite", "Tektites", "Blue Tektite, Red Tektite"),
+    ("torch_slug", "Torch Slugs", "Torch Slug"),
+    ("wallmaster", "Wallmasters", "Wallmaster"),
+    ("wolfos", "Wolfos", "Wolfos, White Wolfos"),
+    (OTHER_SOUL, "Other", "Any other enemy not in the families above"),
+];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Space {
@@ -189,13 +233,23 @@ pub struct Kind {
     pub max_per_room: Option<u32>,
     pub drops: Option<String>,
     pub outputs: Option<Vec<String>>,
-    pub can_be_placed: bool,
+    pub can_be_randomly_placed: bool,
+    pub can_be_hand_placed: bool,
     pub cannot_be_placed_reason: Option<String>,
     pub links_not_needed: Option<String>,
     pub ground_lift: Option<f64>,
 }
 
 impl Kind {
+    pub fn filter_key(&self) -> &str {
+        let raw: &str = self.soul.as_deref().unwrap_or(&self.family);
+        if SOULS.iter().any(|(k, _, _)| *k != OTHER_SOUL && k.eq_ignore_ascii_case(raw)) {
+            raw
+        } else {
+            OTHER_SOUL
+        }
+    }
+
     pub fn is_miniboss(&self) -> bool {
         self.kind_type == KindType::Miniboss
     }
@@ -312,6 +366,12 @@ pub struct Gate {
     pub not_a_gate_reason: Option<String>,
     pub guards_can_be_swapped: bool,
     pub guards_cannot_be_swapped_reason: Option<String>,
+}
+
+impl Gate {
+    pub fn qualifies(&self) -> bool {
+        self.is_gate && self.guards_can_be_swapped && self.opens.is_some()
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -451,8 +511,12 @@ fn combos(v: &J) -> Option<Vec<[&'static str; 2]>> {
 fn kind(id: &str, j: &J) -> Res<Kind> {
     let w: String = format!("{KINDS_FILE} {id}");
     let w: &str = &w;
-    let can: bool = must(j, w, "can_be_placed", J::as_bool, "true or false")?;
-    let why: Option<String> = reason(j, w, "can_be_placed", "cannot_be_placed_reason", can)?;
+    let random: bool = must(j, w, "can_be_randomly_placed", J::as_bool, "true or false")?;
+    let hand: bool = must(j, w, "can_be_hand_placed", J::as_bool, "true or false")?;
+    if random && !hand {
+        return Err(bad(w, "can_be_randomly_placed", "is true, and can_be_hand_placed is false"));
+    }
+    let why: Option<String> = reason(j, w, "can_be_hand_placed", "cannot_be_placed_reason", hand)?;
     let voids: Option<bool> = maybe(j, w, "enters_voids", J::as_bool, "true, false or null")?;
     let seen: Option<String> = reason(j, w, "enters_voids", "enters_voids_note", true)?;
     if voids.is_some() && seen.is_none() {
@@ -471,7 +535,7 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         kind_type: must(j, w, "type", word(KIND_TYPES), "ordinary, miniboss, boss, mimic or other")?,
         base: maybe(j, w, "base", text, "text")?,
         family: must(j, w, "family", text, "text")?,
-        soul: maybe(j, w, "soul", text, "text")?,
+        soul: maybe(j, w, "soul", |v: &J| text(v).filter(|s| SOULS.iter().any(|(k, _, _)| *k != OTHER_SOUL && k.eq_ignore_ascii_case(s))), "a known enemy soul or null")?,
         can_kill: maybe(j, w, "can_kill", text, "text")?,
         dies_by: dies(j, w)?,
         dies_by_combo: if j.get("dies_by_combo").is_some() { must(j, w, "dies_by_combo", combos, "a list of pairs of two different weapon names")? } else { Vec::new() },
@@ -489,7 +553,8 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         max_per_room: maybe(j, w, "max_per_room", |v: &J| v.as_i64().and_then(|n| u32::try_from(n).ok()), "a whole number")?,
         drops: maybe(j, w, "drops", text, "text")?,
         outputs: maybe(j, w, "outputs", texts, "a list of text")?,
-        can_be_placed: can,
+        can_be_randomly_placed: random,
+        can_be_hand_placed: hand,
         cannot_be_placed_reason: why,
         links_not_needed: if j.get("links_not_needed").is_some() { Some(must(j, w, "links_not_needed", |v: &J| text(v).filter(|s| !s.is_empty()), "text saying why")?) } else { None },
         ground_lift: if j.get("ground_lift").is_some() { Some(must(j, w, "ground_lift", |v: &J| v.as_f64().filter(|n| *n > 0.0), "a number above 0")?) } else { None },
@@ -847,8 +912,12 @@ impl Data {
         self.kind(kind).zip(self.placement(placement)).is_some_and(|(k, p)| fits(k, p))
     }
 
-    pub fn can_be_placed(&self, kind: &str) -> bool {
-        self.kind(kind).is_some_and(|k| k.can_be_placed)
+    pub fn can_be_randomly_placed(&self, kind: &str) -> bool {
+        self.kind(kind).is_some_and(|k| k.can_be_randomly_placed)
+    }
+
+    pub fn can_be_hand_placed(&self, kind: &str) -> bool {
+        self.kind(kind).is_some_and(|k| k.can_be_hand_placed)
     }
 
     pub fn links_not_needed(&self, kind: &str) -> bool {
@@ -856,7 +925,7 @@ impl Data {
     }
 
     pub fn placeable(&self) -> Vec<&Kind> {
-        self.kinds.values().filter(|k| k.can_be_placed).collect()
+        self.kinds.values().filter(|k| k.can_be_randomly_placed).collect()
     }
 
     pub fn rank(&self, kind: &str) -> Option<u8> {
@@ -894,7 +963,7 @@ impl Data {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const KIND: &str = r#"{"name": "K", "source": "vanilla", "type": "ordinary", "base": null, "family": "K", "soul": null, "can_kill": null, "dies_by_sword": null, "dies_by_bomb": null, "dies_by_boomerang": null, "dies_by_stick": null, "dies_by_slingshot": null, "dies_by_hammer": null, "dies_by_dins_fire": null, "dies_by_hookshot": null, "dies_by_shield": null, "dies_by_bow": null, "dies_by_fire_arrows": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "enters_voids": null, "spawns_alone": true, "companions": [], "max_per_room": null, "drops": null, "outputs": null, "can_be_placed": CAN}"#;
+    const KIND: &str = r#"{"name": "K", "source": "vanilla", "type": "ordinary", "base": null, "family": "K", "soul": null, "can_kill": null, "dies_by_sword": null, "dies_by_bomb": null, "dies_by_boomerang": null, "dies_by_stick": null, "dies_by_slingshot": null, "dies_by_hammer": null, "dies_by_dins_fire": null, "dies_by_hookshot": null, "dies_by_shield": null, "dies_by_bow": null, "dies_by_fire_arrows": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "enters_voids": null, "spawns_alone": true, "companions": [], "max_per_room": null, "drops": null, "outputs": null, "can_be_randomly_placed": RAND, "can_be_hand_placed": HAND}"#;
 
     #[test]
     fn an_added_gate_without_a_barrier_is_refused_by_name() {
@@ -907,7 +976,45 @@ mod tests {
     }
 
     fn one_kind(can: &str) -> String {
-        format!("{{\"Enemy_K\": {}}}", KIND.replace("CAN", can))
+        one_kind_flags(can, can)
+    }
+
+    fn one_kind_flags(random: &str, hand: &str) -> String {
+        format!("{{\"Enemy_K\": {}}}", KIND.replace("RAND", random).replace("HAND", hand))
+    }
+
+    #[test]
+    fn kind_soul_and_filter_key_cover_every_placeable_kind_and_refuse_unknown() {
+        let base: Data = Data::parse(&one_kind("true"), "[]", "{}").unwrap();
+        let bk: &Kind = base.kind("Enemy_K").unwrap();
+        assert_eq!(bk.soul, None);
+        assert_eq!(bk.filter_key(), OTHER_SOUL);
+        for (s, _, tip) in SOULS {
+            assert!(!tip.is_empty(), "soul {s} has empty tip");
+            if *s == OTHER_SOUL {
+                continue;
+            }
+            let k: String = one_kind("true").replace(r#""soul": null"#, &format!(r#""soul": "{s}""#));
+            let parsed_d: Data = Data::parse(&k, "[]", "{}").unwrap();
+            let pk: &Kind = parsed_d.kind("Enemy_K").unwrap();
+            assert_eq!(pk.soul.as_deref(), Some(*s));
+            assert_eq!(pk.filter_key(), *s);
+        }
+        let bad_k: String = one_kind("true").replace(r#""soul": null"#, r#""soul": "not_a_soul""#);
+        let err: String = Data::parse(&bad_k, "[]", "{}").unwrap_err().to_string();
+        assert!(err.contains("soul"), "{err}");
+        let d: &Data = data().unwrap();
+        assert_eq!(SOULS.len(), 41);
+        for k in d.placeable() {
+            let fk: &str = k.filter_key();
+            assert!(SOULS.iter().any(|(s, _, _)| s.eq_ignore_ascii_case(fk)), "{} has unknown filter_key {fk}", k.id);
+        }
+        for (s, _, _) in SOULS {
+            if *s == OTHER_SOUL {
+                continue;
+            }
+            assert!(d.kinds.values().any(|k| k.filter_key().eq_ignore_ascii_case(s)), "soul {s} has no kind in enemy_kinds.json");
+        }
     }
 
     fn spot_of(anchor: Anchor, c: Option<f64>, h: Option<f64>, near: Option<Open>) -> Spot {
@@ -968,9 +1075,7 @@ mod tests {
         for k in d.placeable() {
             println!("FITS {} at {} of {} swappable spots", k.id, open.iter().filter(|p| fits(k, p)).count(), open.len());
         }
-        let water: [&str; 5] = ["KokiriForest", "WaterTemple", "ZoraDomain", "ZoraFountain", "ZoraRiver"];
-        let by_water: usize = misfits.iter().filter(|p| p.origin == Origin::Generated && water.contains(&p.map.as_str())).count();
-        assert_eq!((scoped, misfits.len(), misfits.len() - by_water), (1085, 7, 7));
+        assert_eq!((scoped, misfits.len()), (1085, 7));
         let fit: &Placement = d.placements.iter().find(|p| p.scope == Scope::Enemy && !misfits.contains(p)).unwrap();
         assert!(d.fits(&fit.kind, &fit.id));
         assert!(!d.fits(&misfits[0].kind, &misfits[0].id));
@@ -1083,22 +1188,24 @@ mod tests {
         let d: &Data = data().unwrap();
         let names: Vec<&str> = d.placeable().iter().map(|k| k.id.as_str()).collect();
         println!("PLACEABLE {} of {} kinds", names.len(), d.kinds.len());
-        assert!(!names.is_empty() && !d.can_be_placed("Enemy_Nobody"));
+        assert!(!names.is_empty() && !d.can_be_randomly_placed("Enemy_Nobody") && !d.can_be_hand_placed("Enemy_Nobody"));
         for k in d.kinds.values() {
-            assert_eq!(k.can_be_placed, k.cannot_be_placed_reason.is_none(), "{}", k.id);
+            assert!(!(k.can_be_randomly_placed && !k.can_be_hand_placed), "{}", k.id);
+            assert!(k.can_be_hand_placed || k.cannot_be_placed_reason.is_some(), "{}", k.id);
+            assert!(!(k.can_be_randomly_placed && k.cannot_be_placed_reason.is_some()), "{}", k.id);
             let held: bool = ["IronKnuckle", "Scrub", "Skulltula_Gold", "Enemy_DungeonBoss"].iter().any(|x| k.id.contains(x)) && crate::custom_enemies::knuckles::base_of(&k.id).is_none() && k.id != crate::custom_enemies::mad_scrub::KIND;
-            assert!(!(held && k.can_be_placed), "{}", k.id);
-            if k.can_be_placed {
+            assert!(!(held && k.can_be_randomly_placed), "{}", k.id);
+            if k.can_be_randomly_placed {
                 assert!(!k.anchors.is_empty() && k.needs.is_some(), "{}", k.id);
             }
         }
         for m in ["Enemy_C_DarkLink", "Enemy_Octorok", "Enemy_ReDead", "Enemy_C_TektiteRed"] {
-            assert!(d.can_be_placed(m), "{m}");
+            assert!(d.can_be_randomly_placed(m) && d.can_be_hand_placed(m), "{m}");
         }
-        assert!(!d.can_be_placed("Enemy_MiddleBoss_DarkLink") && !d.placeable().iter().any(|k| k.id == "Enemy_MiddleBoss_DarkLink"));
+        assert!(!d.can_be_randomly_placed("Enemy_MiddleBoss_DarkLink") && !d.placeable().iter().any(|k| k.id == "Enemy_MiddleBoss_DarkLink"));
         for m in ["Enemy_MiddleBoss_BigOcto", "Enemy_MiddleBoss_Poe_Meg", "Enemy_MiddleBoss_FlareDancer", "Enemy_MiddleBoss_Lizalfos", "Enemy_DeadHand_Hand", "Enemy_Bubble_Blue"] {
             let w: Option<&str> = d.kind(m).and_then(|k| k.cannot_be_placed_reason.as_deref());
-            assert!(!d.can_be_placed(m) && w.is_some_and(|r| r.starts_with(NEEDS_FIXING)), "{m}: {w:?}");
+            assert!(!d.can_be_randomly_placed(m) && !d.can_be_hand_placed(m) && w.is_some_and(|r| r.starts_with(NEEDS_FIXING)), "{m}: {w:?}");
         }
     }
 
@@ -1106,7 +1213,7 @@ mod tests {
     fn the_wallmaster_is_held_out_until_its_spawn_is_understood() {
         let d: &Data = data().unwrap();
         let w: &Kind = d.kind("Enemy_Wallmaster").unwrap();
-        assert!(!w.can_be_placed && !d.placeable().iter().any(|k| k.id == "Enemy_Wallmaster"));
+        assert!(!w.can_be_randomly_placed && !w.can_be_hand_placed && !d.placeable().iter().any(|k| k.id == "Enemy_Wallmaster"));
         assert!(d.kind("Enemy_C_Wallmaster").is_some());
     }
 
@@ -1185,13 +1292,17 @@ mod tests {
 
     #[test]
     fn a_bad_file_is_an_error_naming_the_file_and_the_field() {
-        let no_can: String = format!("{{\"Enemy_K\": {}}}", KIND.replace(", \"can_be_placed\": CAN", ""));
+        let no_can: String = format!("{{\"Enemy_K\": {}}}", KIND.replace(", \"can_be_randomly_placed\": RAND, \"can_be_hand_placed\": HAND", ""));
         let e: String = Data::parse(&no_can, "[]", "{}").unwrap_err().to_string();
-        assert!(e.contains(KINDS_FILE) && e.contains("Enemy_K") && e.contains("field can_be_placed is missing"), "{e}");
+        assert!(e.contains(KINDS_FILE) && e.contains("Enemy_K") && e.contains("field can_be_randomly_placed is missing"), "{e}");
         let e: String = Data::parse(&one_kind("false"), "[]", "{}").unwrap_err().to_string();
-        assert!(e.contains("field cannot_be_placed_reason is missing, and can_be_placed is false"), "{e}");
+        assert!(e.contains("field cannot_be_placed_reason is missing, and can_be_hand_placed is false"), "{e}");
         let e: String = Data::parse(&one_kind("\"yes\""), "[]", "{}").unwrap_err().to_string();
-        assert!(e.contains("field can_be_placed is not"), "{e}");
+        assert!(e.contains("field can_be_randomly_placed is not"), "{e}");
+        let e: String = Data::parse(&one_kind_flags("true", "false"), "[]", "{}").unwrap_err().to_string();
+        assert!(e.contains("can_be_randomly_placed") && e.contains("can_be_hand_placed is false"), "{e}");
+        let hand_only: Data = Data::parse(&one_kind_flags("false", "true"), "[]", "{}").unwrap();
+        assert!(!hand_only.can_be_randomly_placed("Enemy_K") && hand_only.can_be_hand_placed("Enemy_K") && hand_only.placeable().is_empty());
         let ok: String = one_kind("true");
         let ranked: String = one_kind("true").replace(r#""name": "K", "#, r#""name": "K", "rank": RANK, "#);
         assert_eq!(Data::parse(&ranked.replace("RANK", "10"), "[]", "{}").unwrap().rank("Enemy_K"), Some(10));

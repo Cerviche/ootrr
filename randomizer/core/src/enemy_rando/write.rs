@@ -1,13 +1,14 @@
 use std::collections::{BTreeMap as Tree, HashMap as Map};
 
 use crate::ainb::build::{Spec as Sp, QUERY};
-use crate::ainb::{audit, Ainb as Ai, Input as Inp};
+use crate::ainb::{audit, retitle, Ainb as Ai, Input as Inp};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::difficulty::ambush::{self as am, vec3 as v3};
 use crate::difficulty::encounters as enc;
 use crate::difficulty::ground::{self, Ground as Gr};
 use crate::enemy_rando::data::{self as ed, Age, Source as Src};
-use crate::custom_enemies::{self as cp, anubis as anf, flare_dancer as fdf, floormaster_mini::retitle, leevers as lv, mad_scrub as msf, middle_boss_lizalfos as mlf, moblin_spear as rl, tektites as tk};
+use crate::enemy_rando::door_locks as dl;
+use crate::custom_enemies::{self as cp, anubis as anf, flare_dancer as fdf, leevers as lv, mad_scrub as msf, middle_boss_lizalfos as mlf, moblin_spear as rl, tektites as tk};
 use crate::enemy_rando::plan::{self as plan, Add as Ad, Pick as Pk};
 use crate::enemy_rando::swap_why::Why as W;
 use crate::difficulty::extras::{boss_rooms, files, fresh, gyaml as gy, own_body as obody, pos, raw, room, tally as tal, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR, TIED};
@@ -58,7 +59,7 @@ pub fn spawn_slots(kind: &str) -> usize {
         _ => 1,
     }
 }
-pub const PLACE_KEYS: &[&str] = &["BottomOfTheWell", "CustomPerceptionRange", "SpJumpOut", "ApperMinHeightLimit", "Territory"];
+pub const PLACE_KEYS: &[&str] = &["BottomOfTheWell", "CustomPerceptionRange", "SpJumpOut", "ApperMinHeightLimit", "Territory", "IsCreateOnSurface"];
 pub const LINK_KEYS: &[&str] = &["Links", "Rails", "Name", "Presence"];
 pub const LINKED: &str = "copied from an enemy that has links to other actors, without those links";
 pub const NOTE: &str = "Enemy randomizer: one plan per seed changes the kind of the enemies that can change, each only where its kind fits. The item logic asks for what kills the new kinds in every room whose door or chest waits on them. Experimental.";
@@ -712,6 +713,7 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
             let mut extra_actors: Vec<Nd> = Vec::new();
             let mut extra_groups: Vec<(u64, Vec<u64>)> = Vec::new();
             let mut drop_hashes: Vec<u64> = Vec::new();
+            let mut swapped_knuckles: Vec<[f32; 3]> = Vec::new();
             let mut slots: usize = acts.len();
             for a in acts.iter_mut() {
                 let Some(h) = hof(a) else {
@@ -794,7 +796,11 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                         }
                     }
                 }
+                let orig_pos: Option<[f32; 3]> = if p.from.starts_with("Enemy_IronKnuckle_") && p.from != p.to { pos(a) } else { None };
                 *a = n;
+                if let Some(kp) = orig_pos {
+                    swapped_knuckles.push(kp);
+                }
                 fates.push((p.id.clone(), fate));
                 done.push(p.id.as_str());
                 if p.from == p.to {
@@ -804,6 +810,25 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                 sw.push(Wr { file: f.to_string(), pick: (*p).clone() });
                 if !walks && sh.get(&p.to).is_some_and(|x| x.1) {
                     notes.push(format!("Enemy randomizer: {map} {:016x}: {} -> {}: {LINKED}", p.hash, p.from, p.to));
+                }
+            }
+            if !swapped_knuckles.is_empty() {
+                let hide: Nd = never_present();
+                for a in acts.iter_mut() {
+                    let is_chair: bool = a.get("Gyaml").and_then(|v| v.as_str()).is_some_and(|g| g.contains("IronKnuckle_Chair"));
+                    if !is_chair {
+                        continue;
+                    }
+                    if let Some(cp) = pos(a) {
+                        if swapped_knuckles.iter().any(|kp| {
+                            let dx: f32 = cp[0] - kp[0];
+                            let dy: f32 = cp[1] - kp[1];
+                            let dz: f32 = cp[2] - kp[2];
+                            dx * dx + dy * dy + dz * dz < 4.0
+                        }) {
+                            a.set("Presence", hide.clone());
+                        }
+                    }
                 }
             }
             if !drop_hashes.is_empty() {
@@ -885,7 +910,7 @@ fn dead_hand_input_src(a: &Ai, el: usize, name: &str) -> Option<(usize, i16)> {
     }
 }
 
-fn dead_hand_actor_node(a: &mut Ai, id: &str, create: Option<(usize, i16)>, delete: Option<(usize, i16)>) -> Res<usize> {
+fn dead_hand_actor_node(a: &mut Ai, id: &str, create: Option<(usize, i16)>, delete: Option<(usize, i16)>, respawn: Option<(usize, i16)>) -> Res<usize> {
     let nm: Vec<u8> = a.pool.add(id).to_le_bytes().to_vec();
     let one: Vec<u8> = 1u32.to_le_bytes().to_vec();
     let zero: Vec<u8> = 0u32.to_le_bytes().to_vec();
@@ -893,23 +918,21 @@ fn dead_hand_actor_node(a: &mut Ai, id: &str, create: Option<(usize, i16)>, dele
     let mut s: Sp = Sp::node("ActorLogicSimpleActor", &seed).prop(3, "InstanceName", nm);
     s = match create {
         Some((src, plug)) => s.linked(1, "Logic_Create", src, plug),
-        None => s.idle(1, "Logic_Create", one.clone()),
+        None => s.idle(1, "Logic_Create", one),
     };
     s = match delete {
         Some((src, plug)) => s.linked(1, "Logic_Delete", src, plug),
         None => s.idle(1, "Logic_Delete", zero.clone()),
     };
-    s = s.idle(1, "RespawnTrigger", zero);
+    s = match respawn {
+        Some((src, plug)) => s.linked(1, "RespawnTrigger", src, plug),
+        None => s.idle(1, "RespawnTrigger", zero),
+    };
     s = s.spare(1, "Dead").spare(1, "Logic_Alive");
     s.role = QUERY;
     let el: usize = a.add_node(&s)?;
-    if create.is_some()
-        && let Some(idx) = a.find_in(el, 1, "Logic_Create")
-    {
-        let off: usize = idx * 16 + 12;
-        if off + 4 <= a.ins[1].len() {
-            a.ins[1][off..off + 4].copy_from_slice(&one);
-        }
+    if create.is_some() {
+        a.set_bool_default(el, "Logic_Create", true)?;
     }
     Ok(el)
 }
@@ -932,6 +955,14 @@ fn dead_hand_links(acts: &[Nd], bh: u64) -> Vec<u64> {
         }
     }
     out
+}
+
+fn never_present() -> Nd {
+    Nd::Map(vec![
+        ("FlagName".to_string(), Nd::Str(crate::always::NAME.to_string())),
+        ("IsCheckLazy".to_string(), Nd::Bool(false)),
+        ("IsNegation".to_string(), Nd::Bool(true)),
+    ])
 }
 
 fn wire_dead_hand_aigroups(rf: &mut Rf, have: Hv, picks: &[Pk], outs: &mut Vec<Ot>) -> Res<()> {
@@ -1006,12 +1037,13 @@ fn wire_dead_hand_aigroups(rf: &mut Rf, have: Hv, picks: &[Pk], outs: &mut Vec<O
                 };
                 let create: Option<(usize, i16)> = dead_hand_input_src(&a, body_el, "Logic_Create");
                 let delete: Option<(usize, i16)> = dead_hand_input_src(&a, body_el, "Logic_Delete");
-                if create.is_none() && delete.is_none() {
+                let respawn: Option<(usize, i16)> = dead_hand_input_src(&a, body_el, "RespawnTrigger");
+                if create.is_none() && delete.is_none() && respawn.is_none() {
                     continue;
                 }
                 for (idx, &hh) in hs.iter().enumerate() {
                     let hid: String = format!("Enemy_DeadHand_Hand_{:08x}_{idx}", *bh as u32);
-                    dead_hand_actor_node(&mut a, &hid, create, delete)?;
+                    dead_hand_actor_node(&mut a, &hid, create, delete, respawn)?;
                     added_refs.push(am::link(&hid, hh));
                 }
             }
@@ -1051,6 +1083,7 @@ pub fn write_forced(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<W
     msf::attach(rf, picks, &mut all)?;
     let mut outs: Vec<Ot> = sc::fix(rf, have, all)?;
     outs.extend(smb::fix(rf, have, picks)?);
+    let _: usize = dl::apply(rf, have, picks, &mut outs)?;
     wire_dead_hand_aigroups(rf, have, picks, &mut outs)?;
     let woke: bool = picks.iter().any(|p| p.to == hd::wake_kind());
     if woke && !outs.iter().any(|o| o.path == wk::PACK) && !wk::done(rf, have)? {
@@ -1407,7 +1440,8 @@ mod tests {
                 for a in new.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]) {
                     let h: Option<u64> = hof(a);
                     let mine: bool = picks.iter().any(|p| Some(p.hash) == h && p.map == o.path.split('/').nth(1).unwrap_or(""));
-                    if !was.contains(a) && !mine && gy(a) != "Area" && gy(a) != enc::LEAF && gy(a) != anf::ANCHOR && gy(a) != enc::FINGERS {
+                    let hidden_chair: bool = gy(a).contains("IronKnuckle_Chair") && a.get("Presence") == Some(&never_present());
+                    if !was.contains(a) && !mine && !hidden_chair && gy(a) != "Area" && gy(a) != enc::LEAF && gy(a) != anf::ANCHOR && gy(a) != enc::FINGERS {
                         stray.push(format!("{}: {:?} {}", o.path, h, gy(a)));
                     }
                 }
@@ -2219,7 +2253,9 @@ mod tests {
         assert!(audit(&a).is_empty(), "cloned logic module audit failed: {:?}", audit(&a));
         let body_el: usize = (0..a.els.len()).find(|&i| a.prop_str(i, "InstanceName") == Some("Enemy_Poe_Hyrule_4e45")).expect("body element");
         let body_create: Option<(usize, i16)> = dead_hand_input_src(&a, body_el, "Logic_Create");
+        let body_respawn: Option<(usize, i16)> = dead_hand_input_src(&a, body_el, "RespawnTrigger");
         assert!(body_create.is_some(), "body Logic_Create should be linked");
+        assert!(body_respawn.is_some(), "body RespawnTrigger should be linked");
         let body_actor: &Nd = acts.iter().find(|x| hof(x) == Some(pick.hash)).unwrap();
         let body_y: f32 = pos(body_actor).unwrap()[1];
         assert!(body_y < 134.0, "body should be grounded from airborne Poe spot, got y={body_y}");
@@ -2231,7 +2267,7 @@ mod tests {
             let hel: usize = (0..a.els.len()).find(|&i| a.prop_str(i, "InstanceName") == Some(hid.as_str())).expect("hand element");
             assert_eq!(a.el_name(hel), "ActorLogicSimpleActor");
             assert_eq!(dead_hand_input_src(&a, hel, "Logic_Create"), body_create);
-            assert_eq!(dead_hand_input_src(&a, hel, "RespawnTrigger"), None);
+            assert_eq!(dead_hand_input_src(&a, hel, "RespawnTrigger"), body_respawn);
             let cidx: usize = a.find_in(hel, 1, "Logic_Create").unwrap();
             assert_eq!(a.input(1, cidx).unwrap().val, 1u32.to_le_bytes().to_vec());
         }
@@ -2518,5 +2554,33 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn swapping_an_iron_knuckle_removes_its_chair_prop() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &ed::Data = ed::data().unwrap();
+        let pl: &ed::Placement = d.placements.iter().find(|p| p.hash == Some(0x6e0f_7c7c_3a15_93c4)).expect("Spirit rm 11 Iron Knuckle");
+        let pick: Pk = Pk {
+            id: pl.id.clone(),
+            hash: 0x6e0f_7c7c_3a15_93c4,
+            map: pl.map.clone(),
+            from: pl.kind.clone(),
+            to: "Enemy_Keese".to_string(),
+        };
+        let none = |_: &str| None;
+        let w: Written = write(&mut rf, &none, &[pick]).unwrap();
+        let out: &Ot = w.outs.iter().find(|o| o.path.contains("SpiritTemple_Static")).expect("SpiritTemple_Static edited");
+        let y: By = By::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
+        let acts: &[Nd] = y.root.get("Actors").and_then(|v| v.as_arr()).unwrap();
+        let rm11_chair: &Nd = acts.iter().find(|a| hof(a) == Some(0x20d7_093a_8a20_876a)).expect("room 11 chair actor kept so Presence disables baked collision");
+        assert_eq!(rm11_chair.get("Presence"), Some(&never_present()), "room 11 chair should have never-present Presence");
+        let rm24_chair: &Nd = acts.iter().find(|a| hof(a) == Some(0x5f10_0070_42b3_b31f)).expect("unswapped room 24 chair should remain");
+        assert!(rm24_chair.get("Presence").is_none(), "unswapped room 24 chair should have no Presence");
+        let keese: &Nd = acts.iter().find(|a| hof(a) == Some(0x6e0f_7c7c_3a15_93c4)).expect("swapped Keese present");
+        let has_surface: bool = matches!(keese.get("Dynamic"), Some(Nd::Map(m)) if m.iter().any(|(k, _)| k == "IsCreateOnSurface"));
+        assert!(!has_surface, "swapped Keese should not inherit IsCreateOnSurface");
     }
 }

@@ -1,7 +1,7 @@
 use std::collections::HashMap as Map;
 
-use super::floormaster_mini::{file, rename, repoint, retitle, stem};
-use crate::ainb::{audit, Ainb};
+use super::floormaster_mini::{file, rename, repoint, stem};
+use crate::ainb::{audit, retitle, Ainb};
 use crate::byml::{Byml, Node as Nd};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::difficulty::ambush::vec3 as v3;
@@ -497,11 +497,11 @@ mod tests {
             let s: &Spot = p.spot.as_ref().unwrap_or_else(|| panic!("{}", p.id));
             let before: bool = ed::fit_why(k, Some(s), 1.0).is_ok() && plan::holds(d, k, p);
             let now: bool = fits.at[i].iter().any(|x| x.id == KIND);
-            assert_eq!(now, before && room_for(s), "{}", p.id);
+            assert_eq!(now, k.can_be_randomly_placed && before && room_for(s), "{}", p.id);
             assert_eq!(plan::rails(k, p), room_for(s), "{}", p.id);
             assert!(plan::rails(club, p), "{}", p.id);
             if before {
-                if now {
+                if room_for(s) {
                     open += 1;
                 } else {
                     shut += 1;

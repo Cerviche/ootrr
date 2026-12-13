@@ -37,7 +37,7 @@ impl Keep {
             Keep::NotSwappable => "can_be_swapped false",
             Keep::GateNotTraced => "gate not traced",
             Keep::GateGuardsOff => "gate guards_can_be_swapped false",
-            Keep::NotPlaceable => "shuffle: its kind has can_be_placed false",
+            Keep::NotPlaceable => "shuffle: its kind has can_be_randomly_placed false",
             Keep::NoKindFits => "no kind fits",
             Keep::DrewOwnKind => "drew_its_own_kind",
             Keep::Cap => "max_per_room",
@@ -55,6 +55,7 @@ pub struct Plan {
 
 pub struct Fits<'a> {
     pub at: Vec<Vec<&'a Kind>>,
+    pub filtered: bool,
 }
 
 type Room<'a> = (&'a str, Option<i64>);
@@ -64,23 +65,26 @@ pub fn present(d: &Data) -> impl Iterator<Item = (usize, &Placement)> + '_ {
 }
 
 pub fn termed(d: &Data) -> Set<&str> {
-    d.gates.values().filter(|g| g.is_gate && g.guards_can_be_swapped && g.opens.is_some()).flat_map(|g| g.watches.iter().map(|w| w.placement.as_str())).collect()
+    d.gates.values().filter(|g| g.qualifies()).flat_map(|g| g.watches.iter().map(|w| w.placement.as_str())).collect()
 }
 
 pub fn gate_refusal(d: &Data, k: &Kind, p: &Placement) -> Option<String> {
     if k.can_kill.is_some() {
         return None;
     }
-    let g: &str = d.gates.iter().find(|x| x.1.is_gate && x.1.guards_can_be_swapped && x.1.opens.is_some() && x.1.watches.iter().any(|w| w.placement == p.id))?.0.as_str();
+    let g: &str = d.gates.iter().find(|x| x.1.qualifies() && x.1.watches.iter().any(|w| w.placement == p.id))?.0.as_str();
     Some(format!("{} has no kill helper, so the item logic cannot be asked what kills it at {}, which the door of {g} waits on", k.id, p.id))
 }
 
-pub fn fits_of(d: &Data) -> Fits<'_> {
-    fits_of_with(d, true)
+pub fn eligible_kinds<'a>(d: &'a Data, souls: Option<&[String]>) -> Vec<&'a Kind> {
+    match souls {
+        None => d.placeable(),
+        Some(allowed) => d.placeable().into_iter().filter(|k| allowed.iter().any(|a| a.eq_ignore_ascii_case(k.filter_key()))).collect(),
+    }
 }
 
-pub fn fits_of_with(d: &Data, minibosses_anywhere: bool) -> Fits<'_> {
-    let pool: Vec<&Kind> = d.placeable();
+pub fn fits_of_with<'a>(d: &'a Data, minibosses_anywhere: bool, souls: Option<&[String]>) -> Fits<'a> {
+    let pool: Vec<&Kind> = eligible_kinds(d, souls);
     let watched: Set<&str> = termed(d);
     let mut at: Vec<Vec<&Kind>> = vec![Vec::new(); d.placements.len()];
     for (i, p) in present(d) {
@@ -92,7 +96,15 @@ pub fn fits_of_with(d: &Data, minibosses_anywhere: bool) -> Fits<'_> {
             .filter(|k| (minibosses_anywhere || k.is_miniboss() == spot_mb) && gate_refusal(d, k, p).is_none() && age_fits(k, p, gated) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p))
             .collect();
     }
-    Fits { at }
+    Fits { at, filtered: souls.is_some() }
+}
+
+pub fn fits_of_souls<'a>(d: &'a Data, souls: Option<&[String]>) -> Fits<'a> {
+    fits_of_with(d, true, souls)
+}
+
+pub fn fits_of(d: &Data) -> Fits<'_> {
+    fits_of_with(d, true, None)
 }
 
 fn always(d: &Data) -> impl Iterator<Item = &Placement> + '_ {
@@ -173,11 +185,11 @@ pub fn gate_keeps(d: &Data) -> Map<&str, Keep> {
 }
 
 pub fn plan(seed: &str, mix: Mix, d: &Data, forced: &[Entry]) -> Res<Vec<Pick>> {
-    plan_with(seed, mix, d, forced, true)
+    plan_with(seed, mix, d, forced, true, None)
 }
 
-pub fn plan_with(seed: &str, mix: Mix, d: &Data, forced: &[Entry], minibosses_anywhere: bool) -> Res<Vec<Pick>> {
-    Ok(planned(seed, mix, d, &fits_of_with(d, minibosses_anywhere), forced)?.picks)
+pub fn plan_with(seed: &str, mix: Mix, d: &Data, forced: &[Entry], minibosses_anywhere: bool, souls: Option<&[String]>) -> Res<Vec<Pick>> {
+    Ok(planned(seed, mix, d, &fits_of_with(d, minibosses_anywhere, souls), forced)?.picks)
 }
 
 fn cap(d: &Data, kind: &str) -> u32 {
@@ -286,9 +298,13 @@ fn row(mix: Mix) -> Res<[u32; RANKS]> {
 
 fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], rooms: &mut Rooms<'a>, out: &mut Plan) -> Res<()> {
     let w: [u32; RANKS] = row(mix)?;
+    let mut missed: usize = 0;
     for &(i, p) in open {
         if f.at[i].is_empty() {
             out.kept.push((p.id.clone(), Keep::NoKindFits));
+            if f.filtered {
+                missed += 1;
+            }
             continue;
         }
         let ok: Vec<&Kind> = f.at[i].iter().copied().filter(|k| k.id == p.kind || rooms.room_for(d, room(p), &k.id)).collect();
@@ -307,19 +323,31 @@ fn draw<'a>(seed: &str, mix: Mix, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a
         rooms.put(room(p), p.kind.as_str(), k.id.as_str());
         out.picks.push(pick(p, &k.id));
     }
+    if missed > 0 {
+        out.warn.push(format!("enemy kinds: {missed} placement(s) kept their original kind because no enabled kind fit"));
+    }
     Ok(())
 }
 
 fn shuffle<'a>(seed: &str, d: &'a Data, f: &Fits<'a>, open: &[(usize, &'a Placement)], rooms: &mut Rooms<'a>, out: &mut Plan) {
     let mut live: Vec<&'a Placement> = Vec::new();
     let mut fit: Vec<Set<&str>> = Vec::new();
+    let mut missed: usize = 0;
     for &(i, p) in open {
-        if !d.can_be_placed(&p.kind) {
+        if !d.can_be_randomly_placed(&p.kind) {
             out.kept.push((p.id.clone(), Keep::NotPlaceable));
+            continue;
+        }
+        if f.filtered && f.at[i].is_empty() {
+            out.kept.push((p.id.clone(), Keep::NoKindFits));
+            missed += 1;
             continue;
         }
         live.push(p);
         fit.push(f.at[i].iter().map(|k| k.id.as_str()).collect());
+    }
+    if missed > 0 {
+        out.warn.push(format!("enemy kinds: {missed} placement(s) kept their original kind because no enabled kind fit"));
     }
     let orig: Vec<&'a str> = live.iter().map(|p| p.kind.as_str()).collect();
     let mut cur: Vec<&'a str> = orig.clone();
@@ -472,6 +500,10 @@ impl<'a> ExtraCaps<'a> {
 }
 
 pub fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data) -> Res<Vec<Add>> {
+    extras_with(seed, mix, extra_pct, d, None)
+}
+
+pub fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups: Option<&[String]>) -> Res<Vec<Add>> {
     if extra_pct <= 0 {
         return Ok(Vec::new());
     }
@@ -496,7 +528,7 @@ pub fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data) -> Res<Vec<Add>> {
             active.push(p);
         }
     }
-    let bag: Vec<&Kind> = d.placeable();
+    let bag: Vec<&Kind> = eligible_kinds(d, groups);
     let w: [u32; RANKS] = row(mix)?;
     let mut caps: ExtraCaps<'_> = ExtraCaps::of(d);
     if mix.on() {
@@ -525,10 +557,14 @@ pub fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data) -> Res<Vec<Add>> {
 }
 
 pub fn extra_gate_picks(seed: &str, mix: Mix, active_ids: &[u8], d: &Data, base: &[Pick]) -> Res<Vec<Pick>> {
+    extra_gate_picks_with(seed, mix, active_ids, d, base, None)
+}
+
+pub fn extra_gate_picks_with(seed: &str, mix: Mix, active_ids: &[u8], d: &Data, base: &[Pick], groups: Option<&[String]>) -> Res<Vec<Pick>> {
     if active_ids.is_empty() {
         return Ok(Vec::new());
     }
-    let bag: Vec<&Kind> = d.placeable();
+    let bag: Vec<&Kind> = eligible_kinds(d, groups);
     let w: [u32; RANKS] = row(mix)?;
     let by: Map<&str, &Pick> = base.iter().map(|p| (p.id.as_str(), p)).collect();
     let mut guards: Vec<(&Placement, bool)> = Vec::new();
@@ -603,7 +639,7 @@ mod tests {
                 for k in &plan.picks {
                     let p: &Placement = d.placement(&k.id).unwrap();
                     let kind: &Kind = d.kind(&k.to).unwrap();
-                    assert!(kind.can_be_placed, "{mix:?} {} -> {}", k.id, k.to);
+                    assert!(kind.can_be_randomly_placed, "{mix:?} {} -> {}", k.id, k.to);
                     assert!(ed::fit_why(kind, p.spot.as_ref(), 1.0).is_ok(), "{mix:?} {} -> {}", k.id, k.to);
                     assert!(p.can_be_swapped && p.scope == Scope::Enemy && p.source == Source::Vanilla, "{}", k.id);
                     assert_eq!((k.from.as_str(), Some(k.hash), k.map.as_str()), (p.kind.as_str(), p.hash, p.map.as_str()));
@@ -1293,6 +1329,76 @@ mod tests {
     }
 
     #[test]
+    fn eligible_kinds_filters_by_soul_and_none_returns_all_placeable() {
+        let d: &Data = data();
+        let all: Vec<&Kind> = eligible_kinds(d, None);
+        assert_eq!(all.len(), d.placeable().len());
+        let every: Vec<String> = ed::SOULS.iter().map(|(s, _, _)| s.to_string()).collect();
+        assert_eq!(eligible_kinds(d, Some(&every)).len(), all.len());
+        let one: Vec<String> = vec!["keese".to_string(), "stalchild".to_string(), "scrub".to_string()];
+        let kept: Vec<&Kind> = eligible_kinds(d, Some(&one));
+        assert!(!kept.is_empty() && kept.len() < all.len());
+        assert!(kept.iter().all(|k| one.iter().any(|s| s.eq_ignore_ascii_case(k.filter_key()))));
+        assert!(kept.iter().any(|k| k.filter_key() == "Stalchild"));
+        assert!(kept.iter().any(|k| k.filter_key() == "Scrub"));
+        let empty: Vec<String> = Vec::new();
+        assert!(eligible_kinds(d, Some(&empty)).is_empty());
+    }
+
+    #[test]
+    fn filtered_plan_extras_and_gates_draw_only_from_enabled_souls_and_warn_on_empty_pool() {
+        let d: &Data = data();
+        let allow: Vec<String> = vec!["stalfos".to_string(), "wolfos".to_string(), "lizalfos".to_string()];
+        let f: Fits = fits_of_souls(d, Some(&allow));
+        let p: Plan = planned("grp-1", Mix::PureRandom, d, &f, &[]).unwrap();
+        assert!(!p.picks.is_empty());
+        assert!(p.picks.iter().all(|k| allow.iter().any(|s| s.eq_ignore_ascii_case(d.kind(&k.to).unwrap().filter_key()))));
+        let adds: Vec<Add> = extras_with("grp-1", Mix::PureRandom, 100, d, Some(&allow)).unwrap();
+        let g1: Map<String, Placement> = fill_map("grp-1");
+        for a in &adds {
+            let orig: &str = find_extra(d, &g1, &a.id).kind.as_str();
+            if a.kind != orig {
+                assert!(allow.iter().any(|s| s.eq_ignore_ascii_case(d.kind(&a.kind).unwrap().filter_key())));
+            }
+        }
+        let ids: Vec<u8> = vec![6, 12, 13, 19, 20];
+        let gp: Vec<Pick> = extra_gate_picks_with("grp-1", Mix::PureRandom, &ids, d, &p.picks, Some(&allow)).unwrap();
+        for k in &gp {
+            if k.from != k.to {
+                assert!(allow.iter().any(|s| s.eq_ignore_ascii_case(d.kind(&k.to).unwrap().filter_key())));
+            }
+        }
+        let none_allowed: Vec<String> = Vec::new();
+        let empty_fits: Fits = fits_of_souls(d, Some(&none_allowed));
+        for mix in [Mix::PureRandom, Mix::Shuffle] {
+            let ep: Plan = planned("grp-empty", mix, d, &empty_fits, &[]).unwrap();
+            assert!(ep.picks.is_empty(), "{mix:?}");
+            assert_eq!(ep.warn.len(), 1, "{mix:?} should emit one summary warning on empty pool");
+            assert!(ep.warn[0].starts_with("enemy kinds:") && ep.warn[0].contains("placement(s) kept their original kind because no enabled kind fit"), "{mix:?}: {:?}", ep.warn);
+        }
+    }
+
+    #[test]
+    fn default_all_souls_enabled_matches_unrestricted_byte_for_byte() {
+        let d: &Data = data();
+        let every: Vec<String> = ed::SOULS.iter().map(|(s, _, _)| s.to_string()).collect();
+        let f_none: Fits = fits_of_souls(d, None);
+        let f_all: Fits = fits_of_souls(d, Some(&every));
+        for mix in DRAWN {
+            let a: Plan = planned("eq-seed", *mix, d, &f_none, &[]).unwrap();
+            let b: Plan = planned("eq-seed", *mix, d, &f_all, &[]).unwrap();
+            assert_eq!(a.picks, b.picks, "{mix:?}");
+        }
+        let ea: Vec<Add> = extras_with("eq-seed", Mix::PureRandom, 100, d, None).unwrap();
+        let eb: Vec<Add> = extras_with("eq-seed", Mix::PureRandom, 100, d, Some(&every)).unwrap();
+        assert_eq!(ea, eb);
+        let ids: Vec<u8> = all_gates();
+        let ga: Vec<Pick> = extra_gate_picks_with("eq-seed", Mix::PureRandom, &ids, d, &[], None).unwrap();
+        let gb: Vec<Pick> = extra_gate_picks_with("eq-seed", Mix::PureRandom, &ids, d, &[], Some(&every)).unwrap();
+        assert_eq!(ga, gb);
+    }
+
+    #[test]
     fn wall_clinging_spots_reject_floor_kinds_without_an_open_floor_point() {
         let d: &Data = data();
         let f: Fits = fits_of(d);
@@ -1341,7 +1447,7 @@ mod tests {
     #[test]
     fn minibosses_anywhere_off_separates_vanilla_miniboss_and_ordinary_spots() {
         let d: &Data = data();
-        let f: Fits = fits_of_with(d, false);
+        let f: Fits = fits_of_with(d, false, None);
         let named: [(&str, Option<i64>, &str); 5] = [
             ("ForestTemple", Some(17), "Enemy_Stalfos_Weak"),
             ("SpiritTemple", None, "Enemy_IronKnuckle_Silver"),
@@ -1385,7 +1491,7 @@ mod tests {
     fn minibosses_anywhere_on_allows_vanilla_crossover() {
         let d: &Data = data();
         let f_default: Fits = fits_of(d);
-        let f_on: Fits = fits_of_with(d, true);
+        let f_on: Fits = fits_of_with(d, true, None);
         assert_eq!(f_default.at.len(), f_on.at.len());
         for (a, b) in f_default.at.iter().zip(f_on.at.iter()) {
             assert_eq!(a.len(), b.len());
@@ -1393,7 +1499,7 @@ mod tests {
         let (mut mb_to_ord, mut ord_to_mb): (usize, usize) = (0, 0);
         for mix in DRAWN {
             for s in 0..10 {
-                let picks: Vec<Pick> = plan_with(&format!("mb-on-{s}"), *mix, d, &[], true).unwrap();
+                let picks: Vec<Pick> = plan_with(&format!("mb-on-{s}"), *mix, d, &[], true, None).unwrap();
                 for pk in &picks {
                     let from_mb: bool = d.kind(&pk.from).is_some_and(Kind::is_miniboss);
                     let to_mb: bool = d.kind(&pk.to).is_some_and(Kind::is_miniboss);
@@ -1422,8 +1528,8 @@ mod tests {
             .filter_map(|g| g.id.strip_prefix("extra/gate_").and_then(|s| s.parse::<u8>().ok()))
             .collect();
         assert!(!ids.is_empty());
-        let base_on: Vec<Pick> = plan_with("mb-gates", Mix::PureRandom, d, &[], true).unwrap();
-        let base_off: Vec<Pick> = plan_with("mb-gates", Mix::PureRandom, d, &[], false).unwrap();
+        let base_on: Vec<Pick> = plan_with("mb-gates", Mix::PureRandom, d, &[], true, None).unwrap();
+        let base_off: Vec<Pick> = plan_with("mb-gates", Mix::PureRandom, d, &[], false, None).unwrap();
         let gp_on: Vec<Pick> = extra_gate_picks("mb-gates", Mix::PureRandom, &ids, d, &base_on).unwrap();
         let gp_off: Vec<Pick> = extra_gate_picks("mb-gates", Mix::PureRandom, &ids, d, &base_off).unwrap();
         let extra_only = |ps: &[Pick]| -> Vec<(String, String)> {
@@ -1438,6 +1544,21 @@ mod tests {
             gate_mb += gp.iter().filter(|pk| d.placement(&pk.id).is_some_and(|p| p.source == Source::Extra) && d.kind(&pk.to).is_some_and(Kind::is_miniboss)).count();
         }
         assert!(gate_mb > 0, "extra_gate_picks should still draw minibosses on extra guard spots");
+    }
+
+    #[test]
+    fn minibosses_anywhere_off_combines_with_enemy_groups_filter() {
+        let d: &Data = data();
+        let allow: Vec<String> = vec!["stalfos".to_string(), "wolfos".to_string(), "iron_knuckle".to_string()];
+        let f: Fits = fits_of_with(d, false, Some(&allow));
+        let p: Plan = planned("mb-grp-1", Mix::PureRandom, d, &f, &[]).unwrap();
+        assert!(!p.picks.is_empty());
+        for pk in &p.picks {
+            let from_mb: bool = d.kind(&pk.from).is_some_and(Kind::is_miniboss);
+            let to: &Kind = d.kind(&pk.to).unwrap();
+            assert_eq!(from_mb, to.is_miniboss(), "{} -> {}", pk.from, pk.to);
+            assert!(allow.iter().any(|s| s.eq_ignore_ascii_case(to.filter_key())), "{} not in allow", pk.to);
+        }
     }
 
     #[test]

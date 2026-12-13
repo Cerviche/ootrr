@@ -308,6 +308,12 @@ fn difficulty() -> Vec<Setting> {
             .wire_code(11)
             .opt("random", "Pure Random", "Every kind of foe is just as likely to cross your path.")
             .wire_code(9),
+        crate::enemy_rando::data::SOULS.iter().fold(
+            Setting::multi(d::GROUPS_NUM, d::GROUPS, "difficulty", "Enemy kinds")
+                .tip("Choose which enemy families can appear when Random enemies, Extra enemies, or Enemy gates is on."),
+            |s: Setting, &(id, label, tip): &(&str, &str, &str)| s.opt(id, label, tip),
+        )
+        .all_ticked(),
         Setting::toggle(d::MINIBOSSES_ANYWHERE_NUM, d::MINIBOSSES_ANYWHERE, "difficulty", "Minibosses anywhere", false)
             .tip("Minibosses and ordinary foes can trade places. When off, miniboss fights only swap with other minibosses. Untested in game.")
             .when_not(d::RANDOMIZER, "off"),
