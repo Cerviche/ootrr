@@ -6,7 +6,7 @@ const remote = remote_caller((m) => self.postMessage(m));
 
 const reader = typeof FileReaderSync === "function" ? new FileReaderSync() : null;
 let made = null;
-const program = new URL(import.meta.url).searchParams.get("program") === "ootrr-map" ? "ootrr-map" : "ootrr";
+const program = new URL(import.meta.url).searchParams.get("program") === "ootrr-devtools" ? "ootrr-devtools" : "ootrr";
 
 const host = (async () => {
   const r = await fetch(new URL(`./${program}.wasm`, import.meta.url));
@@ -17,7 +17,7 @@ const host = (async () => {
   const jspi = typeof WebAssembly.Suspending === "function" && typeof WebAssembly.promising === "function";
   return new Host(m, {
     async: jspi,
-    args: program === "ootrr-map" ? [program, "--stdio"] : undefined,
+    args: program === "ootrr-devtools" ? [program, "--stdio"] : undefined,
     reader: (f) => new Uint8Array(reader.readAsArrayBuffer(f)),
     log: (t) => console.warn(t),
   });
