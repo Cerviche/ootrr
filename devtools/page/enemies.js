@@ -2,7 +2,7 @@
 const EM_COLOUR = { vanilla: "#ff9db0", special: "#ffd800", hand: "#3cff9a", generated: "#3fd0ff", fill: "#d17bff", preview: "#5eead4" };
 const EM_SPARE = ["#6ee7ff", "#ff7b72", "#ffffff"];
 const EM_GUARD = "#ff9f1a", EM_LIGHT = "#ff4df0";
-const EM = { open: false, name: "", baseRows: [], fill: "", fillRows: [], fills: [], fillsLoaded: false, fillsWhy: "", previewRows: [], previewDrop: new Set(), rows: [], seq: 0, off: new Set(), guards: true, why: "", hover: null, kinds: [], loads: {}, max: 0, kwhy: "", sel: new Set(), hi: "", allOpen: false, sort: "name", dir: 1, gates: [], gshow: true, gsel: "", gwhy: "", said: null, busy: false, target: "", goal: null, goalFor: "" };
+const EM = { open: false, helpOpen: false, name: "", baseRows: [], fill: "", fillRows: [], fills: [], fillsLoaded: false, fillsWhy: "", previewRows: [], previewDrop: new Set(), rows: [], seq: 0, off: new Set(), guards: true, why: "", hover: null, kinds: [], loads: {}, max: 0, kwhy: "", sel: new Set(), hi: "", allOpen: false, sort: "name", dir: 1, gates: [], gshow: true, gsel: "", gwhy: "", said: null, busy: false, target: "", goal: null, goalFor: "" };
 function emSyncRows() { EM.rows = EM.baseRows.filter(r => !EM.previewDrop.has(r.id)).concat(EM.fillRows, EM.previewRows); }
 const EM_GATE = "#c58bff", EM_HELD = "#8a8f99";
 const EM_COLS = [
@@ -280,10 +280,39 @@ function emPlaceLine() {
   if (EM.said) box.append(el("div", { className: EM.said.bad ? "warn" : "soft", textContent: EM.said.text }));
 }
 
+function emHelpShow() {
+  const btn = $("em-help-btn"), box = $("em-help");
+  if (!btn || !box) return;
+  btn.classList.toggle("on", EM.helpOpen);
+  box.hidden = !EM.helpOpen;
+  if (!EM.helpOpen) { box.replaceChildren(); return; }
+  box.replaceChildren(
+    el("h4", { textContent: "Sources" }),
+    el("ul", {},
+      el("li", {},
+        el("b", { textContent: "Reads from: " }),
+        el("code", { textContent: "RomFS" }),
+        el("span", { textContent: ", " }),
+        el("code", { textContent: "<longshot_mod>/data/{enemy_kinds,enemy_placements,gates,goal-rules}.json" }),
+        el("span", { textContent: ", " }),
+        el("code", { textContent: "enemy_extras/*.tsv.zs" })
+      ),
+      el("li", {},
+        el("b", { textContent: "Writes to: " }),
+        el("code", { textContent: "<longshot_mod>/data/{enemy_placements,gates}.json" }),
+        el("span", { textContent: " (+ Export to " }),
+        el("code", { textContent: "ootrr/data/" }),
+        el("span", { textContent: ")" })
+      )
+    )
+  );
+}
+
 function emShow() {
   gedNewShow();
   $("em-btn").className = EM.open ? "on" : "";
   $("em-panel").className = EM.open ? "open" : "";
+  emHelpShow();
   emRenderFillBar();
   emPlaceLine();
   emPalette();
@@ -611,6 +640,7 @@ $("em-btn").addEventListener("click", () => {
   if (S.look.boxes) rebuild();
   touch();
 });
+if ($("em-help-btn")) $("em-help-btn").addEventListener("click", () => { EM.helpOpen = !EM.helpOpen; emHelpShow(); });
 if ($("em-fill")) $("em-fill").addEventListener("change", e => emFillSelect(e.target.value));
 async function emExport() {
   const btn = $("em-export-btn"), out = $("em-export-out"), st = $("em-export-state");

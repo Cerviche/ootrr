@@ -44,6 +44,7 @@ const SV = {
   pickQ: "",
   targetFilter: "all",
   targetsOpen: false,
+  helpOpen: false,
   drafts: {}
 };
 
@@ -375,7 +376,7 @@ function svBadge() {
   if (!b) return;
   const count = Object.keys(SV.rooms || {}).length;
   const star = svAnyDirty() ? "*" : "";
-  b.textContent = SV.editing ? `EDIT${star}` : (SV.mapName ? `${count}${star}` : "SV");
+  b.textContent = SV.editing ? `EDIT${star}` : (SV.mapName ? `${count}${star}` : "");
   b.classList.toggle("live", SV.editing);
 }
 
@@ -913,7 +914,35 @@ function svUsedTargets() {
 
 function svHeader(box) {
   const n = Object.keys(SV.rooms || {}).length;
-  box.append(el("h3", { textContent: "Silver Rupee Rooms" }));
+  const hbtn = el("button", {
+    type: "button",
+    id: "sv-help-btn",
+    className: "gs-help-btn" + (SV.helpOpen ? " on" : ""),
+    textContent: "?",
+    title: "Reads from: RomFS, <longshot_mod>/data/{silver_rupee_rooms,gates}.json (+ live Longshot via ls4ctl.py); Writes to: <longshot_mod>/data/{silver_rupee_rooms,gates}.json"
+  });
+  hbtn.addEventListener("click", () => { SV.helpOpen = !SV.helpOpen; svShow(); });
+  box.append(el("div", { className: "sv-head" }, el("h3", { textContent: "Silver Rupee Rooms" }), hbtn));
+  if (SV.helpOpen) {
+    box.append(el("div", { id: "sv-help", className: "gs-help" },
+      el("h4", { textContent: "Sources" }),
+      el("ul", {},
+        el("li", {},
+          el("b", { textContent: "Reads from: " }),
+          el("code", { textContent: "RomFS" }),
+          el("span", { textContent: ", " }),
+          el("code", { textContent: "<longshot_mod>/data/{silver_rupee_rooms,gates}.json" }),
+          el("span", { textContent: " (+ live Longshot via " }),
+          el("code", { textContent: "ls4ctl.py" }),
+          el("span", { textContent: ")" })
+        ),
+        el("li", {},
+          el("b", { textContent: "Writes to: " }),
+          el("code", { textContent: "<longshot_mod>/data/{silver_rupee_rooms,gates}.json" })
+        )
+      )
+    ));
+  }
   box.append(el("div", { className: "row" },
     el("b", { textContent: SV.mapName || "No map open" }),
     el("span", { className: "soft", textContent: SV.mapName ? `${n} room${n === 1 ? "" : "s"} on this map` : "Pick a map to author silver rupee rooms." })
