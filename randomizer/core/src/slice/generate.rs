@@ -2091,7 +2091,7 @@ pub(crate) mod tests {
             let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap();
             let mut f: SeedFile = g.seed_file.clone();
             f.settings_string = "pinned".to_string();
-            assert_eq!(f.placements.keys().filter(|k| k.starts_with("Kak Hole")).count(), 7);
+            assert_eq!(f.placements.keys().filter(|k| k.starts_with("Kak Bombable Grotto Beehive")).count(), 7);
             got.insert(format!("{name} {seed}"), f.checksum());
         }
         crate::slice::pins::verify("beehives", &got);

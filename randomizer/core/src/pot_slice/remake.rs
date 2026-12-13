@@ -17,8 +17,16 @@ pub const KEY: &str = "remake_pot_spots";
 pub const ON: &str = "on";
 pub const MARK: &str = "remake";
 
+/// Rows kept as identifiers but never shuffled: refill pots the game respawns before a boss
+/// and the child copies of underwater crates (a child cannot break a crate under water).
+pub fn retired() -> Res<Vec<String>> {
+    crate::pot_slice::rocks::retired_of(CATALOG_JSON)
+}
+
 pub fn locs() -> Res<Vec<Loc>> {
-    let c: Catalog = Catalog::parse(CATALOG_JSON)?;
+    let mut c: Catalog = Catalog::parse(CATALOG_JSON)?;
+    let gone: Vec<String> = retired()?;
+    c.locs.retain(|l| !gone.contains(&l.name));
     for l in &c.locs {
         if !matches!(Kind::of(&l.kind), Some(Kind::Pot | Kind::Crate | Kind::Flying)) {
             return Err(E::Msg(format!("remake pot catalog: {} has the kind {}, which is not pot, crate or flying pot", l.name, l.kind)));
@@ -44,9 +52,13 @@ fn text<'a>(j: &'a Json, k: &str, at: &str) -> Res<&'a str> {
 pub fn spots_of(t: &str) -> Res<Vec<Spot>> {
     let j: Json = json::parse(t)?;
     let rows: &[Json] = j.get("locations").and_then(|v| v.as_arr()).ok_or(E::Format("remake pot catalog: no locations"))?;
+    let gone: Vec<String> = crate::pot_slice::rocks::retired_of(t)?;
     let mut out: Vec<Spot> = Vec::with_capacity(rows.len());
     for r in rows {
         let name: &str = text(r, "name", "a row")?;
+        if gone.iter().any(|g| g == name) {
+            continue;
+        }
         out.push(Spot { name: name.to_string(), region: text(r, "region", name)?.to_string(), rule: text(r, "rule", name)?.to_string() });
     }
     Ok(out)
@@ -220,8 +232,8 @@ mod tests {
         // is matched with a Fire Temple pot.
         for (mine, theirs) in [
             ("Fire Temple Near Boss Remake Pot 1", "Fire Temple Near Boss Pot 1"),
-            ("GV Storms Grotto Adult Remake Pot 1", "Dodongos Cavern Right Side Pot 1"),
-            ("Zora River Child Remake Pot 1", "Dodongos Cavern Right Side Pot 1"),
+            ("GV Storms Grotto Adult Remake Pot 1", "Dodongos Cavern Blade Room Pot 3"),
+            ("Zora River Child Remake Pot 1", "Dodongos Cavern Blade Room Pot 3"),
             ("Gerudo Fortress Adult Remake Crate 1", "GC Boulder Maze Crate"),
         ] {
             for i in items {
@@ -230,7 +242,7 @@ mod tests {
         }
         assert!(ok("Megaton Hammer", "Fire Temple Near Boss Remake Pot 1"));
         assert!(ok("Small Key (Fire Temple)", "Fire Temple Near Boss Remake Pot 1"));
-        assert!(!ok("Small Key (Fire Temple)", "Dodongos Cavern Right Side Pot 1"));
+        assert!(!ok("Small Key (Fire Temple)", "Dodongos Cavern Blade Room Pot 3"));
         assert!(ok("Rupees (20)", "GF Hideout Hole Adult Remake Flying Pot 1"));
     }
 
@@ -286,7 +298,7 @@ mod tests {
                 }
                 let want: usize = match remake {
                     "all" => 178,
-                    "dungeons" => 114,
+                    "dungeons" => 116,
                     _ => 64,
                 };
                 assert_eq!(here, want, "{remake} {pots} {n}");
