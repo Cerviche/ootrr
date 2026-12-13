@@ -81,7 +81,7 @@ function undoSync(r, j) {
       if (r.before === null) EM.baseRows = EM.baseRows.filter(x => x.id !== r.id);
       else {
         const row = emRec(j.record), at = EM.baseRows.findIndex(x => x.id === r.id);
-        if (at >= 0) { EM.baseRows[at] = { ...EM.baseRows[at], ...row }; for (const k of ["gate", "behavior"]) if (!(k in row)) delete EM.baseRows[at][k]; } else EM.baseRows.push(row);
+        if (at >= 0) { EM.baseRows[at] = { ...EM.baseRows[at], ...row }; for (const k of ["gate", "behavior", "always"]) if (!(k in row)) delete EM.baseRows[at][k]; } else EM.baseRows.push(row);
       }
       emSyncRows();
     }
@@ -134,7 +134,9 @@ window.addEventListener("keydown", e => {
   if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || (e.key || "").toLowerCase() !== "z") return;
   const t = e.target || {};
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || "") || t.isContentEditable) return;
-  if (!EM.open || GED.busy || GED.drag || EM.busy) return;
+  const ged = typeof GED !== "undefined" ? GED : null;
+  if (!EM.open || UNDO.busy || EM.busy || (typeof MV !== "undefined" && MV.drag) || (typeof emAim !== "undefined" && emAim) || (ged && (ged.busy || ged.drag || ged.nw))) return;
   e.preventDefault();
+  if (ged && (ged.add || ged.mg) && typeof gedCancelTools === "function") gedCancelTools();
   undoRun();
 });

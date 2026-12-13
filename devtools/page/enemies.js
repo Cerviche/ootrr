@@ -118,7 +118,13 @@ function emPalette() {
 }
 
 const emOrigin = r => r.origin || "unknown";
-const emGuard = r => !!r.gate;
+const emWatchHas = (gt, id) => !!id && Array.isArray(gt.watches) && gt.watches.some(w => (typeof w === "string" ? w : w && w.placement) === id);
+function emGuardOf(r) {
+  const gs = new Set(r.gate ? [r.gate] : []);
+  if (r.id && !r.draft && r.fill === undefined) for (const gt of EM.gates) if (emWatchHas(gt, r.id)) gs.add(gt.id);
+  return [...gs];
+}
+const emGuard = r => !!r.gate || (!!r.id && !r.draft && r.fill === undefined && EM.gates.some(gt => emWatchHas(gt, r.id)));
 function emOrigins() {
   const seen = new Set([...Object.keys(EM_COLOUR), ...EM.rows.map(emOrigin)]);
   return [...seen];
@@ -320,7 +326,7 @@ function emGateEdges(gt) {
   if (gt.zone) { const z = emZone(gt.zone), h = gt.zone.height; for (let i = 0; i < 4; i++) out.push([z[i], z[(i + 1) % 4]], [emUp(z[i], h), emUp(z[(i + 1) % 4], h)]); }
   return out;
 }
-function emGuards(gt) { return EM.rows.filter(r => r.gate === gt.id); }
+function emGuards(gt) { return EM.rows.filter(r => r.gate === gt.id || (!r.draft && r.fill === undefined && emWatchHas(gt, r.id))); }
 
 function drawGates(F, g) {
   const k = devicePixelRatio;
@@ -387,13 +393,25 @@ function emOpens(o) {
   return parts.length ? parts.join("; ") : "nothing the logic names";
 }
 
+function emHoverText(r) {
+  if (!r) return "";
+  const gids = emGuardOf(r);
+  const tag = r.draft ? ", reshuffle preview" : r.fill !== undefined ? `, fill ${r.fill} preview` : "";
+  return `Pointing at ${r.kind} (${emOrigin(r)}${gids.length ? ", guard of " + gids.join(", ") : ""}${tag})`;
+}
+
 function emGateInfo(gt) {
   const box = $("em-info");
   box.replaceChildren();
   box.append(el("div", { textContent: `Gate ${gt.id.replace("extra/", "")}${gt.held ? " (held: not built yet)" : ""}`, style: "font-weight:600" }));
-  box.append(el("div", { textContent: "Place: " + (gt.name || "(no name in the gate record)") }));
+  if (typeof GED === "undefined" || GED.off || !GED.recs[gt.id]) {
+    box.append(el("div", { textContent: "Place: " + (gt.name || "(no name in the gate record)") }));
+  }
   box.append(el("div", { textContent: "Opens: " + emOpens(gt.opens) }));
   box.append(el("div", { textContent: `Guards: ${emGuards(gt).length}` }));
+  const hv = el("div", { id: "em-gate-hover", className: "soft", textContent: emHoverText(EM.hover), style: EM.hover ? "margin-top:4px" : "display:none;margin-top:4px" });
+  hv.dataset.gid = gt.id;
+  box.append(hv);
   gedControls(gt, box);
 }
 
@@ -438,9 +456,10 @@ function emPick(x, y) {
 
 function emInfo() {
   const r = EM.hover || mvOne();
-  if ((!r || GED.mg) && EM.gsel) { const gt = EM.gates.find(x => x.id === EM.gsel); if (gt) { emGateInfo(gt); return; } }
+  if (!mvOne() && EM.gsel) { const gt = EM.gates.find(x => x.id === EM.gsel); if (gt) { emGateInfo(gt); return; } }
+  const gids = r ? emGuardOf(r) : [];
   const tag = r ? (r.draft ? ", reshuffle preview" : r.fill !== undefined ? `, fill ${r.fill} preview` : "") : "";
-  $("em-info").textContent = r ? `${r.kind} (${emOrigin(r)}${r.gate ? ", guard of " + r.gate : ""}${tag}) age ${r.age}, room ${r.room}, at ${r.pos.map(v => v.toFixed(1)).join(", ")}${r.behavior ? ", behaviour " + r.behavior : ""}` : "";
+  $("em-info").textContent = r ? `${r.kind} (${emOrigin(r)}${gids.length ? ", guard of " + gids.join(", ") : ""}${tag}) age ${r.age}, room ${r.room}, at ${r.pos.map(v => v.toFixed(1)).join(", ")}${r.behavior ? ", behaviour " + r.behavior : ""}` : "";
   mvControls($("em-info"));
 }
 
@@ -573,7 +592,25 @@ $("gl").addEventListener("pointerup", e => {
   const gt = emPickGate(x, y);
   EM.gsel = gt ? gt.id : ""; emInfo(); touch();
 });
-$("em-btn").addEventListener("click", () => { if (!EM.open) gsClose(); EM.open = !EM.open; EM.hover = null; emInfo(); emShow(); emLoad(); if (EM.open) { emLoadKinds(); if (!EM.fillsLoaded) emLoadFills(); } if (S.look.boxes) rebuild(); touch(); });
+$("em-btn").addEventListener("click", () => {
+  if (!EM.open) {
+    if (typeof svClose === "function") svClose();
+    gsClose();
+  }
+  EM.open = !EM.open;
+  EM.hover = null;
+  if (!EM.open) {
+    if (typeof gedCancelTools === "function") gedCancelTools();
+    EM.sel = new Set();
+    EM.said = null;
+    mvClear();
+    emAim = null;
+  }
+  emInfo(); emShow(); emLoad();
+  if (EM.open) { emLoadKinds(); if (!EM.fillsLoaded) emLoadFills(); }
+  if (S.look.boxes) rebuild();
+  touch();
+});
 if ($("em-fill")) $("em-fill").addEventListener("change", e => emFillSelect(e.target.value));
 async function emExport() {
   const btn = $("em-export-btn"), out = $("em-export-out"), st = $("em-export-state");
@@ -592,5 +629,13 @@ $("em-export-btn").addEventListener("click", emExport);
 $("gl").addEventListener("pointermove", e => {
   if (!EM.open) return;
   const b = $("gl").getBoundingClientRect(), r = emPick((e.clientX - b.left) * $("gl").width / b.width, (e.clientY - b.top) * $("gl").height / b.height);
-  if (r !== EM.hover) { EM.hover = r; emInfo(); touch(); }
+  if (r !== EM.hover) {
+    EM.hover = r;
+    const hv = $("em-gate-hover");
+    if (!mvOne() && EM.gsel && hv && hv.dataset.gid === EM.gsel) {
+      hv.textContent = emHoverText(r);
+      hv.style.display = r ? "" : "none";
+    } else emInfo();
+    touch();
+  }
 });
