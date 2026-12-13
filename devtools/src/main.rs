@@ -64,6 +64,7 @@ mod reshuffle;
 mod respot;
 mod rules;
 mod save_build;
+mod scores;
 mod search;
 mod seeds;
 mod seek;

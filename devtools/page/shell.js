@@ -43,7 +43,7 @@
       gp.delete("tab");
       return { tab: "graph", graph: gp.toString(), params: p };
     }
-    if (t === "data" || t === "flags" || t === "logic" || t === "recolor" || t === "settings" || t === "map") {
+    if (t === "data" || t === "flags" || t === "logic" || t === "recolor" || t === "scores" || t === "settings" || t === "map") {
       return { tab: t, graph: "", params: p };
     }
     if (t === "deps") {
@@ -108,6 +108,10 @@
       writeHash(s ? "#tab=recolor&" + s : "#tab=recolor", push);
       return;
     }
+    if (currentTab === "scores") {
+      writeHash("#tab=scores", push);
+      return;
+    }
     if (currentTab === "settings") {
       writeHash("#tab=settings", push);
     }
@@ -144,7 +148,7 @@
     if (tab === "recolor" && window.LONGSHOT_MOD === false) tab = "map";
     currentTab = tab;
     closeMapPops();
-    const tabs = ["map", "graph", "data", "flags", "logic", "recolor", "settings"];
+    const tabs = ["map", "graph", "data", "flags", "logic", "recolor", "scores", "settings"];
     document.body.dataset.tab = tab;
     tabs.forEach(t => {
       const b = byId("tab-" + t), p = byId("panel-" + t);
@@ -156,6 +160,7 @@
     if (tab === "flags" && window.FlagsStudio && !opts.skipOpen) window.FlagsStudio.open();
     if (tab === "logic" && window.LogicEditor && !opts.skipOpen) window.LogicEditor.open();
     if (tab === "recolor" && window.RecolorStudio && !opts.skipOpen) window.RecolorStudio.open();
+    if (tab === "scores" && window.ScoreWeights && !opts.skipOpen) window.ScoreWeights.open();
     if (tab === "map" && window.mapview && window.mapview.draw) {
       setTimeout(() => { window.dispatchEvent(new Event("resize")); window.mapview.draw(); }, 20);
     }
@@ -220,6 +225,10 @@
       switchTab("recolor", { skipHash: true, skipOpen: true });
       if (window.RecolorStudio && window.RecolorStudio.applyHash) window.RecolorStudio.applyHash(r.params);
       else if (window.RecolorStudio) window.RecolorStudio.open();
+      return;
+    }
+    if (r.tab === "scores") {
+      switchTab("scores", { skipHash: true });
       return;
     }
     if (r.tab === "settings") {
@@ -300,6 +309,10 @@
     if (window.RecolorStudio) window.RecolorStudio.open(kind ? { kind } : {});
   }
 
+  function openScores() {
+    switchTab("scores", { push: true });
+  }
+
   window.addEventListener("message", ev => {
     const f = byId("graph-frame");
     if (!f || ev.source !== f.contentWindow) return;
@@ -334,6 +347,7 @@
     openFlag,
     openLogic,
     openRecolor,
+    openScores,
     closeMapPops,
     syncHash,
     parseHashTab: raw => parseHash(raw).tab,
@@ -341,7 +355,7 @@
   };
 
   document.addEventListener("DOMContentLoaded", () => {
-    ["map", "graph", "data", "flags", "logic", "recolor", "settings"].forEach(t => {
+    ["map", "graph", "data", "flags", "logic", "recolor", "scores", "settings"].forEach(t => {
       const b = byId("tab-" + t);
       if (b) b.addEventListener("click", () => switchTab(t, { push: true }));
     });
