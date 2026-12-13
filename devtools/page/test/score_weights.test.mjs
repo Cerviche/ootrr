@@ -906,19 +906,25 @@ test("category select, per_item live edit, Reset Unsaved, duplicate knot validat
   assert.equal(getCalls.length, 2);
 });
 
-test("shell.js routes #tab=scores, #tab-scores click, and DevTools.openScores to ScoreWeights.open()", async () => {
+test("shell.js routes #tab=scores -> #tab=data&sub=ui_manager, openScores(), and #tab=data&sub=checks -> #tab=logic&sub=data_checks", async () => {
   const dom = makeDom();
-  const tabNames = ["map", "graph", "data", "flags", "logic", "recolor", "scores", "settings"];
+  dom.doc.body.dataset.tab = "map";
+  const tabNames = ["map", "graph", "data", "flags", "logic", "recolor", "settings"];
   for (const t of tabNames) {
     const btn = dom.doc.createElement("button");
     btn.id = "tab-" + t;
     dom.doc.registerRoot(btn);
-    if (t !== "scores") {
-      const p = dom.doc.createElement("div");
-      p.id = "panel-" + t;
-      dom.doc.registerRoot(p);
-    }
+    const p = dom.doc.createElement("div");
+    p.id = "panel-" + t;
+    dom.doc.registerRoot(p);
   }
+  const dtGoalbar = dom.doc.createElement("div");
+  dtGoalbar.id = "dt-goalbar";
+  const dtTable = dom.doc.createElement("div");
+  dtTable.id = "dt-table";
+  const panelScores = dom.byId("panel-scores");
+  dom.byId("panel-data").append(dtGoalbar, dtTable, panelScores);
+
   const winListeners = {};
   const loc = { hash: "#tab=scores", pathname: "/", search: "" };
   const historyCalls = [];
@@ -990,44 +996,71 @@ test("shell.js routes #tab=scores, #tab-scores click, and DevTools.openScores to
 
   vm.runInContext(fs.readFileSync(shellPath, "utf8"), sandbox, { filename: "shell.js" });
 
-  assert.equal(win.DevTools.parseHashTab("#tab=scores"), "scores");
-  assert.equal(win.DevTools.parseHashTab("tab=scores"), "scores");
+  assert.equal(dom.byId("tab-scores"), null);
+  assert.equal(win.DevTools.parseHashTab("#tab=scores"), "data");
+  assert.equal(win.DevTools.parseHashTab("tab=scores"), "data");
+  assert.equal(win.DevTools.parseHashTab("#tab=data&sub=checks"), "logic");
+  assert.equal(win.DevTools.parseHashTab("#tab=data&sub=checks&q=Kokiri"), "logic");
 
   dom.doc.dispatch("DOMContentLoaded", {});
-  assert.equal(win.DevTools.currentTab(), "scores");
-  assert.equal(dom.doc.body.dataset.tab, "scores");
-  assert.equal(dom.byId("tab-scores").classList.contains("on"), true);
+  assert.equal(win.DevTools.currentTab(), "data");
+  assert.equal(dom.doc.body.dataset.tab, "data");
+  assert.equal(dom.byId("tab-data").classList.contains("on"), true);
+  assert.equal(dom.byId("panel-data").style.display, "flex");
   assert.equal(dom.byId("panel-scores").style.display, "flex");
+  assert.equal(dom.byId("dt-table").style.display, "none");
+  assert.equal(dom.byId("dt-goalbar").style.display, "none");
   assert.equal(dom.byId("panel-map").style.display, "none");
+  assert.equal(loc.hash, "#tab=data&sub=ui_manager");
   assert.equal(openCalls.length, 1);
   await lastOpenPromise;
   assert.match(dom.byId("sw-default-pill").allText(), /Default: 0 \/ 0/);
 
   win.DevTools.switchTab("settings", { push: true });
   assert.equal(loc.hash, "#tab=settings");
+  assert.equal(dom.byId("panel-data").style.display, "none");
   assert.equal(dom.byId("panel-scores").style.display, "none");
-
-  dom.byId("tab-scores").click();
-  assert.equal(win.DevTools.currentTab(), "scores");
-  assert.equal(dom.byId("panel-scores").style.display, "flex");
-  assert.deepEqual(historyCalls.at(-1), { op: "push", url: "#tab=scores" });
-  assert.equal(openCalls.length, 2);
-  await lastOpenPromise;
 
   win.DevTools.switchTab("map");
   win.DevTools.openScores();
-  assert.equal(win.DevTools.currentTab(), "scores");
-  assert.deepEqual(historyCalls.at(-1), { op: "push", url: "#tab=scores" });
-  assert.equal(openCalls.length, 3);
+  assert.equal(win.DevTools.currentTab(), "data");
+  assert.equal(dom.byId("panel-data").style.display, "flex");
+  assert.equal(dom.byId("panel-scores").style.display, "flex");
+  assert.deepEqual(historyCalls.at(-1), { op: "push", url: "#tab=data&sub=ui_manager" });
+  assert.equal(openCalls.length, 2);
   await lastOpenPromise;
 
   win.DevTools.switchTab("flags");
   loc.hash = "#tab=scores";
   win.dispatch("hashchange", {});
-  assert.equal(win.DevTools.currentTab(), "scores");
+  assert.equal(win.DevTools.currentTab(), "data");
+  assert.equal(dom.byId("panel-data").style.display, "flex");
   assert.equal(dom.byId("panel-scores").style.display, "flex");
-  assert.equal(openCalls.length, 4);
+  assert.equal(loc.hash, "#tab=data&sub=ui_manager");
+  assert.equal(openCalls.length, 3);
   await lastOpenPromise;
+
+  const logicOpenCalls = [];
+  const logicHashCalls = [];
+  win.LogicEditor = {
+    open(opts) { logicOpenCalls.push(opts); },
+    applyHash(p) { logicHashCalls.push(p.toString()); }
+  };
+  loc.hash = "#tab=data&sub=checks&q=Kokiri";
+  win.dispatch("hashchange", {});
+  assert.equal(win.DevTools.currentTab(), "logic");
+  assert.equal(dom.doc.body.dataset.tab, "logic");
+  assert.equal(dom.byId("tab-logic").classList.contains("on"), true);
+  assert.equal(dom.byId("panel-logic").style.display, "flex");
+  assert.equal(dom.byId("panel-data").style.display, "none");
+  assert.equal(dom.byId("panel-scores").style.display, "none");
+  assert.equal(loc.hash, "#tab=logic&sub=data_checks&q=Kokiri");
+  assert.equal(logicHashCalls.at(-1), "sub=data_checks&q=Kokiri");
+
+  win.DevTools.openData("checks", "Chest");
+  assert.equal(win.DevTools.currentTab(), "logic");
+  assert.equal(loc.hash, "#tab=logic&sub=data_checks&q=Chest");
+  assert.deepEqual(JSON.parse(JSON.stringify(logicOpenCalls.at(-1))), { sub: "data_checks", q: "Chest" });
 });
 
 test("panel.js applyAll and applyExtraOnly call ScoreWeights.reload()", async () => {
@@ -1215,4 +1248,343 @@ test("swReload during in-flight load and in-flight save discards stale responses
   assert.equal(win.ScoreWeights.state.weightsPath, "/third/setting_heat_entropy.json");
   assert.equal(win.ScoreWeights.state.settings.shuffle_pots.options.all.entropy, 55);
   assert.equal(win.ScoreWeights.state.loaded, true);
+});
+
+test("editor.js Data Checks subtab renders pure-DOM table, Sources popover, hash routing, and zero unsafe sinks", async () => {
+  const editorPath = path.join(pageDir, "editor.js");
+  const editorSrc = fs.readFileSync(editorPath, "utf8");
+  for (const bad of ["innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"]) {
+    assert.equal(editorSrc.includes(bad), false, `editor.js must not contain ${bad}`);
+  }
+  assert.equal(/\beval\s*\(/.test(editorSrc), false, "editor.js must not call eval");
+  for (const line of editorSrc.split(/\r?\n/)) {
+    assert.equal(/^(?:async\s+)?function\s+/.test(line), false, `editor.js must have no top-level functions: ${line}`);
+  }
+
+  const dom = makeDom();
+  dom.doc.body.dataset.tab = "map";
+  for (const t of ["map", "graph", "data", "flags", "logic", "recolor", "settings"]) {
+    const b = dom.doc.createElement("button");
+    b.id = "tab-" + t;
+    dom.doc.registerRoot(b);
+    const p = dom.doc.createElement("div");
+    p.id = "panel-" + t;
+    dom.doc.registerRoot(p);
+  }
+  const mkNode = (tag, id, props = {}) => {
+    const n = dom.doc.createElement(tag);
+    if (id) n.id = id;
+    Object.assign(n, props);
+    return n;
+  };
+  const logicBar = mkNode("div", "logic-bar");
+  const logicSubtabs = mkNode("div", "logic-subtabs");
+  for (const [sub, label] of [
+    ["edit", "Logic Editor"],
+    ["cross", "Cross-Map Hashes"],
+    ["drops", "Vanilla Drops"],
+    ["deps", "Dependency Tree"],
+    ["data_checks", "Data Checks"]
+  ]) {
+    const b = mkNode("button", "", { textContent: label });
+    b.dataset.sub = sub;
+    if (sub === "edit") b.className = "on";
+    logicSubtabs.append(b);
+  }
+  const leStatus = mkNode("span", "le-status");
+  const logicSrcWrap = mkNode("div", "logic-src-wrap", { hidden: true });
+  const logicHelpBtn = mkNode("button", "logic-help-btn", { className: "src-help-btn", type: "button", textContent: "?" });
+  const logicHelp = mkNode("div", "logic-help", { className: "src-help-pop", hidden: true });
+  logicSrcWrap.append(logicHelpBtn, logicHelp);
+  logicBar.append(logicSubtabs, leStatus, logicSrcWrap);
+
+  const leWrap = mkNode("div", "le-wrap");
+  const leFilters = mkNode("div", "le-filters");
+  leFilters.append(
+    mkNode("input", "le-q"), mkNode("select", "le-kind"), mkNode("select", "le-area"),
+    mkNode("select", "le-file"), mkNode("select", "le-ver"), mkNode("button", "le-clear")
+  );
+  const leBatch = mkNode("div", "le-batch");
+  leBatch.append(mkNode("span", "le-selcnt"), mkNode("input", "le-pat"), mkNode("input", "le-start"), mkNode("span", "le-preview"));
+  const leMain = mkNode("div", "le-main");
+  leMain.append(mkNode("div", "le-table"), mkNode("div", "le-drawer"));
+  leWrap.append(leFilters, leBatch, leMain);
+
+  const crossWrap = mkNode("div", "cross-wrap");
+  const vdWrap = mkNode("div", "vd-wrap");
+  const deps = mkNode("div", "deps");
+  const dcWrap = mkNode("div", "dc-wrap");
+  const dcFilters = mkNode("div", "dc-filters");
+  const dcQ = mkNode("input", "dc-q", { type: "search" });
+  const dcClear = mkNode("button", "dc-clear", { textContent: "Clear" });
+  const dcStatus = mkNode("span", "dc-status");
+  dcFilters.append(dcQ, dcClear, dcStatus);
+  const dcTable = mkNode("div", "dc-table");
+  dcWrap.append(dcFilters, dcTable);
+  dom.byId("panel-logic").append(logicBar, leWrap, crossWrap, vdWrap, deps, dcWrap);
+
+  const loc = { hash: "", pathname: "/", search: "" };
+  const winListeners = {};
+  const openedChecks = [];
+  const win = {
+    innerWidth: 1280,
+    innerHeight: 800,
+    location: loc,
+    history: {
+      pushState(_s, _t, url) { loc.hash = url.startsWith("#") ? url : ""; },
+      replaceState(_s, _t, url) { loc.hash = url.startsWith("#") ? url : ""; }
+    },
+    addEventListener(type, fn) { (winListeners[type] = winListeners[type] || []).push(fn); },
+    dispatch(type, ev) { for (const fn of winListeners[type] || []) fn(ev); }
+  };
+  let searchGets = 0;
+  let catalogGets = 0;
+  const sandbox = {
+    console,
+    Math,
+    Number,
+    String,
+    Boolean,
+    Array,
+    Object,
+    Set,
+    Map,
+    JSON,
+    Promise,
+    Error,
+    URLSearchParams,
+    Event: function Event(type) { this.type = type; },
+    setTimeout,
+    clearTimeout,
+    document: dom.doc,
+    window: win,
+    location: loc,
+    history: win.history,
+    openCheck: name => openedChecks.push(name),
+    globalThis: null,
+    fetch: async url => {
+      if (url === "/api/search") {
+        searchGets += 1;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            checks: [
+              { n: "KF Mido's House Top Left Chest", area: "Kokiri Forest", maps: ["Kokiri_Mido"], h: ["111"] },
+              { n: "KF Kokiri Sword Chest", area: "Kokiri Forest", maps: ["Kokiri"], h: ["222"] },
+              { n: "Deku Tree GS Compass Room", area: "Deku Tree", maps: ["Deku"], h: ["333"] }
+            ]
+          })
+        };
+      }
+      if (url === "/api/editor/catalog") {
+        catalogGets += 1;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            files: ["locations.json"],
+            rows: [
+              { file: "locations.json", idx: 0, name: "KF Kokiri Sword Chest", area: "Kokiri Forest", kind: "chest", status: "verified", verified: true, region: "KF", rule: "True", hashes: ["222"] },
+              { file: "locations.json", idx: 1, name: "Deku Tree GS Compass Room", area: "Deku Tree", kind: "gs", status: "likely", verified: false, region: "Deku", rule: "True", hashes: ["333"] }
+            ]
+          })
+        };
+      }
+      throw new Error("unexpected " + url);
+    }
+  };
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(editorSrc, sandbox, { filename: "editor.js" });
+  vm.runInContext(fs.readFileSync(shellPath, "utf8"), sandbox, { filename: "shell.js" });
+  dom.doc.dispatch("DOMContentLoaded", {});
+
+  loc.hash = "#tab=data&sub=checks&q=Mido";
+  win.dispatch("hashchange", {});
+  await new Promise(r => setTimeout(r, 0));
+
+  assert.equal(win.DevTools.currentTab(), "logic");
+  assert.equal(loc.hash, "#tab=logic&sub=data_checks&q=Mido");
+  assert.equal(dcWrap.style.display, "flex");
+  assert.notEqual(leStatus.style.display, "none");
+  assert.equal(leStatus.textContent, "");
+  assert.equal(logicSrcWrap.hidden, false);
+  assert.equal(dcQ.value, "Mido");
+  assert.equal(dcStatus.textContent, "1 check");
+  assert.equal(searchGets, 1);
+
+  const grid = dcTable.querySelector("table.dt-grid");
+  assert.ok(grid);
+  const headers = grid.querySelectorAll("thead th").map(th => th.textContent);
+  assert.deepEqual(headers, ["Check", "Area", "Maps", "Open in"]);
+  const rows1 = grid.querySelectorAll("tbody tr");
+  assert.equal(rows1.length, 1);
+  assert.match(rows1[0].allText(), /KF Mido's House Top Left Chest/);
+
+  dcClear.click();
+  assert.equal(dcQ.value, "");
+  assert.equal(dcStatus.textContent, "3 checks");
+  assert.equal(dcTable.querySelectorAll("tbody tr").length, 3);
+  assert.equal(win.LogicEditor.getHashParams(), "sub=data_checks");
+
+  assert.equal(logicHelp.hidden, true);
+  logicHelpBtn.click();
+  assert.equal(logicHelp.hidden, false);
+  assert.equal(logicHelpBtn.classList.contains("on"), true);
+  assert.equal(logicHelp.querySelector("h4").textContent, "Sources");
+  assert.match(logicHelp.allText(), /Reads from:.*logic\/World\/\*\.json.*logic\/\*\.json/);
+  assert.match(logicHelp.allText(), /Writes to:.*Read-only/);
+
+  dom.doc.dispatch("click", { target: dcTable });
+  assert.equal(logicHelp.hidden, true);
+  assert.equal(logicHelpBtn.classList.contains("on"), false);
+
+  logicHelpBtn.click();
+  assert.equal(logicHelp.hidden, false);
+  dom.doc.dispatch("keydown", { key: "Escape" });
+  assert.equal(logicHelp.hidden, true);
+
+  await win.DevTools.openLogic({ sub: "data_checks", filter: "Sword" });
+  assert.equal(dcStatus.textContent, "1 check");
+  assert.equal(win.LogicEditor.getHashParams(), "sub=data_checks&q=Sword");
+
+  logicHelpBtn.click();
+  assert.equal(logicHelp.hidden, false);
+
+  const rowBtns = dcTable.querySelectorAll("tbody tr")[0].querySelectorAll("button");
+  const mapBtn = rowBtns.find(b => b.textContent === "Map");
+  const logicBtn = rowBtns.find(b => b.textContent === "Logic");
+  assert.ok(mapBtn && logicBtn);
+
+  mapBtn.click();
+  assert.equal(win.DevTools.currentTab(), "map");
+  assert.deepEqual(openedChecks, ["KF Kokiri Sword Chest"]);
+
+  win.DevTools.switchTab("logic", { skipOpen: true });
+  logicBtn.click();
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(logicHelp.hidden, true);
+  assert.equal(logicSrcWrap.hidden, true);
+  assert.equal(dcWrap.style.display, "none");
+  assert.equal(leWrap.style.display, "flex");
+  assert.equal(dom.byId("le-q").value, "KF Kokiri Sword Chest");
+  assert.equal(catalogGets, 1);
+  assert.equal(dom.byId("le-table").querySelectorAll("tbody tr").length, 1);
+  assert.equal(loc.hash, "#tab=logic&q=KF+Kokiri+Sword+Chest");
+});
+
+test("packview.js kindsLink uses DevTools.openData('kinds', id) with window.top and postMessage fallback", async () => {
+  const pvPath = path.join(pageDir, "graph", "packview.js");
+  const pvSrc = fs.readFileSync(pvPath, "utf8");
+  assert.equal(pvSrc.includes("KINDS_PAGE"), false, "packview.js must remove KINDS_PAGE");
+  assert.equal(pvSrc.includes("enemy-kinds"), false, "packview.js must not reference enemy-kinds");
+  for (const bad of ["innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"]) {
+    assert.equal(pvSrc.includes(bad), false, `packview.js must not contain ${bad}`);
+  }
+  assert.equal(/\beval\s*\(/.test(pvSrc), false, "packview.js must not call eval");
+
+  const runPackCard = async ({ parentObj, topObj, framedVal = true }) => {
+    const dom = makeDom();
+    const origCreate = dom.doc.createElement.bind(dom.doc);
+    dom.doc.createElement = tag => {
+      const e = origCreate(tag);
+      e.appendChild = c => { e.append(c); return c; };
+      const origDispatch = e.dispatch.bind(e);
+      e.dispatch = (type, ev) => {
+        const res = origDispatch(type, ev);
+        if (type === "click" && typeof e.onclick === "function") e.onclick(res);
+        return res;
+      };
+      return e;
+    };
+    dom.doc.body.classList = { add() {}, remove() {} };
+    const pvbar = dom.doc.createElement("div");
+    pvbar.id = "pvbar";
+    const svg = dom.doc.createElement("svg");
+    svg.id = "svg";
+    dom.doc.registerRoot(pvbar);
+    dom.doc.registerRoot(svg);
+
+    const win = {
+      parent: parentObj,
+      top: topObj,
+      location: { pathname: "/graph/logic-graphs.html", hash: "" }
+    };
+    const sandbox = {
+      console,
+      Math,
+      Object,
+      Array,
+      String,
+      Number,
+      Boolean,
+      Promise,
+      encodeURIComponent,
+      document: dom.doc,
+      window: win,
+      globalThis: null
+    };
+    sandbox.globalThis = sandbox;
+    vm.createContext(sandbox);
+    vm.runInContext(pvSrc, sandbox, { filename: "packview.js" });
+
+    const h = (tag, attrs, ...kids) => {
+      const e = dom.doc.createElement(tag);
+      for (const [k, v] of Object.entries(attrs || {})) {
+        if (k === "text") e.textContent = v;
+        else e.setAttribute(k, v);
+      }
+      for (const c of kids) if (c !== null && c !== undefined) e.append(c);
+      return e;
+    };
+    const pv = sandbox.PackView.attach({
+      $: id => dom.byId(id),
+      h,
+      NG: { show() {}, select() {} },
+      getJson: async () => ({
+        kind: { kind: "Enemy_Keese", title: "Keese", in_build: false, members: [] },
+        mod: ""
+      }),
+      S: () => ({ g: "kind:Enemy_Keese", h: "", d: "", n: "" }),
+      save() {},
+      framed: () => framedVal,
+      post() {},
+      hint() {},
+      note() {},
+      side() {},
+      hasKind: () => false,
+      pickKind() {},
+      openGraph() {}
+    });
+    await pv.open("Enemy_Keese", () => true);
+    const box = dom.doc.createElement("div");
+    pv.card(box);
+    return { box };
+  };
+
+  const openDataCalls = [];
+  const winSelf1 = { DevTools: { openData: (sub, id) => openDataCalls.push({ sub, id }) } };
+  const res1 = await runPackCard({ parentObj: winSelf1, topObj: winSelf1 });
+  const btn = res1.box.querySelector("button");
+  assert.ok(btn);
+  btn.click();
+  assert.deepEqual(openDataCalls, [{ sub: "kinds", id: "Enemy_Keese" }]);
+
+  const posted = [];
+  const topLoc = { hash: "" };
+  const parentFallback = { postMessage: (msg, origin) => posted.push({ msg, origin }) };
+  const topFallback = { location: topLoc };
+  const res2 = await runPackCard({ parentObj: parentFallback, topObj: topFallback, framedVal: true });
+  const link = res2.box.querySelector("a");
+  assert.ok(link);
+  assert.equal(link.getAttribute("href"), "../#tab=data&sub=kinds&q=Enemy_Keese");
+  link.click();
+  assert.equal(posted.length, 1);
+  assert.equal(posted[0].origin, "*");
+  assert.equal(posted[0].msg.tab, "data");
+  assert.equal(posted[0].msg.sub, "kinds");
+  assert.equal(posted[0].msg.q, "Enemy_Keese");
+  assert.equal(posted[0].msg.hash, "#tab=data&sub=kinds&q=Enemy_Keese");
+  assert.equal(topLoc.hash, "#tab=data&sub=kinds&q=Enemy_Keese");
 });

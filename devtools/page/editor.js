@@ -17,6 +17,10 @@
     mismatches: [], unmatched: [], itemChoices: [], catalogLocations: [],
     active: null
   };
+  const DC = {
+    loaded: false, loading: false, error: "",
+    rows: [], q: "", helpOpen: false
+  };
   const byId = id => document.getElementById(id);
   const mk = (tag, props, ...kids) => {
     const e = document.createElement(tag);
@@ -1390,18 +1394,144 @@
     wrap.replaceChildren(mk("table", { className: "dt-grid" }, thead, tbody));
   }
 
+  function isInside(node, root) {
+    let cur = node;
+    while (cur) {
+      if (cur === root) return true;
+      cur = cur.parentNode || cur.parent || null;
+    }
+    return false;
+  }
+
+  function renderLogicHelp() {
+    const wrap = byId("logic-src-wrap"), helpBtn = byId("logic-help-btn"), pop = byId("logic-help");
+    const isChecks = E.sub === "data_checks";
+    if (!isChecks) DC.helpOpen = false;
+    if (wrap) wrap.hidden = !isChecks;
+    if (!helpBtn || !pop) return;
+    helpBtn.title = "Sources — Reads from: logic/World/*.json, logic/*.json; Writes to: Read-only";
+    if (helpBtn.classList && typeof helpBtn.classList.toggle === "function") {
+      helpBtn.classList.toggle("on", isChecks && DC.helpOpen);
+    }
+    pop.hidden = !(isChecks && DC.helpOpen);
+    if (!isChecks || !DC.helpOpen) {
+      pop.replaceChildren();
+      return;
+    }
+    pop.replaceChildren(
+      mk("h4", { textContent: "Sources" }),
+      mk("ul", {},
+        mk("li", {},
+          mk("b", { textContent: "Reads from: " }),
+          mk("code", { textContent: "logic/World/*.json" }),
+          ", ",
+          mk("code", { textContent: "logic/*.json" })
+        ),
+        mk("li", {},
+          mk("b", { textContent: "Writes to: " }),
+          "Read-only"
+        )
+      )
+    );
+  }
+
+  async function ensureDataChecksLoaded(force) {
+    if ((DC.loaded && !force) || DC.loading) return;
+    DC.loading = true;
+    DC.error = "";
+    const dcSt = byId("dc-status");
+    if (dcSt && E.sub === "data_checks") dcSt.textContent = "Loading checks...";
+    try {
+      const r = await fetch("/api/search", { cache: "no-store" });
+      let j = null;
+      try { j = await r.json(); } catch {}
+      if (!r.ok) throw new Error((j && j.error) || ("HTTP " + r.status));
+      DC.rows = Array.isArray(j) ? j : ((j && j.checks) || []);
+      DC.loaded = true;
+    } catch (e) {
+      DC.error = (e && e.message) ? e.message : String(e);
+      DC.rows = [];
+    } finally {
+      DC.loading = false;
+      renderDataChecks();
+    }
+  }
+
+  function renderDataChecks() {
+    const wrap = byId("dc-table"), st = byId("dc-status");
+    if (!wrap || E.sub !== "data_checks") return;
+    if (DC.error) {
+      if (st) st.textContent = DC.error;
+      wrap.replaceChildren(mk("div", { className: "warn", style: "padding:16px", textContent: DC.error }));
+      return;
+    }
+    if (!DC.loaded) return;
+    const q = DC.q.trim().toLowerCase();
+    const rows = DC.rows.filter(r => !q || (
+      (r.n || "") + " " + (r.area || "") + " " + (r.maps || []).join(" ") + " " + (r.h || []).join(" ") + " " + (r.more || []).join(" ")
+    ).toLowerCase().includes(q));
+    const shown = rows.slice(0, 400);
+    if (st) {
+      const unit = shown.length === 1 && rows.length === 1 ? "check" : "checks";
+      st.textContent = shown.length + (rows.length > shown.length ? " of " + rows.length : "") + " " + unit;
+    }
+    const thead = mk("thead", {}, mk("tr", {},
+      mk("th", { textContent: "Check" }),
+      mk("th", { textContent: "Area" }),
+      mk("th", { textContent: "Maps" }),
+      mk("th", { textContent: "Open in" })
+    ));
+    const tbody = mk("tbody", {}, ...shown.map(r => {
+      const bMap = mk("button", { className: "dt-btn hot", textContent: "Map", title: "Show check on 3D Map" });
+      bMap.addEventListener("click", () => {
+        if (window.DevTools && typeof window.DevTools.switchTab === "function") window.DevTools.switchTab("map");
+        const openFn = typeof openCheck === "function" ? openCheck : (window && typeof window.openCheck === "function" ? window.openCheck : null);
+        if (openFn) openFn(r.n);
+      });
+      const bLogic = mk("button", { className: "dt-btn", textContent: "Logic", title: "Filter Logic Editor to this check" });
+      bLogic.addEventListener("click", () => {
+        E.sub = "edit";
+        E.q = r.n || "";
+        E.kind = "";
+        E.area = "";
+        E.file = "";
+        E.ver = "";
+        if (byId("le-q")) byId("le-q").value = E.q;
+        if (byId("le-kind")) byId("le-kind").value = "";
+        if (byId("le-area")) byId("le-area").value = "";
+        if (byId("le-file")) byId("le-file").value = "";
+        if (byId("le-ver")) byId("le-ver").value = "";
+        if (!E.loaded) ensureLoaded(false);
+        render();
+        syncHash(true);
+      });
+      return mk("tr", {},
+        mk("td", { textContent: r.n || "" }),
+        mk("td", { textContent: r.area || "" }),
+        mk("td", { textContent: (r.maps || []).join(", ") }),
+        mk("td", {}, mk("div", { className: "dt-acts" }, bMap, bLogic))
+      );
+    }));
+    wrap.replaceChildren(mk("table", { className: "dt-grid" }, thead, tbody));
+  }
+
   function render() {
     const wrap = byId("le-table"), st = byId("le-status");
-    if (!wrap) return;
     document.querySelectorAll("#logic-subtabs button").forEach(b => b.classList.toggle("on", b.dataset.sub === E.sub));
-    byId("le-wrap").style.display = E.sub === "edit" ? "flex" : "none";
+    if (byId("le-wrap")) byId("le-wrap").style.display = E.sub === "edit" ? "flex" : "none";
     if (byId("cross-wrap")) byId("cross-wrap").style.display = E.sub === "cross" ? "flex" : "none";
     if (byId("vd-wrap")) byId("vd-wrap").style.display = E.sub === "drops" ? "flex" : "none";
-    byId("deps").style.display = E.sub === "deps" ? "block" : "none";
-    if (st) st.style.display = (E.sub === "edit" || E.sub === "cross" || E.sub === "drops") ? "" : "none";
+    if (byId("deps")) byId("deps").style.display = E.sub === "deps" ? "block" : "none";
+    if (byId("dc-wrap")) byId("dc-wrap").style.display = E.sub === "data_checks" ? "flex" : "none";
+    if (st) {
+      st.style.display = (E.sub === "edit" || E.sub === "cross" || E.sub === "drops" || E.sub === "data_checks") ? "" : "none";
+      if (E.sub === "data_checks") st.textContent = "";
+    }
+    renderLogicHelp();
     if (E.sub === "cross") { ensureCrossLoaded(false); renderCross(); return; }
     if (E.sub === "drops") { ensureDropsLoaded(false); renderDrops(); return; }
-    if (E.sub !== "edit" || !E.loaded) return;
+    if (E.sub === "data_checks") { ensureDataChecksLoaded(false); renderDataChecks(); return; }
+    if (E.sub !== "edit" || !E.loaded || !wrap) return;
 
     const list = filtered();
     const shown = list.slice(0, 350);
@@ -1485,6 +1615,11 @@
       if (V.q) p.set("vq", V.q);
       return p.toString();
     }
+    if (E.sub === "data_checks") {
+      p.set("sub", "data_checks");
+      if (DC.q) p.set("q", DC.q);
+      return p.toString();
+    }
     if (E.q) p.set("q", E.q);
     if (E.kind) p.set("kind", E.kind);
     if (E.area) p.set("area", E.area);
@@ -1494,16 +1629,30 @@
   }
 
   async function applyHash(p) {
-    const rawSub = p.get("sub");
-    const sub = (rawSub === "deps" || p.get("tab") === "deps") ? "deps" : (rawSub === "cross" ? "cross" : (rawSub === "drops" ? "drops" : "edit"));
+    const rawSub = (p.get("sub") || "").toLowerCase();
+    const sub = (rawSub === "deps" || (p.get("tab") || "").toLowerCase() === "deps") ? "deps"
+      : (rawSub === "cross" ? "cross"
+      : (rawSub === "drops" ? "drops"
+      : ((rawSub === "data_checks" || rawSub === "checks") ? "data_checks" : "edit")));
     E.sub = sub;
-    E.q = p.get("q") || "";
+    const qParam = p.get("q");
+    const fParam = p.get("filter");
+    const resolvedQ = qParam !== null ? qParam : (fParam !== null ? fParam : "");
+    E.q = sub === "edit" ? resolvedQ : "";
     E.kind = p.get("kind") || "";
     E.area = p.get("area") || "";
     E.file = p.get("file") || "";
     E.ver = p.get("ver") || "";
     if (byId("le-q")) byId("le-q").value = E.q;
     if (byId("le-ver")) byId("le-ver").value = E.ver;
+    if (sub === "data_checks") {
+      DC.q = resolvedQ;
+      if (byId("dc-q")) byId("dc-q").value = DC.q;
+      render();
+      await ensureDataChecksLoaded(false);
+      renderDataChecks();
+      return;
+    }
     if (sub === "cross") {
       C.area = p.get("carea") || "";
       C.scope = p.get("cscope") || "locations";
@@ -1550,7 +1699,12 @@
 
   function initEditor() {
     document.querySelectorAll("#logic-subtabs button").forEach(b => {
-      b.addEventListener("click", () => { E.sub = b.dataset.sub; render(); syncHash(true); });
+      b.addEventListener("click", () => {
+        E.sub = b.dataset.sub;
+        if (E.sub === "edit" && !E.loaded) ensureLoaded(false);
+        render();
+        syncHash(true);
+      });
     });
     const bind = (id, key, ev) => {
       const e = byId(id);
@@ -1640,6 +1794,49 @@
       renderDrops();
       syncHash(false);
     });
+
+    const dq = byId("dc-q"), dclr = byId("dc-clear");
+    if (dq) dq.addEventListener("input", () => { DC.q = dq.value; renderDataChecks(); syncHash(false); });
+    if (dclr) dclr.addEventListener("click", () => {
+      DC.q = "";
+      if (dq) dq.value = "";
+      renderDataChecks();
+      syncHash(false);
+    });
+
+    const helpBtn = byId("logic-help-btn"), helpPop = byId("logic-help");
+    if (helpBtn && helpPop) {
+      renderLogicHelp();
+      helpBtn.addEventListener("click", e => {
+        if (e && e.stopPropagation) e.stopPropagation();
+        if (E.sub !== "data_checks") return;
+        DC.helpOpen = !DC.helpOpen;
+        renderLogicHelp();
+      });
+      if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+        document.addEventListener("click", e => {
+          if (!DC.helpOpen) return;
+          const t = e && e.target;
+          if (isInside(t, helpBtn) || isInside(t, helpPop)) return;
+          DC.helpOpen = false;
+          renderLogicHelp();
+        });
+        document.addEventListener("keydown", e => {
+          if (e && e.key === "Escape" && DC.helpOpen) {
+            DC.helpOpen = false;
+            renderLogicHelp();
+          }
+        });
+      }
+      if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+        window.addEventListener("keydown", e => {
+          if (e && e.key === "Escape" && DC.helpOpen) {
+            DC.helpOpen = false;
+            renderLogicHelp();
+          }
+        });
+      }
+    }
   }
 
   window.CrossMap = {
@@ -1647,9 +1844,25 @@
   };
 
   window.LogicEditor = {
-    open: async function (opts) {
-      opts = opts || {};
-      if (opts.sub) E.sub = opts.sub;
+    open: async function (opts, filter) {
+      if (typeof opts === "string") {
+        opts = filter !== undefined ? { sub: opts, q: String(filter || "") } : { sub: opts };
+      } else {
+        opts = opts || {};
+      }
+      if (opts.sub) E.sub = opts.sub === "checks" ? "data_checks" : opts.sub;
+      if (E.sub === "data_checks") {
+        const nextQ = opts.q !== undefined ? opts.q : opts.filter;
+        if (nextQ !== undefined) {
+          DC.q = String(nextQ || "");
+          if (byId("dc-q")) byId("dc-q").value = DC.q;
+        }
+        render();
+        await ensureDataChecksLoaded(false);
+        renderDataChecks();
+        syncHash(false);
+        return;
+      }
       if (E.sub === "cross") {
         if (opts.crossArea !== undefined) {
           C.area = opts.crossArea || "";
@@ -1681,6 +1894,12 @@
         E.rows.forEach(r => { if ((r.hashes || []).some(h => want.has(String(h)))) E.selected.add(rowKey(r)); });
         E.q = ""; if (byId("le-q")) byId("le-q").value = "";
         if (opts.area) { E.area = opts.area; if (byId("le-area")) byId("le-area").value = opts.area; }
+      } else {
+        const nextQ = opts.q !== undefined ? opts.q : opts.filter;
+        if (E.sub === "edit" && nextQ !== undefined) {
+          E.q = String(nextQ || "");
+          if (byId("le-q")) byId("le-q").value = E.q;
+        }
       }
       render();
       syncHash(false);
@@ -1689,10 +1908,12 @@
       E.loaded = false;
       C.loaded = false;
       V.loaded = false;
+      DC.loaded = false;
       if (window.DevTools && window.DevTools.currentTab() === "logic") {
         if (E.sub === "edit") ensureLoaded(true);
         else if (E.sub === "cross") ensureCrossLoaded(true);
         else if (E.sub === "drops") ensureDropsLoaded(true);
+        else if (E.sub === "data_checks") ensureDataChecksLoaded(true);
       }
     },
     getHashParams,
