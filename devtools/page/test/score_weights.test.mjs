@@ -190,6 +190,15 @@ function makeDom() {
         if (k === "id") return node.id;
         return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null;
       },
+      removeAttribute(k) {
+        delete attrs[k];
+        if (k === "class") node.className = "";
+        else if (k === "id") node.id = "";
+        else if (k.startsWith("data-")) {
+          const dk = k.slice(5).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+          delete node.dataset[dk];
+        }
+      },
       addEventListener(type, fn) {
         (listeners[type] = listeners[type] || []).push(fn);
       },
@@ -342,6 +351,11 @@ function samplePayload(overrides = {}) {
         label: "Shuffle Pots",
         tip: "Randomizes pot contents.",
         kind: "choice",
+        tag: "common",
+        group: "locations",
+        legacy: false,
+        unsupported: false,
+        deps: [],
         default: "off",
         heading: "Main",
         major: "Item Pool",
@@ -352,7 +366,7 @@ function samplePayload(overrides = {}) {
         hidden: false,
         options: [
           { value: "off", label: "Off", tip: "", hidden: false, is_default: true },
-          { value: "dungeons", label: "Dungeons", tip: "", hidden: false, is_default: false },
+          { value: "dungeons", label: "Dungeons", tip: "Only dungeon pots.", hidden: false, is_default: false },
           { value: "all", label: "All", tip: "", hidden: false, is_default: false }
         ]
       },
@@ -362,6 +376,11 @@ function samplePayload(overrides = {}) {
         label: "No Heart Drops",
         tip: "Removes recovery hearts from drops.",
         kind: "toggle",
+        tag: "niche",
+        group: "combat",
+        legacy: false,
+        unsupported: false,
+        deps: [],
         default: false,
         heading: "Main",
         major: "Combat",
@@ -381,6 +400,11 @@ function samplePayload(overrides = {}) {
         label: "Helpful Hints",
         tip: "Defaults on; turning off increases confusion.",
         kind: "toggle",
+        tag: "core",
+        group: "world",
+        legacy: false,
+        unsupported: false,
+        deps: [],
         default: true,
         heading: "Main",
         major: "World",
@@ -400,6 +424,11 @@ function samplePayload(overrides = {}) {
         label: "Enemy Health",
         tip: "Scales enemy HP percentage.",
         kind: "number",
+        tag: "common",
+        group: "combat",
+        legacy: false,
+        unsupported: false,
+        deps: [],
         default: 100,
         heading: "Main",
         major: "Combat",
@@ -421,6 +450,11 @@ function samplePayload(overrides = {}) {
         label: "Starting Items",
         tip: "Items Link starts with.",
         kind: "multi",
+        tag: "core",
+        group: "loadout",
+        legacy: false,
+        unsupported: false,
+        deps: [],
         default: [],
         heading: "Main",
         major: "World",
@@ -707,12 +741,34 @@ test("swFilterCatalog filters by search, major, category, and quick filters", ()
     ["starting_items"]
   );
   assert.deepEqual(
+    sandbox.swFilterCatalog(cat, w, { search: "Combat > Survival" }, dirty).map(x => x.id),
+    ["no_heart_drops"]
+  );
+  assert.deepEqual(
     sandbox.swFilterCatalog(cat, w, { quick: "edited" }, dirty).map(x => x.id),
     ["shuffle_pots"]
   );
+
+  const extraCat = [
+    ...cat,
+    { id: "hid_opt", label: "Hidden Opt", kind: "toggle", hidden: true, unsupported: false, heading: "Debug", major: "Hidden", major_id: "hid", major_idx: 3, minor: "Misc", minor_idx: 0 },
+    { id: "unsup_opt", label: "Unsupported Opt", kind: "toggle", hidden: false, unsupported: true, heading: "In Dev", major: "Port", major_id: "port", major_idx: 4, minor: "WIP", minor_idx: 0 }
+  ];
+  assert.deepEqual(
+    sandbox.swFilterCatalog(extraCat, w, { quick: "hidden" }, dirty).map(x => x.id),
+    ["hid_opt"]
+  );
+  assert.deepEqual(
+    sandbox.swFilterCatalog(extraCat, w, { quick: "unsupported" }, dirty).map(x => x.id),
+    ["unsup_opt"]
+  );
+  assert.deepEqual(
+    sandbox.swFilterCatalog(extraCat, w, { quick: "unmapped" }, dirty).map(x => x.id),
+    ["hid_opt", "unsup_opt"]
+  );
 });
 
-test("DOM render, live edits preserve focus, popover updates, knot add/remove, and Save preserves unknown_ids", async () => {
+test("DOM compact table & drawer render, live edits preserve focus, popover updates, knot add/remove, and Save preserves unknown_ids", async () => {
   const payload = samplePayload();
   const calls = [];
   const elCalls = [];
@@ -763,7 +819,11 @@ test("DOM render, live edits preserve focus, popover updates, knot add/remove, a
 
   await win.ScoreWeights.open();
   assert.ok(elCalls.length > 0);
+  assert.equal(dom.panel.querySelector(".sw-title").textContent, "UI Manager");
   assert.equal(dom.byId("sw-banner").hidden, true);
+  assert.equal(dom.byId("sw-drawer").hidden, true);
+  assert.ok(dom.byId("sw-table"));
+  assert.equal(dom.panel.querySelectorAll("#sw-cards .sw-row").length, 5);
   assert.match(dom.byId("sw-default-pill").allText(), /Default: 0 \/ 0/);
   assert.match(dom.byId("sw-max-pill").allText(), /Max: 100 \/ 100/);
   assert.equal(dom.byId("sw-default-pill").classList.contains("ok"), true);
@@ -773,34 +833,52 @@ test("DOM render, live edits preserve focus, popover updates, knot add/remove, a
   assert.ok(svgIcons.length > 0);
   assert.equal(svgIcons[0].namespaceURI, "http://www.w3.org/2000/svg");
 
-  const potCard = dom.panel.querySelector('.sw-card[data-setting-id="shuffle_pots"]');
-  const potTipBtn = potCard.querySelector(".sw-tip-btn");
+  const potRow = dom.panel.querySelector('#sw-cards .sw-row[data-setting-id="shuffle_pots"]');
+  assert.ok(potRow);
+  assert.equal(potRow.classList.contains("sel"), false);
+  potRow.click();
+
+  const drawer = dom.byId("sw-drawer");
+  assert.equal(drawer.hidden, false);
+  assert.equal(drawer.getAttribute("data-setting-id"), "shuffle_pots");
+  assert.equal(potRow.classList.contains("sel"), true);
+
+  const potTipBtn = drawer.querySelector(".sw-tip-btn");
   potTipBtn.click();
   assert.equal(dom.byId("sw-tooltip").hidden, false);
   assert.match(dom.byId("sw-tooltip").allText(), /0 – \+90/);
 
-  const allEntInp = potCard.querySelector('input[data-opt="all"][data-field="entropy"]');
+  const allEntInp = drawer.querySelector('input[data-opt="all"][data-field="entropy"]');
   allEntInp.focus();
   assert.equal(dom.doc.activeElement, allEntInp);
   allEntInp.value = "88";
   allEntInp.dispatch("input");
 
   assert.equal(dom.doc.activeElement, allEntInp, "live input edit must not replace or steal focus");
-  assert.equal(potCard.querySelector('input[data-opt="all"][data-field="entropy"]'), allEntInp);
+  assert.equal(drawer.querySelector('input[data-opt="all"][data-field="entropy"]'), allEntInp);
   assert.equal(win.ScoreWeights.isDirty(), true);
   assert.equal(dom.byId("sw-unsaved-pill").textContent, "1 unsaved");
   assert.match(dom.byId("sw-max-pill").allText(), /Max: 98 \/ 100/);
-  assert.match(potCard.querySelector(".sw-head-badges").allText(), /0 – \+88/);
+  assert.match(drawer.querySelector(".sw-head-badges").allText(), /0 – \+88/);
+  assert.equal(potRow.classList.contains("dirty"), true);
+  assert.equal(potRow.querySelector(".sw-tag.dirty").hidden, false);
+  assert.match(potRow.querySelector(".sw-row-entropy").allText(), /0 – \+88/);
   assert.match(dom.byId("sw-tooltip").allText(), /0 – \+88/);
 
-  const ehCard = dom.panel.querySelector('.sw-card[data-setting-id="enemy_health"]');
-  ehCard.querySelector(".sw-add-knot").click();
-  const knotValInputs = ehCard.querySelectorAll('input[data-field="value"]');
+  const ehRow = dom.panel.querySelector('#sw-cards .sw-row[data-setting-id="enemy_health"]');
+  ehRow.click();
+  assert.equal(drawer.getAttribute("data-setting-id"), "enemy_health");
+  assert.equal(potRow.classList.contains("sel"), false);
+  assert.equal(potRow.classList.contains("dirty"), true);
+  assert.equal(ehRow.classList.contains("sel"), true);
+
+  drawer.querySelector(".sw-add-knot").click();
+  const knotValInputs = drawer.querySelectorAll('input[data-field="value"]');
   assert.equal(knotValInputs.length, 4);
-  const rmButtons = ehCard.querySelectorAll(".sw-rm-knot");
+  const rmButtons = drawer.querySelectorAll(".sw-rm-knot");
   assert.equal(rmButtons[0].disabled, false);
   rmButtons[1].click();
-  assert.equal(ehCard.querySelectorAll('input[data-field="value"]').length, 3);
+  assert.equal(drawer.querySelectorAll('input[data-field="value"]').length, 3);
 
   await dom.byId("sw-save-btn").click();
   const postCall = calls.find(c => c.url === "/api/score-weights" && c.method === "POST");
@@ -810,6 +888,8 @@ test("DOM render, live edits preserve focus, popover updates, knot add/remove, a
   assert.ok(postCall.body.settings.retired_legacy_setting, "must preserve unknown_ids in POST body");
   assert.equal(win.ScoreWeights.isDirty(), false);
   assert.equal(dom.byId("sw-unsaved-pill").textContent, "0 unsaved");
+  assert.equal(potRow.classList.contains("dirty"), false);
+  assert.equal(potRow.querySelector(".sw-tag.dirty").hidden, true);
   assert.match(dom.byId("sw-status").textContent, /Server summary.*Max 98\/95/);
 });
 
@@ -870,40 +950,207 @@ test("category select, per_item live edit, Reset Unsaved, duplicate knot validat
   await win.ScoreWeights.open();
   assert.deepEqual(getCalls, ["/api/score-weights"]);
 
-  const potCard = dom.panel.querySelector('.sw-card[data-setting-id="shuffle_pots"]');
-  const catSel = potCard.querySelector(".sw-cat-select");
+  const drawer = dom.byId("sw-drawer");
+  dom.panel.querySelector('#sw-cards .sw-row[data-setting-id="shuffle_pots"]').click();
+  const catSel = drawer.querySelector(".sw-cat-select");
   catSel.value = "keys";
   catSel.dispatch("change");
   assert.match(dom.byId("sw-cat-breakdown").allText(), /Keys & Routing: 90/);
+  assert.equal(dom.panel.querySelector('#sw-cards .sw-row[data-setting-id="shuffle_pots"] .sw-row-cat').textContent, "Keys & Routing");
 
-  const multiCard = dom.panel.querySelector('.sw-card[data-setting-id="starting_items"]');
-  const piHeat = multiCard.querySelector('input[data-field="per_item_heat"]');
+  const multiRow = dom.panel.querySelector('#sw-cards .sw-row[data-setting-id="starting_items"]');
+  multiRow.click();
+  const piHeat = drawer.querySelector('input[data-field="per_item_heat"]');
   piHeat.focus();
   piHeat.value = "3";
   piHeat.dispatch("input");
   assert.equal(dom.doc.activeElement, piHeat);
-  assert.match(multiCard.querySelector(".sw-head-badges").allText(), /\+3 \/ item/);
+  assert.match(drawer.querySelector(".sw-head-badges").allText(), /\+3 \/ item/);
+  assert.match(multiRow.querySelector(".sw-row-heat").allText(), /\+3 \/ item/);
   assert.match(dom.byId("sw-max-pill").allText(), /Max: 100 \/ 100 \(raw 100\/104\)/);
 
   dom.byId("sw-reset-btn").click();
   assert.equal(win.ScoreWeights.isDirty(), false);
   assert.match(dom.byId("sw-cat-breakdown").allText(), /Pool & Checks: 90/);
   assert.match(dom.byId("sw-max-pill").allText(), /Max: 100 \/ 100/);
+  assert.match(dom.panel.querySelector('#sw-cards .sw-row[data-setting-id="starting_items"] .sw-row-heat').allText(), /\+1 \/ item/);
 
-  const ehCard = dom.panel.querySelector('.sw-card[data-setting-id="enemy_health"]');
-  const firstKval = ehCard.querySelector('input[data-knot-idx="0"][data-field="value"]');
+  const ehRow = dom.panel.querySelector('#sw-cards .sw-row[data-setting-id="enemy_health"]');
+  ehRow.click();
+  const firstKval = drawer.querySelector('input[data-knot-idx="0"][data-field="value"]');
   firstKval.value = "100";
   firstKval.dispatch("input");
   assert.equal(dom.byId("sw-save-btn").disabled, true);
+  assert.equal(drawer.classList.contains("invalid"), true);
+  assert.equal(ehRow.classList.contains("invalid"), true);
+  assert.equal(ehRow.querySelector(".sw-tag.bad").hidden, false);
   await dom.byId("sw-save-btn").click();
   assert.equal(postCalls.length, 0);
 
   firstKval.value = "25";
   firstKval.dispatch("input");
   assert.equal(dom.byId("sw-save-btn").disabled, false);
+  assert.equal(drawer.classList.contains("invalid"), false);
+  assert.equal(ehRow.classList.contains("invalid"), false);
 
   await win.ScoreWeights.reload();
   assert.equal(getCalls.length, 2);
+});
+
+test("column sorting, Hidden/Unsupported/Unmapped chips, Sources popover, Arrow navigation, Escape, and From Rust read-only metadata", async () => {
+  const payload = samplePayload();
+  payload.catalog.push(
+    {
+      id: "bridge_stones",
+      num: 25,
+      label: "Stones for the bridge",
+      tip: "How many Spiritual Stones open the bridge.",
+      kind: "number",
+      tag: "common",
+      group: "goal",
+      legacy: true,
+      unsupported: true,
+      deps: ["Rainbow Bridge is Spiritual Stones"],
+      default: 3,
+      heading: "Main",
+      major: "World",
+      major_id: "world",
+      major_idx: 2,
+      minor: "Bridge",
+      minor_idx: 2,
+      hidden: true,
+      is_slider: true,
+      min: 0,
+      max: 3,
+      step: 1,
+      times: 1,
+      min_label: null,
+      options: [
+        { value: "legacy_opt", label: "Legacy Choice", tip: "Old option note.", hidden: true, is_default: false }
+      ]
+    }
+  );
+  const { win, dom } = loadScoreWeights({
+    fetchMock: async url => {
+      if (url === "/api/score-weights") {
+        return { ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(payload)) };
+      }
+      throw new Error("unexpected " + url);
+    }
+  });
+
+  await win.ScoreWeights.open();
+  assert.equal(dom.panel.querySelectorAll("#sw-cards .sw-row").length, 6);
+
+  const srcBtn = dom.byId("sw-src-btn");
+  const srcPop = dom.byId("sw-src-pop");
+  assert.ok(srcBtn && srcPop);
+  assert.equal(srcPop.hidden, true);
+  srcBtn.click();
+  assert.equal(srcPop.hidden, false);
+  assert.equal(srcBtn.classList.contains("on"), true);
+  assert.equal(srcPop.querySelector("h4").textContent, "Sources");
+  assert.match(srcPop.allText(), /Reads from:.*Rust ootrr_core::settings.*setting_heat_entropy\.json/);
+  assert.match(srcPop.allText(), /Writes to:.*setting_heat_entropy\.json/);
+  dom.doc.dispatch("click", { target: dom.byId("sw-table") });
+  assert.equal(srcPop.hidden, true);
+  assert.equal(srcBtn.classList.contains("on"), false);
+
+  const rowIds = () => dom.panel.querySelectorAll("#sw-cards .sw-row").map(r => r.getAttribute("data-setting-id"));
+
+  const thSetting = dom.panel.querySelector('#sw-table th[data-sort-col="setting"]');
+  thSetting.click();
+  assert.match(dom.panel.querySelector('#sw-table th[data-sort-col="setting"]').textContent, /▲/);
+  assert.deepEqual(rowIds(), [
+    "enemy_health",
+    "easy_mode_toggle",
+    "no_heart_drops",
+    "shuffle_pots",
+    "starting_items",
+    "bridge_stones"
+  ]);
+  dom.panel.querySelector('#sw-table th[data-sort-col="setting"]').click();
+  assert.match(dom.panel.querySelector('#sw-table th[data-sort-col="setting"]').textContent, /▼/);
+  assert.deepEqual(rowIds(), [
+    "bridge_stones",
+    "starting_items",
+    "shuffle_pots",
+    "no_heart_drops",
+    "easy_mode_toggle",
+    "enemy_health"
+  ]);
+
+  dom.panel.querySelector('#sw-table th[data-sort-col="entropy"]').click();
+  assert.deepEqual(rowIds().slice(0, 3), ["starting_items", "easy_mode_toggle", "shuffle_pots"]);
+  dom.panel.querySelector('#sw-table th[data-sort-col="entropy"]').click();
+  assert.deepEqual(rowIds().slice(0, 3), ["shuffle_pots", "easy_mode_toggle", "starting_items"]);
+
+  dom.panel.querySelector('#sw-quick-chips button[data-quick="hidden"]').click();
+  assert.deepEqual(rowIds(), ["bridge_stones"]);
+  dom.panel.querySelector('#sw-quick-chips button[data-quick="unsupported"]').click();
+  assert.deepEqual(rowIds(), ["bridge_stones"]);
+  dom.panel.querySelector('#sw-quick-chips button[data-quick="unmapped"]').click();
+  assert.deepEqual(rowIds(), ["bridge_stones"]);
+  assert.equal(dom.byId("sw-filter-count").textContent, "Showing 1 of 6 settings");
+
+  const bridgeRow = dom.panel.querySelector('#sw-cards .sw-row[data-setting-id="bridge_stones"]');
+  bridgeRow.click();
+  const drawer = dom.byId("sw-drawer");
+  assert.equal(drawer.hidden, false);
+  const rustBox = drawer.querySelector(".sw-rust-box");
+  assert.ok(rustBox);
+  assert.match(rustBox.allText(), /From Rust \(read-only\)/);
+  assert.equal(rustBox.querySelector('[data-rust-field="id"]').allText(), "bridge_stones");
+  assert.equal(rustBox.querySelector('[data-rust-field="num"]').allText(), "25");
+  assert.equal(rustBox.querySelector('[data-rust-field="tag"]').allText(), "common");
+  assert.equal(rustBox.querySelector('[data-rust-field="group"]').allText(), "goal");
+  assert.equal(rustBox.querySelector('[data-rust-field="section"]').allText(), "Main > World > Bridge");
+  assert.equal(rustBox.querySelector('[data-rust-field="hidden"]').allText(), "true");
+  assert.equal(rustBox.querySelector('[data-rust-field="legacy"]').allText(), "true");
+  assert.equal(rustBox.querySelector('[data-rust-field="unsupported"]').allText(), "true");
+  assert.equal(rustBox.querySelector('[data-rust-field="deps"]').allText(), "Rainbow Bridge is Spiritual Stones");
+  const legOpt = rustBox.querySelector('[data-rust-opt="legacy_opt"]');
+  assert.ok(legOpt);
+  assert.match(legOpt.allText(), /Legacy Choice/);
+  assert.match(legOpt.allText(), /Old option note\./);
+  assert.match(legOpt.allText(), /hidden: true/);
+
+  dom.panel.querySelector('#sw-quick-chips button[data-quick="all"]').click();
+  dom.panel.querySelector('#sw-table th[data-sort-col="setting"]').click();
+  dom.panel.querySelector('#sw-cards .sw-row[data-setting-id="shuffle_pots"]').click();
+  const potInp = drawer.querySelector('input[data-opt="all"][data-field="entropy"]');
+  potInp.focus();
+  potInp.value = "77";
+  potInp.dispatch("input");
+  dom.doc.dispatch("keydown", { key: "ArrowDown", target: potInp });
+  assert.equal(win.ScoreWeights.state.selectedId, "shuffle_pots", "ArrowDown inside input must not step rows");
+
+  potInp.blur();
+  dom.doc.dispatch("keydown", { key: "ArrowDown", target: dom.doc.body });
+  assert.equal(win.ScoreWeights.state.selectedId, "starting_items");
+  assert.equal(drawer.getAttribute("data-setting-id"), "starting_items");
+  assert.equal(win.ScoreWeights.state.settings.shuffle_pots.options.all.entropy, 77);
+
+  dom.doc.dispatch("keydown", { key: "ArrowUp", target: dom.doc.body });
+  assert.equal(win.ScoreWeights.state.selectedId, "shuffle_pots");
+  assert.equal(drawer.querySelector('input[data-opt="all"][data-field="entropy"]').value, "77");
+
+  drawer.querySelector(".sw-tip-btn").click();
+  assert.equal(dom.byId("sw-tooltip").hidden, false);
+  dom.doc.dispatch("keydown", { key: "Escape" });
+  assert.equal(dom.byId("sw-tooltip").hidden, true, "first Escape closes pinned tooltip");
+  assert.equal(drawer.hidden, false, "drawer stays open when Escape closes tooltip");
+
+  dom.doc.dispatch("keydown", { key: "Escape" });
+  assert.equal(drawer.hidden, true, "second Escape closes drawer");
+  assert.equal(win.ScoreWeights.state.selectedId, "");
+  assert.equal(dom.panel.querySelectorAll("#sw-cards .sw-row.sel").length, 0);
+
+  bridgeRow.click();
+  assert.equal(drawer.hidden, false);
+  dom.byId("sw-drawer-close").click();
+  assert.equal(drawer.hidden, true);
+  assert.equal(win.ScoreWeights.state.selectedId, "");
 });
 
 test("shell.js routes #tab=scores -> #tab=data&sub=ui_manager, openScores(), and #tab=data&sub=checks -> #tab=logic&sub=data_checks", async () => {

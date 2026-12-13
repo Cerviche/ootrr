@@ -17,7 +17,20 @@ const SW_QUICK_FILTERS = [
   ["entropy", "Entropy"],
   ["sliders", "Sliders"],
   ["per_item", "Per-item"],
-  ["edited", "Edited"]
+  ["edited", "Edited"],
+  ["hidden", "Hidden"],
+  ["unsupported", "Unsupported"],
+  ["unmapped", "Unmapped"]
+];
+const SW_COLUMNS = [
+  { col: "setting", label: "Setting" },
+  { col: "section", label: "Section" },
+  { col: "kind", label: "Kind" },
+  { col: "default", label: "Default" },
+  { col: "category", label: "Category" },
+  { col: "entropy", label: "Entropy" },
+  { col: "heat", label: "Heat" },
+  { col: "flags", label: "Flags" }
 ];
 
 const SW = {
@@ -47,12 +60,19 @@ const SW = {
     category: "all",
     quick: "all"
   },
+  sort: {
+    col: "",
+    dir: "asc"
+  },
+  selectedId: "",
+  srcOpen: false,
   statusText: "",
   statusKind: "",
   tipSettingId: "",
   tipPinned: false,
   tipAnchor: null,
   cardRefs: new Map(),
+  rowRefs: new Map(),
   dom: null,
   globalListenersAttached: false
 };
@@ -476,6 +496,59 @@ function swIsDirtyInSet(dirtySet, id) {
   return !!dirtySet[id];
 }
 
+function swSectionText(setting) {
+  if (!setting) return "";
+  return [setting.heading, setting.major, setting.minor].filter(Boolean).join(" > ");
+}
+
+function swFormatDefault(setting) {
+  if (!setting) return "";
+  const def = setting.default;
+  if (def === true) return "On";
+  if (def === false) return "Off";
+  if (typeof def === "string") {
+    const opt = (setting.options || []).find(o => o.value === def);
+    return opt ? opt.label : def;
+  }
+  if (typeof def === "number") return String(def);
+  if (Array.isArray(def)) {
+    if (def.length === 0) return "None";
+    const labels = def.map(v => {
+      const opt = (setting.options || []).find(o => o.value === v);
+      return opt ? opt.label : String(v);
+    });
+    return labels.length <= 2 ? labels.join(", ") : `${labels.length} items`;
+  }
+  return def === undefined || def === null ? "" : String(def);
+}
+
+function swFormatRustDefault(setting) {
+  if (!setting) return "";
+  const def = setting.default;
+  if (def === true) return "On (true)";
+  if (def === false) return "Off (false)";
+  if (typeof def === "string") {
+    const lbl = swFormatDefault(setting);
+    return lbl && lbl !== def ? `${lbl} (${def})` : def;
+  }
+  if (typeof def === "number") return String(def);
+  if (Array.isArray(def)) return def.length === 0 ? "[]" : def.join(", ");
+  return def === undefined || def === null ? "" : String(def);
+}
+
+function swMetricSortVal(setting, entry, kind) {
+  const meta = swBadgeMeta(setting, entry);
+  if (!meta) return null;
+  if (meta.is_toggle) {
+    const v = swInt(kind === "entropy" ? meta.active_entropy : meta.active_heat);
+    return v === 0 ? null : v;
+  }
+  const lo = swInt(kind === "entropy" ? meta.entropy_min : meta.heat_min);
+  const hi = swInt(kind === "entropy" ? meta.entropy_max : meta.heat_max);
+  if (lo === 0 && hi === 0) return null;
+  return Math.abs(hi) >= Math.abs(lo) ? hi : lo;
+}
+
 function swFilterCatalog(catalog, weightsSettings, filters, dirtySet) {
   const list = Array.isArray(catalog) ? catalog : [];
   const table = weightsSettings || {};
@@ -495,14 +568,89 @@ function swFilterCatalog(catalog, weightsSettings, filters, dirtySet) {
     if (quick === "sliders" && st.kind !== "number" && !st.is_slider) return false;
     if (quick === "per_item" && st.kind !== "multi" && st.kind !== "list" && !st.per_item && !(entry && entry.per_item)) return false;
     if (quick === "edited" && !swIsDirtyInSet(dirtySet, st.id)) return false;
+    if (quick === "hidden" && !st.hidden) return false;
+    if (quick === "unsupported" && !st.unsupported) return false;
+    if (quick === "unmapped" && !!entry) return false;
     if (search) {
-      const hay = [st.label, st.id, st.minor, st.tip]
+      const hay = [st.label, st.id, st.heading, st.major, st.minor, swSectionText(st), st.tip]
         .filter(Boolean)
         .map(s => String(s).toLowerCase());
       if (!hay.some(h => h.includes(search))) return false;
     }
     return true;
   });
+}
+
+function swRowFlagsList(setting, isDirty, isInvalid) {
+  const out = [];
+  if (setting.hidden) out.push("Hidden");
+  if (setting.unsupported) out.push("Unsupported");
+  if (!SW.settings[setting.id]) out.push("Unmapped");
+  if (isDirty) out.push("Edited");
+  if (isInvalid) out.push("Invalid");
+  return out;
+}
+
+function swSortRows(rows) {
+  const list = Array.isArray(rows) ? rows.slice() : [];
+  if (!SW.sort || !SW.sort.col) return list;
+  const col = SW.sort.col;
+  const dirMul = SW.sort.dir === "desc" ? -1 : 1;
+  const badIds = (col === "flags") ? new Set(swValidationErrors()) : null;
+  const orderIndex = new Map(list.map((st, idx) => [st.id, idx]));
+
+  const cmpVal = (a, b) => {
+    if (col === "setting") {
+      const al = String(a.label || a.id || "").toLowerCase();
+      const bl = String(b.label || b.id || "").toLowerCase();
+      const d = al.localeCompare(bl);
+      return dirMul * (d !== 0 ? d : String(a.id || "").localeCompare(String(b.id || "")));
+    }
+    if (col === "section") {
+      return dirMul * swSectionText(a).toLowerCase().localeCompare(swSectionText(b).toLowerCase());
+    }
+    if (col === "kind") {
+      return dirMul * String(a.kind || "").localeCompare(String(b.kind || ""));
+    }
+    if (col === "default") {
+      if (typeof a.default === "number" && typeof b.default === "number") {
+        return dirMul * (a.default - b.default);
+      }
+      return dirMul * swFormatDefault(a).toLowerCase().localeCompare(swFormatDefault(b).toLowerCase());
+    }
+    if (col === "category") {
+      const ca = swCategoryLabel((SW.settings[a.id] && SW.settings[a.id].category) || "none").toLowerCase();
+      const cb = swCategoryLabel((SW.settings[b.id] && SW.settings[b.id].category) || "none").toLowerCase();
+      return dirMul * ca.localeCompare(cb);
+    }
+    if (col === "entropy" || col === "heat") {
+      const va = swMetricSortVal(a, swDisplayEntry(a, SW.settings), col);
+      const vb = swMetricSortVal(b, swDisplayEntry(b, SW.settings), col);
+      if (va === null && vb === null) return 0;
+      if (va === null) return 1;
+      if (vb === null) return -1;
+      return dirMul * (va - vb);
+    }
+    if (col === "flags") {
+      const fa = swRowFlagsList(a, SW.dirtyIds.has(a.id), badIds.has(a.id)).join(" ").toLowerCase();
+      const fb = swRowFlagsList(b, SW.dirtyIds.has(b.id), badIds.has(b.id)).join(" ").toLowerCase();
+      if (!fa && !fb) return 0;
+      if (!fa) return 1;
+      if (!fb) return -1;
+      return dirMul * fa.localeCompare(fb);
+    }
+    return 0;
+  };
+
+  list.sort((a, b) => {
+    const d = cmpVal(a, b);
+    return d !== 0 ? d : (orderIndex.get(a.id) - orderIndex.get(b.id));
+  });
+  return list;
+}
+
+function swVisibleRows() {
+  return swSortRows(swFilterCatalog(SW.catalog, SW.settings, SW.filters, SW.dirtyIds));
 }
 
 function swSeedKnotValues(setting) {
@@ -841,20 +989,106 @@ function swHideTooltip() {
   if (tip) tip.hidden = true;
 }
 
+function swBuildMetricPill(setting, entry, kind) {
+  const formatted = swFormatBadges(setting, entry);
+  if (kind === "entropy" && formatted.entropy) {
+    return swEl(
+      "span",
+      { className: "sw-pill entropy", title: "Entropy: " + formatted.entropy },
+      swSvgIcon("dice", 12),
+      swEl("span", { textContent: formatted.entropy })
+    );
+  }
+  if (kind === "heat" && formatted.heat) {
+    return swEl(
+      "span",
+      { className: "sw-pill heat", title: "Heat: " + formatted.heat },
+      swSvgIcon("flame", 12),
+      swEl("span", { textContent: formatted.heat })
+    );
+  }
+  return swEl("span", { className: "soft", textContent: "—" });
+}
+
+function swSyncRowDom(settingId, badIds) {
+  const st = SW.catalogById.get(settingId);
+  const refs = SW.rowRefs.get(settingId);
+  if (!st || !refs || !refs.row) return;
+  const entry = swDisplayEntry(st, SW.settings);
+  const isDirty = SW.dirtyIds.has(settingId);
+  const isMapped = !!SW.settings[settingId];
+  const badSet = badIds || new Set(swValidationErrors());
+  const isInvalid = badSet.has(settingId);
+  refs.row.classList.toggle("sel", SW.selectedId === settingId);
+  refs.row.classList.toggle("dirty", isDirty);
+  refs.row.classList.toggle("invalid", isInvalid);
+  if (refs.catCell) {
+    const catId = entry.category || "none";
+    refs.catCell.textContent = swCategoryLabel(catId);
+    refs.catCell.className = "sw-row-cat" + (catId === "none" ? " soft" : "");
+  }
+  if (refs.entropyCell) refs.entropyCell.replaceChildren(swBuildMetricPill(st, entry, "entropy"));
+  if (refs.heatCell) refs.heatCell.replaceChildren(swBuildMetricPill(st, entry, "heat"));
+  if (refs.unmappedTag) {
+    refs.unmappedTag.hidden = isMapped;
+    refs.unmappedTag.textContent = isMapped ? "" : "Unmapped";
+  }
+  if (refs.dirtyTag) {
+    refs.dirtyTag.hidden = !isDirty;
+    refs.dirtyTag.textContent = isDirty ? "Edited" : "";
+  }
+  if (refs.invalidTag) {
+    refs.invalidTag.hidden = !isInvalid;
+    refs.invalidTag.textContent = isInvalid ? "Invalid" : "";
+  }
+}
+
+function swSyncValidityDom(settingId, badIds) {
+  const badSet = badIds || new Set(swValidationErrors());
+  const isInvalid = badSet.has(settingId);
+  const refs = SW.cardRefs.get(settingId);
+  if (refs) {
+    if (refs.card && refs.card.classList) refs.card.classList.toggle("invalid", isInvalid);
+    if (refs.invalidTag) {
+      refs.invalidTag.hidden = !isInvalid;
+      refs.invalidTag.textContent = isInvalid ? "Invalid" : "";
+    }
+  }
+  const rRefs = SW.rowRefs.get(settingId);
+  if (rRefs) {
+    if (rRefs.row && rRefs.row.classList) rRefs.row.classList.toggle("invalid", isInvalid);
+    if (rRefs.invalidTag) {
+      rRefs.invalidTag.hidden = !isInvalid;
+      rRefs.invalidTag.textContent = isInvalid ? "Invalid" : "";
+    }
+  }
+}
+
 function swUpdateCardInPlace(settingId, rowKey, delta, isPerItem) {
   const st = SW.catalogById.get(settingId);
   if (!st) return;
   swRecomputeDirtyId(settingId);
+  const badIds = new Set(swValidationErrors());
+  const entry = swDisplayEntry(st, SW.settings);
+  const isDirty = SW.dirtyIds.has(settingId);
+  const isMapped = !!SW.settings[settingId];
+  const isInvalid = badIds.has(settingId);
   const refs = SW.cardRefs.get(settingId);
   if (refs) {
-    const entry = swDisplayEntry(st, SW.settings);
-    const isDirty = SW.dirtyIds.has(settingId);
-    const badIds = new Set(swValidationErrors());
-    const isInvalid = badIds.has(settingId);
     refs.card.classList.toggle("dirty", isDirty);
     refs.card.classList.toggle("invalid", isInvalid);
-    if (refs.dirtyTag) refs.dirtyTag.hidden = !isDirty;
-    if (refs.unmappedTag) refs.unmappedTag.hidden = !!SW.settings[settingId];
+    if (refs.dirtyTag) {
+      refs.dirtyTag.hidden = !isDirty;
+      refs.dirtyTag.textContent = isDirty ? "Edited" : "";
+    }
+    if (refs.unmappedTag) {
+      refs.unmappedTag.hidden = isMapped;
+      refs.unmappedTag.textContent = isMapped ? "" : "Unmapped";
+    }
+    if (refs.invalidTag) {
+      refs.invalidTag.hidden = !isInvalid;
+      refs.invalidTag.textContent = isInvalid ? "Invalid" : "";
+    }
     if (refs.headBadges) {
       refs.headBadges.replaceChildren(...swBuildPillChildren(st, entry));
     }
@@ -874,6 +1108,7 @@ function swUpdateCardInPlace(settingId, rowKey, delta, isPerItem) {
       }
     }
   }
+  swSyncRowDom(settingId, badIds);
   if (SW.tipSettingId === settingId) {
     swRenderTooltipContent(st);
   }
@@ -899,6 +1134,7 @@ function swParseStrictInt(raw) {
 }
 
 function swBindIntInput(input, invalidKey, onCommit) {
+  const settingId = String(invalidKey || "").split(":")[0];
   input.addEventListener("input", () => {
     const s = String(input.value || "").trim();
     if (s === "" || s === "-") {
@@ -912,6 +1148,7 @@ function swBindIntInput(input, invalidKey, onCommit) {
     if (parsed === null) {
       SW.invalidInputs.set(invalidKey, true);
       input.classList.add("bad");
+      if (settingId) swSyncValidityDom(settingId);
       swRefreshScoreboard();
       return;
     }
@@ -926,6 +1163,7 @@ function swBindIntInput(input, invalidKey, onCommit) {
     if (parsed === null) {
       SW.invalidInputs.set(invalidKey, true);
       input.classList.add("bad");
+      if (settingId) swSyncValidityDom(settingId);
       swRefreshScoreboard();
       return;
     }
@@ -971,7 +1209,7 @@ function swPickNewKnotValue(setting, knots) {
   return (sorted.length > 0 ? swInt(sorted[sorted.length - 1].value) : min) + 1;
 }
 
-function swBuildCardBody(setting, refs) {
+function swBuildEditor(setting, refs) {
   const entry = swDisplayEntry(setting, SW.settings);
   if (setting.kind === "number" || setting.is_slider) {
     const knots = Array.isArray(entry.knots) ? entry.knots : [];
@@ -1054,6 +1292,7 @@ function swBuildCardBody(setting, refs) {
         if (parsed === null) {
           SW.invalidInputs.set(`${setting.id}:kval:${idx}`, true);
           valInput.classList.add("bad");
+          swSyncValidityDom(setting.id);
           swRefreshScoreboard();
           return;
         }
@@ -1068,6 +1307,7 @@ function swBuildCardBody(setting, refs) {
         if (parsed === null) {
           SW.invalidInputs.set(`${setting.id}:kval:${idx}`, true);
           valInput.classList.add("bad");
+          swSyncValidityDom(setting.id);
           swRefreshScoreboard();
           return;
         }
@@ -1284,15 +1524,85 @@ function swBuildCardBody(setting, refs) {
   );
 }
 
-function swBuildCard(setting) {
+function swBuildRustSection(setting) {
+  const rows = [];
+  const addField = (label, fieldKey, valNode) => {
+    rows.push(swEl("dt", { textContent: label }));
+    rows.push(swEl("dd", { "data-rust-field": fieldKey }, valNode));
+  };
+  addField("id", "id", swEl("code", { className: "sw-card-id", textContent: setting.id || "" }));
+  addField("num", "num", String(setting.num !== undefined && setting.num !== null ? setting.num : ""));
+  addField("label", "label", setting.label || "");
+  addField("tip", "tip", setting.tip || "(none)");
+  addField("kind", "kind", setting.kind || "");
+  addField("tag", "tag", setting.tag || "—");
+  addField("group", "group", setting.group || "—");
+  addField("default", "default", swFormatRustDefault(setting));
+  addField("section", "section", swSectionText(setting) || "—");
+  addField("hidden", "hidden", String(!!setting.hidden));
+  addField("legacy", "legacy", String(!!setting.legacy));
+  addField("unsupported", "unsupported", String(!!setting.unsupported));
+  const depsList = Array.isArray(setting.deps) ? setting.deps : [];
+  addField("deps", "deps", depsList.length > 0 ? depsList.join("\n") : "(none)");
+
+  const kids = [
+    swEl("div", { className: "sw-sec-head" },
+      swEl("h4", { textContent: "From Rust (read-only)" }),
+      swEl("span", { className: "sw-tag", textContent: "ootrr_core::settings" })
+    ),
+    swEl("dl", { className: "sw-rust-dl" }, ...rows)
+  ];
+
+  if (Array.isArray(setting.options) && setting.options.length > 0) {
+    const optNodes = setting.options.map(opt => {
+      const headKids = [
+        swEl("strong", { textContent: opt.label || opt.value }),
+        swEl("code", { className: "sw-card-id", textContent: opt.value })
+      ];
+      if (opt.is_default) headKids.push(swEl("span", { className: "sw-tag def", textContent: "default" }));
+      headKids.push(swEl("span", {
+        className: "sw-tag" + (opt.hidden ? " hid" : ""),
+        textContent: opt.hidden ? "hidden: true" : "hidden: false"
+      }));
+      return swEl("div", { className: "sw-rust-opt", "data-rust-opt": opt.value },
+        swEl("div", { className: "sw-rust-opt-head" }, ...headKids),
+        swEl("div", { className: "sw-rust-opt-tip", textContent: opt.tip ? opt.tip : "(no option tip)" })
+      );
+    });
+    kids.push(
+      swEl("div", { className: "sw-rust-opts" },
+        swEl("div", { className: "soft", textContent: `Options (${setting.options.length})` }),
+        ...optNodes
+      )
+    );
+  }
+  return swEl("section", { className: "sw-rust-box" }, ...kids);
+}
+
+function swRenderDrawer() {
+  const drawer = SW.dom && SW.dom.drawer;
+  if (!drawer) return;
+  SW.cardRefs.clear();
+  const setting = SW.selectedId ? SW.catalogById.get(SW.selectedId) : null;
+  if (!setting) {
+    drawer.hidden = true;
+    drawer.className = "";
+    if (typeof drawer.removeAttribute === "function") drawer.removeAttribute("data-setting-id");
+    else if (drawer.attributes) delete drawer.attributes["data-setting-id"];
+    drawer.replaceChildren();
+    return;
+  }
+
   const entry = swDisplayEntry(setting, SW.settings);
   const isDirty = SW.dirtyIds.has(setting.id);
+  const isMapped = !!SW.settings[setting.id];
   const badIds = new Set(swValidationErrors());
   const isInvalid = badIds.has(setting.id);
   const refs = {
-    card: null,
+    card: drawer,
     dirtyTag: null,
     unmappedTag: null,
+    invalidTag: null,
     headBadges: null,
     catSelect: null,
     tipBtn: null,
@@ -1301,14 +1611,17 @@ function swBuildCard(setting) {
     knotRows: []
   };
 
-  const dirtyTag = swEl("span", { className: "sw-tag dirty", textContent: "edited", hidden: !isDirty });
-  const unmappedTag = swEl("span", { className: "sw-tag", textContent: "unmapped", hidden: !!SW.settings[setting.id] });
+  const dirtyTag = swEl("span", { className: "sw-tag dirty", textContent: isDirty ? "Edited" : "", hidden: !isDirty });
+  const unmappedTag = swEl("span", { className: "sw-tag unmap", textContent: isMapped ? "" : "Unmapped", hidden: isMapped });
+  const invalidTag = swEl("span", { className: "sw-tag bad", textContent: isInvalid ? "Invalid" : "", hidden: !isInvalid });
   const headBadges = swEl("span", { className: "sw-head-badges" }, ...swBuildPillChildren(setting, entry));
+
   const curCat = entry.category || "none";
   const catOpts = (SW.categories.length ? SW.categories : SW_DEFAULT_CATEGORIES).map(c =>
     swEl("option", { value: c.id, textContent: c.label, selected: c.id === curCat })
   );
   const catSelect = swEl("select", {
+    id: "sw-drawer-cat",
     className: "sw-cat-select",
     value: curCat,
     "aria-label": "Score category for " + setting.label,
@@ -1346,61 +1659,176 @@ function swBuildCard(setting) {
     else swShowTooltip(setting, tipBtn, true);
   });
 
+  const closeBtn = swEl("button", {
+    type: "button",
+    id: "sw-drawer-close",
+    className: "sw-drawer-close",
+    textContent: "Close",
+    "aria-label": "Close drawer",
+    onclick: () => swSelectSetting("")
+  });
+
   const metaTags = [
     swEl("span", { className: "sw-card-title", textContent: setting.label }),
     swEl("code", { className: "sw-card-id", textContent: setting.id }),
     swEl("span", { className: "sw-tag", textContent: setting.kind })
   ];
-  if (setting.hidden) metaTags.push(swEl("span", { className: "sw-tag hid", textContent: "hidden" }));
-  metaTags.push(unmappedTag, dirtyTag);
+  if (setting.hidden) metaTags.push(swEl("span", { className: "sw-tag hid", textContent: "Hidden" }));
+  if (setting.unsupported) metaTags.push(swEl("span", { className: "sw-tag unsup", textContent: "Unsupported" }));
+  if (setting.legacy) metaTags.push(swEl("span", { className: "sw-tag leg", textContent: "Legacy" }));
+  metaTags.push(unmappedTag, dirtyTag, invalidTag);
 
-  const head = swEl("div", { className: "sw-card-head" },
-    swEl("div", { className: "sw-card-meta" }, ...metaTags),
-    swEl("div", { className: "sw-card-ctrl" }, headBadges, catSelect, tipBtn)
+  const head = swEl("div", { className: "sw-dhead" },
+    swEl("div", { className: "sw-dhead-top" },
+      swEl("div", { className: "sw-dhead-meta" }, ...metaTags),
+      swEl("div", { className: "sw-dhead-acts" }, tipBtn, closeBtn)
+    ),
+    headBadges
   );
-  const bodyWrap = swEl("div", { className: "sw-card-body" }, swBuildCardBody(setting, refs));
-  const card = swEl("div", {
-    className: "sw-card" + (isDirty ? " dirty" : "") + (isInvalid ? " invalid" : ""),
-    "data-setting-id": setting.id
-  }, head, bodyWrap);
 
-  refs.card = card;
+  const bodyWrap = swEl("div", { className: "sw-card-body" }, swBuildEditor(setting, refs));
+  const editBox = swEl("section", { className: "sw-edit-box" },
+    swEl("div", { className: "sw-sec-head" },
+      swEl("h4", { textContent: "Editable (JSON)" }),
+      swEl("code", { className: "sw-card-id", textContent: "setting_heat_entropy.json" })
+    ),
+    swEl("div", { className: "sw-edit-cat" },
+      swEl("label", { htmlFor: "sw-drawer-cat", textContent: "Category" }),
+      catSelect
+    ),
+    bodyWrap
+  );
+  const rustBox = swBuildRustSection(setting);
+  const dbody = swEl("div", { className: "sw-dbody" }, editBox, rustBox);
+
   refs.dirtyTag = dirtyTag;
   refs.unmappedTag = unmappedTag;
+  refs.invalidTag = invalidTag;
   refs.headBadges = headBadges;
   refs.catSelect = catSelect;
   refs.tipBtn = tipBtn;
   refs.bodyWrap = bodyWrap;
   SW.cardRefs.set(setting.id, refs);
-  return card;
+
+  drawer.className = (isDirty ? "dirty" : "") + (isInvalid ? " invalid" : "");
+  drawer.setAttribute("data-setting-id", setting.id);
+  drawer.hidden = false;
+  drawer.replaceChildren(head, dbody);
+}
+
+function swSelectSetting(settingId) {
+  const next = settingId && SW.catalogById.has(settingId) ? settingId : "";
+  if (SW.tipSettingId && SW.tipSettingId !== next) {
+    swHideTooltip();
+  }
+  if (SW.selectedId === next && SW.dom && SW.dom.drawer && SW.dom.drawer.hidden === (next === "")) {
+    return;
+  }
+  SW.selectedId = next;
+  for (const [id, r] of SW.rowRefs.entries()) {
+    if (r && r.row && r.row.classList) {
+      r.row.classList.toggle("sel", id === SW.selectedId);
+    }
+  }
+  swRenderDrawer();
 }
 
 function swRefreshCardDom(settingId) {
   const st = SW.catalogById.get(settingId);
+  const badIds = new Set(swValidationErrors());
+  swSyncRowDom(settingId, badIds);
   const refs = SW.cardRefs.get(settingId);
   if (!st || !refs || !refs.bodyWrap) return;
   refs.rowPreviews.clear();
   refs.knotRows = [];
-  refs.bodyWrap.replaceChildren(swBuildCardBody(st, refs));
+  refs.bodyWrap.replaceChildren(swBuildEditor(st, refs));
   const entry = swDisplayEntry(st, SW.settings);
   const isDirty = SW.dirtyIds.has(settingId);
-  const badIds = new Set(swValidationErrors());
+  const isMapped = !!SW.settings[settingId];
+  const isInvalid = badIds.has(settingId);
   refs.card.classList.toggle("dirty", isDirty);
-  refs.card.classList.toggle("invalid", badIds.has(settingId));
-  if (refs.dirtyTag) refs.dirtyTag.hidden = !isDirty;
-  if (refs.unmappedTag) refs.unmappedTag.hidden = !!SW.settings[settingId];
+  refs.card.classList.toggle("invalid", isInvalid);
+  if (refs.dirtyTag) {
+    refs.dirtyTag.hidden = !isDirty;
+    refs.dirtyTag.textContent = isDirty ? "Edited" : "";
+  }
+  if (refs.unmappedTag) {
+    refs.unmappedTag.hidden = isMapped;
+    refs.unmappedTag.textContent = isMapped ? "" : "Unmapped";
+  }
+  if (refs.invalidTag) {
+    refs.invalidTag.hidden = !isInvalid;
+    refs.invalidTag.textContent = isInvalid ? "Invalid" : "";
+  }
   if (refs.headBadges) refs.headBadges.replaceChildren(...swBuildPillChildren(st, entry));
   if (refs.catSelect) refs.catSelect.value = entry.category || "none";
 }
 
+function swBuildTableRow(setting, badIds) {
+  const entry = swDisplayEntry(setting, SW.settings);
+  const isDirty = SW.dirtyIds.has(setting.id);
+  const isMapped = !!SW.settings[setting.id];
+  const isInvalid = badIds.has(setting.id);
+  const isSelected = SW.selectedId === setting.id;
+  const catId = entry.category || "none";
+
+  const catCell = swEl("td", {
+    className: "sw-row-cat" + (catId === "none" ? " soft" : ""),
+    textContent: swCategoryLabel(catId)
+  });
+  const entropyCell = swEl("td", { className: "sw-row-entropy" }, swBuildMetricPill(setting, entry, "entropy"));
+  const heatCell = swEl("td", { className: "sw-row-heat" }, swBuildMetricPill(setting, entry, "heat"));
+
+  const unmappedTag = swEl("span", { className: "sw-tag unmap", textContent: isMapped ? "" : "Unmapped", hidden: isMapped });
+  const dirtyTag = swEl("span", { className: "sw-tag dirty", textContent: isDirty ? "Edited" : "", hidden: !isDirty });
+  const invalidTag = swEl("span", { className: "sw-tag bad", textContent: isInvalid ? "Invalid" : "", hidden: !isInvalid });
+  const flagKids = [];
+  if (setting.hidden) flagKids.push(swEl("span", { className: "sw-tag hid", textContent: "Hidden" }));
+  if (setting.unsupported) flagKids.push(swEl("span", { className: "sw-tag unsup", textContent: "Unsupported" }));
+  flagKids.push(unmappedTag, dirtyTag, invalidTag);
+  const flagsCell = swEl("td", { className: "sw-row-flags" }, ...flagKids);
+
+  const row = swEl("tr", {
+    className: "sw-row" + (isSelected ? " sel" : "") + (isDirty ? " dirty" : "") + (isInvalid ? " invalid" : ""),
+    "data-setting-id": setting.id,
+    tabindex: "0"
+  },
+    swEl("td", null,
+      swEl("div", { className: "sw-row-setting" },
+        swEl("span", { className: "sw-row-label", textContent: setting.label || setting.id }),
+        swEl("code", { className: "sw-card-id", textContent: setting.id })
+      )
+    ),
+    swEl("td", { className: "sw-row-section", textContent: swSectionText(setting) || "—" }),
+    swEl("td", null, swEl("span", { className: "sw-tag", textContent: setting.kind || "" })),
+    swEl("td", { className: "sw-row-default", textContent: swFormatDefault(setting) }),
+    catCell,
+    entropyCell,
+    heatCell,
+    flagsCell
+  );
+  row.addEventListener("click", () => swSelectSetting(setting.id));
+  SW.rowRefs.set(setting.id, {
+    row,
+    catCell,
+    entropyCell,
+    heatCell,
+    flagsCell,
+    unmappedTag,
+    dirtyTag,
+    invalidTag
+  });
+  return row;
+}
+
 function swRenderCards() {
   if (!SW.dom || !SW.dom.cardsHost) return;
-  SW.cardRefs.clear();
-  const filtered = swFilterCatalog(SW.catalog, SW.settings, SW.filters, SW.dirtyIds);
+  SW.rowRefs.clear();
+  const rows = swVisibleRows();
   if (SW.dom.filterCount) {
-    SW.dom.filterCount.textContent = `Showing ${filtered.length} of ${SW.catalog.length} settings`;
+    SW.dom.filterCount.textContent = `Showing ${rows.length} of ${SW.catalog.length} settings`;
   }
-  if (filtered.length === 0) {
+  if (rows.length === 0) {
     SW.dom.cardsHost.replaceChildren(
       swEl("div", {
         className: "sw-empty",
@@ -1412,39 +1840,31 @@ function swRenderCards() {
     return;
   }
 
-  const majorGroups = [];
-  let curMajor = null;
-  let curMinor = null;
-  for (const st of filtered) {
-    const mKey = (st.major_id || "") + "::" + (st.major || "");
-    if (!curMajor || curMajor.key !== mKey) {
-      curMajor = { key: mKey, label: st.major || st.major_id || "Other", heading: st.heading || "", minors: [] };
-      majorGroups.push(curMajor);
-      curMinor = null;
-    }
-    const nKey = String(st.minor_idx) + "::" + (st.minor || "");
-    if (!curMinor || curMinor.key !== nKey) {
-      curMinor = { key: nKey, label: st.minor || "General", items: [] };
-      curMajor.minors.push(curMinor);
-    }
-    curMinor.items.push(st);
-  }
-
-  const nodes = majorGroups.map(mg => {
-    const minorNodes = mg.minors.map(mn =>
-      swEl("section", { className: "sw-minor-group" },
-        swEl("h3", { className: "sw-minor-title", textContent: mn.label }),
-        swEl("div", { className: "sw-cards" }, ...mn.items.map(swBuildCard))
-      )
-    );
-    const headKids = [swEl("h2", { className: "sw-major-title", textContent: mg.label })];
-    if (mg.heading) headKids.push(swEl("span", { className: "sw-tag", textContent: mg.heading }));
-    return swEl("section", { className: "sw-major-group" },
-      swEl("div", { className: "sw-major-head" }, ...headKids),
-      ...minorNodes
-    );
+  const badIds = new Set(swValidationErrors());
+  const headCells = SW_COLUMNS.map(col => {
+    const isSorted = SW.sort.col === col.col;
+    const arrow = isSorted ? (SW.sort.dir === "asc" ? " ▲" : " ▼") : "";
+    const th = swEl("th", {
+      className: "sortable" + (isSorted ? " sort-on sort-" + SW.sort.dir : ""),
+      "data-sort-col": col.col,
+      "aria-sort": isSorted ? (SW.sort.dir === "asc" ? "ascending" : "descending") : "none",
+      textContent: col.label + arrow
+    });
+    th.addEventListener("click", () => {
+      if (SW.sort.col === col.col) {
+        SW.sort.dir = SW.sort.dir === "asc" ? "desc" : "asc";
+      } else {
+        SW.sort.col = col.col;
+        SW.sort.dir = "asc";
+      }
+      swRenderCards();
+    });
+    return th;
   });
-  SW.dom.cardsHost.replaceChildren(...nodes);
+
+  const thead = swEl("thead", null, swEl("tr", null, ...headCells));
+  const tbody = swEl("tbody", null, ...rows.map(st => swBuildTableRow(st, badIds)));
+  SW.dom.cardsHost.replaceChildren(swEl("table", { id: "sw-table", className: "dt-grid" }, thead, tbody));
 }
 
 function swRenderBanner() {
@@ -1505,10 +1925,64 @@ function swPopulateFilterSelects() {
   }
 }
 
+function swIsFormControl(node) {
+  if (!node || !node.tagName) return false;
+  const tag = String(node.tagName).toUpperCase();
+  return tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || !!node.isContentEditable;
+}
+
+function swIsInside(node, root) {
+  let cur = node;
+  while (cur) {
+    if (cur === root) return true;
+    cur = cur.parentNode || cur.parent || null;
+  }
+  return false;
+}
+
+function swSetSrcOpen(open) {
+  SW.srcOpen = !!open;
+  if (SW.dom && SW.dom.srcBtn && SW.dom.srcBtn.classList) {
+    SW.dom.srcBtn.classList.toggle("on", SW.srcOpen);
+  }
+  if (SW.dom && SW.dom.srcPop) {
+    SW.dom.srcPop.hidden = !SW.srcOpen;
+  }
+}
+
 function swEnsureShell() {
   const panel = swById("panel-scores");
   if (!panel) return null;
   if (SW.dom && SW.dom.panel === panel) return SW.dom;
+
+  const srcBtn = swEl("button", {
+    type: "button",
+    id: "sw-src-btn",
+    className: "sw-src-btn",
+    textContent: "?",
+    title: "Sources — Reads from: Rust ootrr_core::settings, setting_heat_entropy.json; Writes to: setting_heat_entropy.json",
+    onclick: e => {
+      if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+      swSetSrcOpen(!SW.srcOpen);
+    }
+  });
+  const srcPop = swEl("div", { id: "sw-src-pop", className: "sw-src-pop", hidden: true },
+    swEl("h4", { textContent: "Sources" }),
+    swEl("ul", null,
+      swEl("li", null,
+        swEl("b", { textContent: "Reads from: " }),
+        "Rust ",
+        swEl("code", { textContent: "ootrr_core::settings" }),
+        ", ",
+        swEl("code", { textContent: "setting_heat_entropy.json" })
+      ),
+      swEl("li", null,
+        swEl("b", { textContent: "Writes to: " }),
+        swEl("code", { textContent: "setting_heat_entropy.json" })
+      )
+    )
+  );
+  const srcWrap = swEl("div", { id: "sw-src-wrap", className: "sw-src-wrap" }, srcBtn, srcPop);
 
   const pathEl = swEl("code", { id: "sw-path", className: "sw-path", textContent: "..." });
   const countsPill = swEl("span", { id: "sw-counts", className: "sw-pill dim", textContent: "0/0 mapped" });
@@ -1586,7 +2060,8 @@ function swEnsureShell() {
   const catBreakdown = swEl("div", { id: "sw-cat-breakdown", className: "sw-catbar" });
   const topbar = swEl("div", { id: "sw-topbar", className: "sw-topbar" },
     swEl("div", { className: "sw-toprow" },
-      swEl("span", { className: "sw-title", textContent: "Score Weights" }),
+      swEl("span", { className: "sw-title", textContent: "UI Manager" }),
+      srcWrap,
       pathEl,
       countsPill,
       swEl("div", { className: "sw-metrics" }, defaultPill, maxPill, unsavedPill),
@@ -1599,27 +2074,68 @@ function swEnsureShell() {
 
   const banner = swEl("div", { id: "sw-banner", className: "sw-banner", hidden: true });
   const cardsHost = swEl("div", { id: "sw-cards", className: "sw-cards" });
-  const main = swEl("div", { className: "sw-main" }, banner, cardsHost);
+  const tableWrap = swEl("div", { className: "sw-table-wrap" }, banner, cardsHost);
+  const drawer = swEl("div", { id: "sw-drawer", hidden: true });
+  const body = swEl("div", { className: "sw-body" }, tableWrap, drawer);
   const tooltip = swEl("div", { id: "sw-tooltip", className: "sw-tooltip", hidden: true });
-  panel.replaceChildren(topbar, main, tooltip);
+  panel.replaceChildren(topbar, body, tooltip);
 
   if (!SW.globalListenersAttached && typeof document !== "undefined" && typeof document.addEventListener === "function") {
     SW.globalListenersAttached = true;
     document.addEventListener("click", e => {
       const target = e && e.target;
-      if (!SW.tipSettingId) return;
-      if (target && typeof target.closest === "function" && (target.closest("#sw-tooltip") || target.closest(".sw-tip-btn"))) {
-        return;
+      if (SW.tipSettingId) {
+        if (!target || typeof target.closest !== "function" || (!target.closest("#sw-tooltip") && !target.closest(".sw-tip-btn"))) {
+          swHideTooltip();
+        }
       }
-      swHideTooltip();
+      if (SW.srcOpen && SW.dom && SW.dom.srcWrap && !swIsInside(target, SW.dom.srcWrap)) {
+        swSetSrcOpen(false);
+      }
     });
     document.addEventListener("keydown", e => {
-      if (e && e.key === "Escape" && SW.tipSettingId) swHideTooltip();
+      if (!e) return;
+      if (SW.dom && SW.dom.panel && SW.dom.panel.style && SW.dom.panel.style.display === "none") return;
+      if (e.key === "Escape") {
+        if (SW.tipSettingId) {
+          swHideTooltip();
+          return;
+        }
+        if (SW.srcOpen) {
+          swSetSrcOpen(false);
+          return;
+        }
+        if (SW.selectedId) {
+          swSelectSetting("");
+        }
+        return;
+      }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        const active = typeof document !== "undefined" ? document.activeElement : null;
+        if (swIsFormControl(e.target) || swIsFormControl(active)) return;
+        const rows = swVisibleRows();
+        if (rows.length === 0) return;
+        const idx = SW.selectedId ? rows.findIndex(r => r.id === SW.selectedId) : -1;
+        const nextIdx = e.key === "ArrowDown"
+          ? (idx < 0 ? 0 : Math.min(rows.length - 1, idx + 1))
+          : (idx < 0 ? rows.length - 1 : Math.max(0, idx - 1));
+        const next = rows[nextIdx];
+        if (!next) return;
+        if (typeof e.preventDefault === "function") e.preventDefault();
+        swSelectSetting(next.id);
+        const rRef = SW.rowRefs.get(next.id);
+        if (rRef && rRef.row && typeof rRef.row.scrollIntoView === "function") {
+          rRef.row.scrollIntoView({ block: "nearest" });
+        }
+      }
     });
   }
 
   SW.dom = {
     panel,
+    srcWrap,
+    srcBtn,
+    srcPop,
     pathEl,
     countsPill,
     defaultPill,
@@ -1635,8 +2151,11 @@ function swEnsureShell() {
     quickChips,
     filterCount,
     catBreakdown,
+    body,
+    tableWrap,
     banner,
     cardsHost,
+    drawer,
     tooltip
   };
   return SW.dom;
@@ -1666,10 +2185,14 @@ function swApplyPayload(payload) {
 
 function swRenderAll() {
   swEnsureShell();
+  if (SW.selectedId && !SW.catalogById.has(SW.selectedId)) {
+    SW.selectedId = "";
+  }
   swPopulateFilterSelects();
   swRenderBanner();
   swRefreshScoreboard();
   swRenderCards();
+  swRenderDrawer();
   if (SW.tipSettingId) {
     const st = SW.catalogById.get(SW.tipSettingId);
     if (st) swRenderTooltipContent(st);
@@ -1706,8 +2229,10 @@ async function swLoad() {
     SW.loaded = false;
     SW.loadFailed = true;
     SW.found = true;
+    SW.selectedId = "";
     SW.loadError = (e && e.message) || String(e);
     swRenderBanner();
+    swRenderDrawer();
     swRefreshScoreboard();
     swSetStatus("Failed to load score weights: " + SW.loadError, "bad");
     return null;
@@ -1728,6 +2253,7 @@ function swResetUnsaved() {
   swHideTooltip();
   swRefreshScoreboard();
   swRenderCards();
+  swRenderDrawer();
   swSetStatus("Reverted unsaved changes.", "");
 }
 
@@ -1819,10 +2345,28 @@ async function swSave() {
     swRecomputeAllDirty();
     swRenderBanner();
     swRefreshScoreboard();
+    const badIds = new Set(swValidationErrors());
+    for (const id of SW.rowRefs.keys()) {
+      swSyncRowDom(id, badIds);
+    }
     for (const [id, refs] of SW.cardRefs.entries()) {
       const dirty = SW.dirtyIds.has(id);
+      const isMapped = !!SW.settings[id];
+      const isInvalid = badIds.has(id);
       refs.card.classList.toggle("dirty", dirty);
-      if (refs.dirtyTag) refs.dirtyTag.hidden = !dirty;
+      refs.card.classList.toggle("invalid", isInvalid);
+      if (refs.dirtyTag) {
+        refs.dirtyTag.hidden = !dirty;
+        refs.dirtyTag.textContent = dirty ? "Edited" : "";
+      }
+      if (refs.unmappedTag) {
+        refs.unmappedTag.hidden = isMapped;
+        refs.unmappedTag.textContent = isMapped ? "" : "Unmapped";
+      }
+      if (refs.invalidTag) {
+        refs.invalidTag.hidden = !isInvalid;
+        refs.invalidTag.textContent = isInvalid ? "Invalid" : "";
+      }
     }
 
     const clientSummary = swComputeSummary(SW.catalog, SW.settings, SW.presets);
