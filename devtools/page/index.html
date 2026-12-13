@@ -1102,6 +1102,30 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #panel-scores .sw-tip-scores { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
 #panel-scores .sw-tip-body { font-size: 12px; color: var(--soft); white-space: pre-line; line-height: 1.45; }
 #panel-scores button:disabled { opacity: .45; cursor: not-allowed; }
+#unc-btn.on { background: #ff5ce6; border-color: #ff5ce6; color: #1a0618; font-weight: 600; }
+#unc-badge { font-variant-numeric: tabular-nums; }
+#unc-panel { display: none; width: 390px; flex: none; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 10px; flex-direction: column; gap: 8px; }
+#unc-panel.open { display: flex; }
+.unc-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.unc-head h3 { margin: 0; font-size: 13px; color: #ff8ef0; }
+.unc-cats { display: flex; flex-wrap: wrap; gap: 4px 8px; padding: 6px 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; font-size: 11.5px; }
+.unc-cats label { display: inline-flex; align-items: center; gap: 4px; padding: 0; cursor: pointer; }
+.unc-list { flex: 1; min-height: 120px; max-height: 46vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); }
+.unc-item { padding: 5px 8px; cursor: pointer; border-bottom: 1px solid #242a34; display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.unc-item:last-child { border-bottom: 0; }
+.unc-item:hover { background: #262d38; }
+.unc-item.on { background: #2d1832; outline: 1px solid #ff5ce6; }
+.unc-item-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.unc-create-slot { display: flex; flex-direction: column; gap: 6px; }
+#map-ver-cnt { font-variant-numeric: tabular-nums; }
+.map-ver-box { margin-top: 8px; padding: 7px 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; display: flex; flex-direction: column; gap: 6px; }
+.map-ver-row { display: flex; flex-direction: column; gap: 4px; padding-bottom: 5px; border-bottom: 1px solid #242a34; }
+.map-ver-row:last-child { padding-bottom: 0; border-bottom: 0; }
+#le-batch-area { width: 180px; }
+#le-rename-area-panel { display: none; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; background: #1e222e; border-bottom: 1px solid var(--hot); flex: none; }
+.le-ra-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; width: 100%; }
+#le-dangling-banner { display: none; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; background: #2f2210; border-bottom: 1px solid var(--warn); color: #ffe3b0; flex: none; font-size: 12.5px; }
+#le-dangling-banner .le-dang-list { flex: 1; min-width: 200px; }
 </style>
 </head>
 <body data-tab="map">
@@ -1131,6 +1155,8 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       <button id="gs-btn" style="display:none" title="Gold Skulltula pool editor: add custom spots to each area's pool, test them in game and save them to gs_positions.json">GS <span id="gs-badge"></span></button>
       <button id="lw-btn" title="Floating logic rules editor for whatever you select on the map">Rules</button>
       <button id="sv-btn" style="display:none" title="Silver rupee room editor: capture 5 rupee spots and timer switch via Longshot 4 and save to silver_rupee_rooms.json">SR <span id="sv-badge"></span></button>
+      <button id="unc-btn" title="Show uncovered item-delivering actors on this map">Uncovered <span id="unc-badge"></span></button>
+      <span id="map-ver-cnt" class="dt-pill dim" style="display:none" title="Verified active catalog checks on this map"></span>
       <span id="notebox" style="display:none"><button data-pop="pop-notes" id="notesum">Notes (0)</button></span>
       <span id="msel-bar">
         <span id="msel-cnt" class="dt-pill mod">0 selected</span>
@@ -1210,6 +1236,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
     </div>
     <div id="gs-panel"></div>
     <div id="sv-panel"></div>
+    <div id="unc-panel"></div>
     </div>
   </div>
 
@@ -1241,6 +1268,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       <span id="le-status"></span>
       <div class="src-help-wrap" id="logic-src-wrap" hidden><button id="logic-help-btn" class="src-help-btn" type="button" title="Sources">?</button><div id="logic-help" class="src-help-pop" hidden></div></div>
     </div>
+    <div id="le-dangling-banner"></div>
     <div id="le-wrap">
       <div id="le-filters">
         <input id="le-q" type="search" placeholder="Search name, area, hash, rule...">
@@ -1257,8 +1285,10 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
           <option value="retired">Retired</option>
         </select>
         <button id="le-preset-gs" class="dt-linkbtn" title="Quick filter: Gold Skulltulas that are not yet verified">Unverified GSs</button>
+        <button id="le-rename-area-btn" class="dt-linkbtn" title="Rename an area string across all five active catalogs">Rename Area Everywhere...</button>
         <button id="le-clear">Clear</button>
       </div>
+      <div id="le-rename-area-panel"></div>
       <div id="le-batch">
         <span id="le-selcnt" class="dt-pill mod">0 selected</span>
         <span class="soft">Name these:</span>
@@ -1269,6 +1299,11 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
         <button id="le-apply-name" class="on">Batch Rename &amp; Save</button>
         <button id="le-apply-ver" class="warpbtn">Mark Verified</button>
         <button id="le-apply-unver">Mark Unverified</button>
+        <span class="dt-sep"></span>
+        <span class="soft">Set Area:</span>
+        <input id="le-batch-area" type="text" list="le-area-list" placeholder="Canonical area">
+        <datalist id="le-area-list"></datalist>
+        <button id="le-apply-area">Apply Area</button>
         <button id="le-clearsel">Clear</button>
       </div>
       <div id="le-main">
