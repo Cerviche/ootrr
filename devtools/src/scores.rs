@@ -7,6 +7,7 @@ use std::sync::{Mutex as Mx, MutexGuard as MG};
 
 use ootrr_core::json::{self, Json, Limits as JL};
 use ootrr_core::settings::{Kind, Schema, Setting, Settings, Value, menu::menu_json, schema};
+use ootrr_core::settings::model::{Cond as SC, Dep as SD};
 use ootrr_web::error::{Fail, Hr};
 
 use crate::gs;
@@ -151,6 +152,7 @@ struct MenuLoc {
     minor_idx: usize,
     minor_label: String,
     hidden: bool,
+    has_view: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -284,10 +286,19 @@ fn menu_locations(sch: &Schema) -> HM<String, MenuLoc> {
         let sections: &[Json] = page.get("sections").and_then(Json::as_arr).unwrap_or(&[]);
         for (minor_idx, sec) in sections.iter().enumerate() {
             let minor_label: String = sec.get("label").and_then(Json::as_str).unwrap_or("").to_string();
+            let mut view_ids: BS<&str> = BS::new();
+            for it in sec.get("items").and_then(Json::as_arr).unwrap_or(&[]) {
+                if let Some(id) = it.get("id").and_then(Json::as_str)
+                    && it.get("view").is_some_and(|v| !matches!(v, Json::Null))
+                {
+                    view_ids.insert(id);
+                }
+            }
             for (field, hidden) in [("ids", false), ("hidden", true)] {
                 let ids: &[Json] = sec.get(field).and_then(Json::as_arr).unwrap_or(&[]);
                 for item in ids {
                     if let Some(id) = item.as_str() {
+                        let has_view: bool = !hidden && view_ids.contains(id);
                         out.entry(id.to_string()).or_insert_with(|| MenuLoc {
                             major_idx,
                             major_id: major_id.clone(),
@@ -296,6 +307,7 @@ fn menu_locations(sch: &Schema) -> HM<String, MenuLoc> {
                             minor_idx,
                             minor_label: minor_label.clone(),
                             hidden,
+                            has_view,
                         });
                     }
                 }
@@ -321,13 +333,57 @@ fn option_json(value: &str, label: &str, tip: &str, hidden: bool, is_default: bo
         .with("is_default", Json::Bool(is_default))
 }
 
-fn setting_catalog_json(st: &Setting, loc: &MenuLoc) -> Json {
+fn dep_value_label(on: Option<&Setting>, v: &Value) -> String {
+    match v {
+        Value::Bool(true) => "On".to_string(),
+        Value::Bool(false) => "Off".to_string(),
+        Value::Str(s) => on
+            .and_then(|st| st.choices.iter().find(|c| c.id == *s))
+            .map_or_else(|| s.clone(), |c| c.label.clone()),
+        Value::Int(n) => n.to_string(),
+        Value::Set(xs) => {
+            if xs.is_empty() {
+                "None".to_string()
+            } else {
+                xs.iter()
+                    .map(|s| {
+                        on.and_then(|st| st.choices.iter().find(|c| c.id == *s))
+                            .map_or(s.as_str(), |c| c.label.as_str())
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            }
+        }
+    }
+}
+
+fn format_dep(sch: &Schema, dep: &SD) -> String {
+    let on: Option<&Setting> = sch.get(&dep.on);
+    let label: &str = on.map_or(dep.on.as_str(), |st| st.label.as_str());
+    match &dep.cond {
+        SC::Is(v) => format!("{label} is {}", dep_value_label(on, v)),
+        SC::IsNot(v) => format!("{label} is not {}", dep_value_label(on, v)),
+        SC::In(vs) => {
+            let parts: Vec<String> = vs.iter().map(|v| dep_value_label(on, v)).collect();
+            format!("{label} is {}", parts.join(" or "))
+        }
+    }
+}
+
+fn setting_catalog_json(sch: &Schema, st: &Setting, loc: &MenuLoc) -> Json {
+    let deps: Vec<Json> = st.deps.iter().map(|d| Json::from(format_dep(sch, d))).collect();
+    let unsupported: bool = ootrr_core::slice::support::not_yet(&st.id);
     let mut row: Json = Json::obj()
         .with("id", st.id.as_str().into())
         .with("num", Json::Int(i64::from(st.num)))
         .with("label", st.label.as_str().into())
         .with("tip", st.tip.as_str().into())
         .with("kind", st.kind.name().into())
+        .with("tag", st.tag.name().into())
+        .with("group", st.group.as_str().into())
+        .with("legacy", Json::Bool(st.legacy))
+        .with("unsupported", Json::Bool(unsupported))
+        .with("deps", Json::Arr(deps))
         .with("default", st.default.to_json())
         .with("heading", loc.heading.as_str().into())
         .with("major", loc.major_label.as_str().into())
@@ -335,7 +391,8 @@ fn setting_catalog_json(st: &Setting, loc: &MenuLoc) -> Json {
         .with("major_idx", Json::Int(loc.major_idx as i64))
         .with("minor", loc.minor_label.as_str().into())
         .with("minor_idx", Json::Int(loc.minor_idx as i64))
-        .with("hidden", Json::Bool(loc.hidden));
+        .with("hidden", Json::Bool(loc.hidden))
+        .with("has_view", Json::Bool(loc.has_view));
     match st.kind {
         Kind::Toggle => {
             let def: bool = matches!(st.default, Value::Bool(true));
@@ -397,12 +454,13 @@ pub fn catalog() -> Json {
         minor_idx: usize::MAX,
         minor_label: "Not placed yet".to_string(),
         hidden: false,
+        has_view: false,
     };
     let mut rows: Vec<((usize, usize, u16), Json)> = Vec::with_capacity(sch.settings.len());
     for st in &sch.settings {
         let loc: &MenuLoc = locs.get(&st.id).unwrap_or(&fallback);
         let key: (usize, usize, u16) = (loc.major_idx, loc.minor_idx, st.num);
-        rows.push((key, setting_catalog_json(st, loc)));
+        rows.push((key, setting_catalog_json(sch, st, loc)));
     }
     rows.sort_by_key(|r| r.0);
     Json::Arr(rows.into_iter().map(|r| r.1).collect())
@@ -1098,10 +1156,24 @@ mod tests {
             assert!(key >= prev_key, "out of order at {id}: {key:?} < {prev_key:?}");
             prev_key = key;
 
-            for req in ["label", "tip", "kind", "default", "heading", "major", "major_id", "minor"] {
+            for req in ["label", "tip", "kind", "tag", "group", "default", "heading", "major", "major_id", "minor"] {
                 assert!(row.get(req).is_some(), "{id} missing {req}");
             }
             assert!(row.get("hidden").and_then(Json::as_bool).is_some());
+            assert_eq!(row.get("tag").and_then(Json::as_str), Some(st.tag.name()), "{id} tag");
+            assert_eq!(row.get("group").and_then(Json::as_str), Some(st.group.as_str()), "{id} group");
+            assert_eq!(row.get("legacy").and_then(Json::as_bool), Some(st.legacy), "{id} legacy");
+            assert_eq!(
+                row.get("unsupported").and_then(Json::as_bool),
+                Some(ootrr_core::slice::support::not_yet(&st.id)),
+                "{id} unsupported"
+            );
+            let deps: &[Json] = row.get("deps").and_then(Json::as_arr).unwrap();
+            assert_eq!(deps.len(), st.deps.len(), "{id} deps len");
+            for d in deps {
+                assert!(d.as_str().is_some_and(|s| !s.is_empty()), "{id} empty dep");
+            }
+            assert!(row.get("has_view").and_then(Json::as_bool).is_some(), "{id} has_view");
 
             let kind: &str = row.get("kind").and_then(Json::as_str).unwrap();
             assert_eq!(kind, st.kind.name());
@@ -1149,8 +1221,34 @@ mod tests {
         }
         let eh: &Json = rows.iter().find(|r| r.get("id").and_then(Json::as_str) == Some("enemy_health")).unwrap();
         assert_eq!(eh.get("min_label").and_then(Json::as_str), Some("Insta-kill"));
+        assert_eq!(eh.get("has_view"), Some(&Json::Bool(false)));
         let scrub_b: &Json = rows.iter().find(|r| r.get("id").and_then(Json::as_str) == Some("shuffle_scrubs_b")).unwrap();
         assert_eq!(scrub_b.get("hidden"), Some(&Json::Bool(true)));
+        assert_eq!(scrub_b.get("has_view"), Some(&Json::Bool(false)));
+
+        let by_id = |target: &str| -> &Json {
+            rows.iter().find(|r| r.get("id").and_then(Json::as_str) == Some(target)).unwrap()
+        };
+        let lr: &Json = by_id("logic_rules");
+        assert_eq!(lr.get("tag").and_then(Json::as_str), Some("core"));
+        assert_eq!(lr.get("group").and_then(Json::as_str), Some("world"));
+        assert_eq!(lr.get("legacy"), Some(&Json::Bool(false)));
+        assert_eq!(lr.get("unsupported"), Some(&Json::Bool(false)));
+        assert_eq!(lr.get("has_view"), Some(&Json::Bool(true)));
+        assert_eq!(lr.get("deps"), Some(&Json::Arr(Vec::new())));
+
+        let dot: &Json = by_id("open_door_of_time");
+        assert_eq!(dot.get("legacy"), Some(&Json::Bool(true)));
+
+        let bs_row: &Json = by_id("bridge_stones");
+        assert_eq!(bs_row.get("unsupported"), Some(&Json::Bool(true)));
+        assert_eq!(bs_row.get("deps"), Some(&Json::strs(["Rainbow Bridge is Spiritual Stones"])));
+
+        let of_row: &Json = by_id("open_forest");
+        assert_eq!(of_row.get("deps"), Some(&Json::strs(["Starting age is not Adult"])));
+
+        let esc_row: &Json = by_id("door_of_time_escape");
+        assert_eq!(esc_row.get("deps"), Some(&Json::strs(["Door of Time is Open or Closed - Song Only"])));
     }
 
     #[test]
