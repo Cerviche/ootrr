@@ -509,6 +509,7 @@
     runtime.ui.saveBtn.textContent = nChanges > 0 ? `Save (${nChanges})` : "Save";
     runtime.ui.saveBtn.classList.toggle("on", nChanges > 0);
     runtime.ui.saveBtn.disabled = runtime.saving;
+    runtime.ui.exportBtn.hidden = Boolean(runtime.data && runtime.data.can_export === false);
     runtime.ui.exportBtn.disabled = runtime.exporting;
     runtime.ui.resetBtn.disabled = runtime.saving || nChanges === 0;
     runtime.ui.reloadBtn.disabled = runtime.saving || runtime.loading;
@@ -1029,6 +1030,7 @@
     const subtitle = mk("span", { className: "eq-subtitle", id: "eq-subtitle" });
     const saveBtn = mk("button", { id: "eq-save-btn", textContent: "Save", title: "Save weights and changed enemy ranks to modkit/data/" });
     const exportBtn = mk("button", { id: "eq-export-btn", textContent: "Export", title: "Run enemy_data.py export and check_enemy_data.py against the target worktree" });
+    exportBtn.hidden = Boolean(runtime.data && runtime.data.can_export === false);
     const resetBtn = mk("button", { id: "eq-reset-btn", textContent: "Revert", title: "Discard unsaved edits and revert to loaded values" });
     const reloadBtn = mk("button", { id: "eq-reload-btn", textContent: "Reload", title: "Reload weights and ranks from disk" });
     const shotBtn = mk("button", { id: "eq-shot-btn", textContent: "Compact", title: "Hide JSON editor and presets for a compact view" });
