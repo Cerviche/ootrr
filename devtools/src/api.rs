@@ -1002,6 +1002,20 @@ impl Api {
                 let ov: Option<PB> = self.current_data_dir();
                 Answer::json(&crate::editor::catalog(ov.as_deref())?)
             }
+            "/api/editor/uncovered" => {
+                let map: &str = p("map")?;
+                if map.trim().is_empty() || !warp::plain_name(map) {
+                    return Err(Fail::bad("invalid map name"));
+                }
+                let include_scenery: bool = r.param("include_scenery").is_some_and(|v| v == "1" || v == "true");
+                let ov: Option<PB> = self.current_data_dir();
+                let dd: Option<PB> = crate::editor::data_dir(ov.as_deref());
+                let reg_cat: Option<Arc<RegionCatalog>> = self.gs_regions().ok();
+                Answer::json(&self.with(|s| {
+                    let names: Arc<Names> = self.names()?;
+                    crate::cross::uncovered_for_map(&mut s.lib, &names, dd.as_deref(), reg_cat.as_deref(), map, include_scenery)
+                })?)
+            }
             "/api/cross/actor" => {
                 let map: &str = p("map")?;
                 let hash: &str = p("hash")?;
@@ -1245,6 +1259,18 @@ impl Api {
                 }
                 let ov: Option<PB> = self.current_data_dir();
                 let res: Json = crate::editor::update_vanilla(ov.as_deref(), &j)?;
+                self.invalidate_names();
+                Answer::json(&res)
+            }
+            "/api/editor/rename-area" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("logic edits are accepted from this program's own page only"));
+                }
+                let from_area: &str = body::text(&j, "from")?;
+                let to_area: &str = body::text(&j, "to")?;
+                let ov: Option<PB> = self.current_data_dir();
+                let dd: PB = crate::editor::data_dir(ov.as_deref()).ok_or_else(|| Fail::new(404, "ootrr data/ folder not found"))?;
+                let res: Json = crate::editor::rename_area(&dd, from_area, to_area)?;
                 self.invalidate_names();
                 Answer::json(&res)
             }
@@ -2570,5 +2596,138 @@ mod tests {
         let j_on: Json = ootrr_core::json::parse(&String::from_utf8(r_on.body).unwrap()).unwrap();
         assert!(j_on.get("games").and_then(Json::as_arr).is_some());
         assert_eq!(j_on.get("target_pid"), Some(&Json::Null));
+    }
+
+    #[test]
+    fn editor_rename_area_and_uncovered_endpoints_enforce_guards_and_round_trip() {
+        let root: PB = std::env::temp_dir().join(format!("ootrr-api-ed-imp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let data: PB = root.join("data");
+        let game: PB = root.join("game");
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::create_dir_all(game.join("Pack")).unwrap();
+        std::fs::create_dir_all(game.join("Banc").join("TestArea")).unwrap();
+        std::fs::create_dir_all(game.join("Phive").join("StaticCompoundBody").join("TestArea")).unwrap();
+        std::fs::write(
+            game.join("Phive").join("StaticCompoundBody").join("TestArea").join("TestArea_Child.Nin_Ounce_NVN2.bphsc.zs"),
+            b"",
+        )
+        .unwrap();
+
+        let actors: Vec<ootrr_core::byml::Node> = vec![
+            ootrr_core::byml::Node::Map(vec![
+                ("Gyaml".into(), ootrr_core::byml::Node::Str("Obj_Pot_A_01".into())),
+                ("Hash".into(), ootrr_core::byml::Node::U64(9001)),
+                (
+                    "Translate".into(),
+                    ootrr_core::byml::Node::Arr(vec![
+                        ootrr_core::byml::Node::F32(1.0),
+                        ootrr_core::byml::Node::F32(2.0),
+                        ootrr_core::byml::Node::F32(3.0),
+                    ]),
+                ),
+            ]),
+            ootrr_core::byml::Node::Map(vec![
+                ("Gyaml".into(), ootrr_core::byml::Node::Str("Obj_Plant_Grass_A_04".into())),
+                ("Hash".into(), ootrr_core::byml::Node::U64(9002)),
+                (
+                    "Translate".into(),
+                    ootrr_core::byml::Node::Arr(vec![
+                        ootrr_core::byml::Node::F32(4.0),
+                        ootrr_core::byml::Node::F32(2.0),
+                        ootrr_core::byml::Node::F32(3.0),
+                    ]),
+                ),
+            ]),
+        ];
+        let byml_dyn: ootrr_core::byml::Byml = ootrr_core::byml::Byml {
+            root: ootrr_core::byml::Node::Map(vec![("Actors".into(), ootrr_core::byml::Node::Arr(actors))]),
+            version: 7,
+            big: false,
+        };
+        let byml_stat: ootrr_core::byml::Byml = ootrr_core::byml::Byml {
+            root: ootrr_core::byml::Node::Map(vec![("Actors".into(), ootrr_core::byml::Node::Arr(Vec::new()))]),
+            version: 7,
+            big: false,
+        };
+        std::fs::write(
+            game.join("Banc").join("TestArea").join("TestArea_Child_Dynamic.bcett.byml.zs"),
+            ootrr_core::zs::compress_raw(&byml_dyn.write().unwrap(), None).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(
+            game.join("Banc").join("TestArea").join("TestArea_Child_Static.bcett.byml.zs"),
+            ootrr_core::zs::compress_raw(&byml_stat.write().unwrap(), None).unwrap(),
+        )
+        .unwrap();
+
+        std::fs::write(
+            data.join("locations.json"),
+            "{\"format\":1,\"locations\":[{\"name\":\"ZR Chest\",\"area\":\"Zoras River\",\"kind\":\"chest\",\"refs\":[]}]}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            data.join("pots_catalog.json"),
+            "{\"format\":1,\"retire\":[],\"locations\":[{\"name\":\"ZR Pot\",\"area\":\"Zoras River\",\"kind\":\"pot\",\"refs\":[]}]}\n",
+        )
+        .unwrap();
+
+        let api: Api = Api::new(false, false).with_data_dir(Some(data.clone()));
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let ct: (&str, &str) = ("content-type", "application/json");
+
+        assert_eq!(api.answer(&rq("POST", "/api/editor/rename-area", &[ct], r#"{"from":"Zoras River","to":"Zora's River"}"#)).status, 403);
+        assert_eq!(api.answer(&rq("POST", "/api/editor/rename-area", &[ct, ("origin", "https://evil.example")], r#"{"from":"Zoras River","to":"Zora's River"}"#)).status, 403);
+        assert_eq!(api.answer(&rq("POST", "/api/editor/rename-area", &[own, ("content-type", "text/plain")], r#"{"from":"Zoras River","to":"Zora's River"}"#)).status, 415);
+        assert_eq!(api.answer(&rq("POST", "/api/editor/rename-area", &[own, ct], r#"{"from":"Zoras River","to":"Zoras River"}"#)).status, 400);
+        assert_eq!(api.answer(&rq("POST", "/api/editor/rename-area", &[own, ct], r#"{"from":""}"#)).status, 400);
+
+        let ok_rename: Answer = api.answer(&rq("POST", "/api/editor/rename-area", &[own, ct], r#"{"from":"Zoras River","to":"Zora's River"}"#));
+        assert_eq!(ok_rename.status, 200);
+        let rj: Json = ootrr_core::json::parse(&String::from_utf8(ok_rename.body).unwrap()).unwrap();
+        assert_eq!(rj.get("ok"), Some(&Json::Bool(true)));
+        assert_eq!(rj.get("updated"), Some(&Json::Int(2)));
+
+        assert_eq!(api.answer(&rq("GET", "/api/editor/uncovered", &[], "")).status, 400);
+        let mut bad_map: Req = rq("GET", "/api/editor/uncovered", &[], "");
+        bad_map.query = vec![("map".into(), "../bad".into())];
+        assert_eq!(api.answer(&bad_map).status, 400);
+
+        let mut no_game: Req = rq("GET", "/api/editor/uncovered", &[], "");
+        no_game.query = vec![("map".into(), "TestArea_Child".into())];
+        assert_eq!(api.answer(&no_game).status, 409);
+
+        *lock(&api.shown) = Some(Shown {
+            name: "test".into(),
+            game: Some(game.clone()),
+            lib: Library {
+                fs: crate::files::tests::folder(&game),
+                defs: vec![crate::maps::Def {
+                    base: "TestArea_Child".into(),
+                    area: "TestArea".into(),
+                    body: "TestArea_Child".into(),
+                    tiles: std::collections::BTreeSet::new(),
+                    variant: false,
+                }],
+                mods: Vec::new(),
+                actors: crate::actors::Actors::default(),
+            },
+            flags: None,
+        });
+        let u1: Answer = api.answer(&no_game);
+        assert_eq!(u1.status, 200);
+        let uj1: Json = ootrr_core::json::parse(&String::from_utf8(u1.body).unwrap()).unwrap();
+        let items1: &[Json] = uj1.get("items").and_then(Json::as_arr).unwrap();
+        assert_eq!(items1.len(), 1);
+        assert_eq!(items1[0].get("hash").and_then(Json::as_str), Some("9001"));
+
+        let mut with_sc: Req = rq("GET", "/api/editor/uncovered", &[], "");
+        with_sc.query = vec![("map".into(), "TestArea_Child".into()), ("include_scenery".into(), "1".into())];
+        let u2: Answer = api.answer(&with_sc);
+        assert_eq!(u2.status, 200);
+        let uj2: Json = ootrr_core::json::parse(&String::from_utf8(u2.body).unwrap()).unwrap();
+        assert_eq!(uj2.get("items").and_then(Json::as_arr).unwrap().len(), 2);
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
