@@ -2846,12 +2846,12 @@ mod tests {
     use crate::slice::key_spots;
 
     const PACK_NAME: &str = "Obj_TCGKey_Market";
-    const POT: &str = "LLR Front Pot 3";
+    const POT: &str = "LH Poe Camp Pot 3";
     const GROUND: &str = "LLR Freestanding PoH";
     const ONE_COPY: &str = "KF Kokiri Sword Chest";
     const JOINED_POT: &str = "ZF Hidden Cave Pot 2";
     const TWIN_POT: &str = "Spirit Temple Lobby Pot 1";
-    const JOINED_CHEST: &str = "KF West Ledge Chest";
+    const JOINED_CHEST: &str = "LW Bridge Bean Chest Above Scrub";
     const TWO_SCRUB: &str = "LW Deku Scrub Near Bridge";
     const TWO_COW: &str = "DMT Cow Grotto Cow";
     const SKULL: &str = "KF GS Know It All House";

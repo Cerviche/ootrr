@@ -1007,9 +1007,9 @@ mod tests {
         let s: &Setting = schema().get("door_of_time_condition").unwrap();
         let tips: Vec<(&str, &str)> = s.choices.iter().map(|c| (c.id.as_str(), c.tip.as_str())).collect();
         let want: Vec<(&str, &str)> = vec![
-            ("vanilla", "Clear Dodongo's Cavern and Jabu-Jabu's Belly."),
+            ("vanilla", "Defeat King Dodongo and Barinade."),
             ("stones", "Hold all three Spiritual Stones, as in the original game. Zelda's escape waits for the Stones too."),
-            ("song", "Only the Song of Time is needed. Zelda's escape stays on Dodongo's Cavern and Jabu-Jabu's Belly."),
+            ("song", "Only the Song of Time is needed. Zelda's escape still waits for King Dodongo and Barinade."),
             ("open", "The Door of Time is open from the start."),
         ];
         assert_eq!(tips, want);

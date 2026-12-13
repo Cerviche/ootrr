@@ -859,7 +859,7 @@ mod tests {
         ("Water Temple Falling Platform Room", "-> Water Temple Dark Link Region", "WaterTemple/WaterTemple_Level_Room_22_Prefab_84cd"),
         ("Fire Temple Lower Locked Door", "Fire Temple Boss Key Chest", "FireTemple/FireTemple_Level_Room_15_Prefab_e334"),
         ("Fire Temple Lower Locked Door", "Fire Temple Flare Dancer Chest", "FireTemple/FireTemple_Level_Room_03_Prefab_df07"),
-        ("Fire Temple Lower Locked Door", "Fire Temple GS Boss Key Loop", "FireTemple/FireTemple_Level_Room_15_Prefab_e334"),
+        ("Fire Temple Lower Locked Door", "Fire Temple GS Behind Hammer Boulder Before Flare Dancer BK Chest", "FireTemple/FireTemple_Level_Room_15_Prefab_e334"),
         ("Forest Temple Bow Region", "Forest Temple Bow Chest", "ForestTemple/ForestTemple_Level_Room_06_Prefab_6b8c"),
         ("Jabu Jabus Belly Main", "Jabu Jabus Belly Boomerang Chest", "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_09_Prefab_32ab"),
         ("Jabu Jabus Belly Depths", "Jabu Jabus Belly Compass Chest", "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_12_Prefab_1d03"),
@@ -945,7 +945,7 @@ mod tests {
         let vanilla: Vec<&ed::Gate> = ed.gates.values().filter(|g| !g.id.starts_with("extra/")).collect();
         for (reg, name, rule) in &all {
             let listed: bool = LISTED.iter().any(|(r, n, _)| r == reg && n == name);
-            let kill: bool = MARKS.iter().any(|m| rule.contains(m)) && !name.contains(" GS ") && !name.starts_with("Defeat ") && !NOT_KILLS.iter().any(|(n, _)| n == name);
+            let kill: bool = MARKS.iter().any(|m| rule.contains(m)) && !name.contains(" GS ") && !name.ends_with(" GS") && !name.starts_with("Defeat ") && !NOT_KILLS.iter().any(|(n, _)| n == name);
             let room: bool = rule == "True" && vanilla.iter().any(|g| names(g, reg, name));
             if (kill || room) && !listed {
                 bad.push(format!("{reg} {name} ({rule}): names a kill or is a traced kill room written True, and is not listed"));

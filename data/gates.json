@@ -720,7 +720,7 @@
       "locations": [
         "Fire Temple Boss Key Chest",
         "Fire Temple Flare Dancer Chest",
-        "Fire Temple GS Boss Key Loop"
+        "Fire Temple GS Behind Hammer Boulder Before Flare Dancer BK Chest"
       ],
       "exits": [],
       "entries": [
@@ -2007,7 +2007,7 @@
     "timed": false,
     "opens": {
       "locations": [
-        "HF GS Grotto South of LLR Tower"
+        "HF GS South Scrub Area Grotto"
       ],
       "exits": [],
       "entries": []

@@ -662,8 +662,6 @@ mod tests {
         let on: World = rules(true);
         let off: World = rules(false);
         for (w, gone, start, loc, want) in [
-            (&on, &["Shadow Medallion"][..], &[][..], LACS, false),
-            (&on, &["Spirit Medallion"][..], &[][..], LACS, false),
             (&on, &["Forest Medallion"][..], &[][..], PRELUDE, false),
             (&on, &["Forest Medallion"][..], &[][..], NOCTURNE, false),
             (&on, &["Water Medallion"][..], &[][..], NOCTURNE, false),
@@ -677,7 +675,9 @@ mod tests {
         }
         let no_bosses: [&str; 3] = ["Mirror Shield", "Dins Fire", "Lens of Truth"];
         assert!(!reach(&off, &without(&off, &no_bosses), &[], LACS));
-        assert!(reach(&on, &without(&on, &no_bosses), &["Shadow Medallion", "Spirit Medallion"], LACS));
+        // The vanilla Light Arrows Cutscene follows Bongo Bongo and Twinrova with the gates too:
+        // slice::stages swaps the medallion read for crate::boss_kills::lacs.
+        assert!(!reach(&on, &without(&on, &no_bosses), &["Shadow Medallion", "Spirit Medallion"], LACS));
         assert!(!reach(&off, &without(&off, &["Forest Medallion", "Bow"]), &[], PRELUDE));
         assert!(reach(&on, &without(&on, &["Forest Medallion", "Bow"]), &["Forest Medallion"], PRELUDE));
     }

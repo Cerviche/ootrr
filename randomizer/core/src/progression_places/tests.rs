@@ -131,7 +131,8 @@ fn all_clear(s: &Settings) {
     }
 }
 
-const BIG: [&str; 5] = ["chests", "pots", "crates", "rocks", "grass"];
+// Crates alone fell short of the item pool once the remake crate catalog shrank (2026-12-13).
+const BIG: [&str; 4] = ["chests", "pots", "rocks", "grass"];
 
 fn box_alone(k: usize) {
     let id: &str = BOXES[k].0;

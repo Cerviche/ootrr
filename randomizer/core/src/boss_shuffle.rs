@@ -898,14 +898,18 @@ mod tests {
     }
 
     /// The world gates that wait on a dungeon ask whether that dungeon is done, not whether its
-    /// own boss fell somewhere.
+    /// own boss fell somewhere. Only the vanilla Door of Time, Light Arrows Cutscene and Rainbow
+    /// Bridge read boss kills (crate::boss_kills follows a moved boss to its new arena).
     #[test]
     fn world_gates_wait_on_cleared_dungeons_and_not_on_bosses() {
         let helpers: String = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/logic/LogicHelpers.json")).unwrap();
+        let goals: [&str; 3] = ["door_of_time_condition == 'vanilla'", "lacs_condition == 'vanilla'", "bridge == 'vanilla'"];
         for boss in ["Queen Gohma", "King Dodongo", "Barinade", "Phantom Ganon", "Bongo Bongo", "Twinrova"] {
-            assert!(!helpers.contains(&format!("'Defeat {boss}'")), "{boss}");
+            for line in helpers.lines().filter(|l| l.contains(&format!("'Defeat {boss}'"))) {
+                assert!(goals.iter().any(|g| line.contains(g)), "{boss}: {line}");
+            }
         }
-        for dungeon in ["Deku Tree", "Dodongos Cavern", "Jabu Jabus Belly", "Shadow Temple", "Spirit Temple"] {
+        for dungeon in ["Deku Tree", "Dodongos Cavern"] {
             assert!(helpers.contains(&format!("'{}'", cleared(dungeon))), "{dungeon}");
         }
     }

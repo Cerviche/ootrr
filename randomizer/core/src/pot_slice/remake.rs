@@ -115,7 +115,7 @@ mod tests {
     fn the_catalog_counts_are_pinned_and_no_hash_is_held_twice() {
         let d: Data = Data::load().unwrap();
         let ls: Vec<Loc> = locs().unwrap();
-        assert_eq!(ls.len(), 178);
+        assert_eq!(ls.len(), 173);
         assert!(ls.iter().all(|l| l.conf == crate::catalog::Conf::Forced));
         let mut by: BM<&str, usize> = BM::new();
         let mut kinds: BM<&str, usize> = BM::new();
@@ -123,7 +123,7 @@ mod tests {
             *by.entry(l.area.as_str()).or_insert(0) += 1;
             *kinds.entry(l.kind.as_str()).or_insert(0) += 1;
         }
-        assert_eq!((kinds["pot"], kinds["crate"], kinds["flying_pot"]), (143, 25, 10));
+        assert_eq!((kinds["pot"], kinds["crate"], kinds["flying_pot"]), (140, 23, 10));
         assert_eq!(by.get("Gerudo Valley"), Some(&4));
         assert_eq!(by.get("Fire Temple"), Some(&10));
         assert_eq!(by.get("Shadow Temple"), Some(&18));
@@ -193,12 +193,13 @@ mod tests {
     fn the_pool_floor_crates_sit_in_their_grotto_and_lab_and_the_child_copies_are_gone() {
         let d: Data = Data::load().unwrap();
         let w: World = on_world(&d);
-        let deep: &str = "is_adult and can_use(Iron_Boots) and can_use(Zora_Tunic) and can_use(Hookshot)";
+        let deep: &str = "is_adult and can_use(Iron_Boots)";
         let sp: Vec<Spot> = spots().unwrap();
         for (name, region) in [
-            ("HF Storms Grotto Near Moat Adult Remake Crate 1", "HF Storms Grotto Near Moat"),
-            ("HF Storms Grotto Near Moat Adult Remake Crate 2", "HF Storms Grotto Near Moat"),
-            ("LH Lab Adult Remake Crate 1", "LH Lab"),
+            ("HF Tektike Grotto Underwater Crate 1", "HF Tektike Grotto"),
+            ("HF Tektike Grotto Underwater Crate 2", "HF Tektike Grotto"),
+            ("HF Tektike Grotto Underwater Crate 3", "HF Tektike Grotto"),
+            ("LH Lab Adult Underwater Crate", "LH Lab"),
         ] {
             let s: &Spot = sp.iter().find(|s| s.name == name).unwrap_or_else(|| panic!("{name}"));
             assert_eq!((s.region.as_str(), s.rule.as_str()), (region, deep), "{name}");
@@ -206,16 +207,13 @@ mod tests {
         }
         // A child cannot break a crate under water, so these copies keep their vanilla rupees.
         for gone in [
-            "Lon Lon Ranch Child Remake Crate 1",
-            "Lon Lon Ranch Child Remake Crate 2",
-            "Lon Lon Ranch Child Remake Crate 3",
-            "Lake Hylia Child Remake Crate 1",
-            "Lon Lon Ranch Adult Remake Crate 1",
-            "Lon Lon Ranch Adult Remake Crate 2",
+            "HF Tektike Grotto Underwater Crate (Child, Unobtainable) 3",
+            "HF Tektike Grotto Underwater Crate (Child, Unobtainable) 4",
+            "HF Tektike Grotto Underwater Crate (Child, Unobtainable) 5",
         ] {
             assert!(w.loc(gone).is_none() && !d.pots.is_remake(gone), "{gone}");
         }
-        let g: usize = w.region("HF Storms Grotto Near Moat").unwrap();
+        let g: usize = w.region("HF Tektike Grotto").unwrap();
         let f: usize = w.region("Hyrule Field").unwrap();
         assert!(w.exits.iter().any(|x| x.from == g && x.to == f && x.rule.always));
         assert!(w.exits.iter().any(|x| x.from == f && x.to == g && !x.rule.always));
@@ -297,9 +295,9 @@ mod tests {
                     }
                 }
                 let want: usize = match remake {
-                    "all" => 178,
+                    "all" => 173,
                     "dungeons" => 116,
-                    _ => 64,
+                    _ => 57,
                 };
                 assert_eq!(here, want, "{remake} {pots} {n}");
             }
