@@ -1161,3 +1161,41 @@ test("11. Ctrl+Z in silver mode undoes gate edits cleanly and refuses non-gate u
   );
   assert.deepEqual(Array.from(ctx.EM.baseRows[0].pos), [1, 0, 2]);
 });
+
+test("12. gedLoadMap ignores stale in-flight /api/gates response from previous map", async () => {
+  let resolveSlowGate = null;
+  const ctx = loadApp(async url => {
+    if (url === "/api/enemies/gates?map=MapA_Child") {
+      return { ok: true, status: 200, json: async () => ({ rows: [] }) };
+    }
+    if (url === "/api/gates?map=MapA") {
+      return new Promise(r => { resolveSlowGate = r; });
+    }
+    if (url === "/api/enemies/gates?map=MapB_Child") {
+      return { ok: true, status: 200, json: async () => ({ rows: [{ id: "extra/gate_02", name: "Gate B", walls: [], held: true }] }) };
+    }
+    if (url === "/api/gates?map=MapB") {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ version: "vB", revs: { "extra/gate_02": "rB" }, gates: { "extra/gate_02": { map: "MapB", barrier: { name: "Gate B" } } } }),
+      };
+    }
+    throw new Error("unexpected " + url);
+  });
+  const pA = ctx.gedLoadMap("MapA_Child");
+  await new Promise(r => setTimeout(r, 0));
+  const pB = ctx.gedLoadMap("MapB_Child");
+  await pB;
+  assert.equal(ctx.GED.ver, "vB");
+  assert.ok(ctx.GED.recs["extra/gate_02"]);
+  resolveSlowGate({
+    ok: true,
+    status: 200,
+    json: async () => ({ version: "vA", revs: { "extra/gate_01": "rA" }, gates: { "extra/gate_01": { map: "MapA", barrier: { name: "Gate A" } } } }),
+  });
+  await pA;
+  assert.equal(ctx.GED.ver, "vB");
+  assert.equal(ctx.GED.recs["extra/gate_01"], undefined);
+  assert.ok(ctx.GED.recs["extra/gate_02"]);
+});

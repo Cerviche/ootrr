@@ -1,5 +1,5 @@
 "use strict";
-const GED = { ver: "", revs: {}, recs: {}, off: "", drag: null, add: null, down: null, mouse: null, raf: 0, msg: "", busy: false, chk: {}, asking: false, mg: "", mgDown: null, nw: null, nwDown: null, nwMsg: "", host: null, mode: "enemies", onUseForSilver: null, loadSeq: 0 };
+const GED = { ver: "", revs: {}, recs: {}, off: "", drag: null, add: null, down: null, mouse: null, raf: 0, msg: "", busy: false, chk: {}, asking: false, mg: "", mgDown: null, nw: null, nwDown: null, nwMsg: "", host: null, mode: "enemies", onUseForSilver: null, loadSeq: 0, loadingFor: "" };
 const GED_BAD = "#ff4d4d";
 let gedWrapEl = null;
 let gedNewEl = null;
@@ -86,13 +86,16 @@ function gedInside(q, x, y) {
   return in_;
 }
 
-async function gedLoad(base) {
+async function gedLoad(base, seq) {
+  let nextVer = "", nextRevs = {}, nextRecs = {}, nextOff = "";
   try {
     const j = await get("/api/gates?map=" + encodeURIComponent(base));
-    GED.ver = j.version; GED.revs = j.revs; GED.recs = j.gates; GED.off = "";
+    nextVer = j.version; nextRevs = j.revs; nextRecs = j.gates; nextOff = "";
   } catch (e) {
-    GED.ver = ""; GED.revs = {}; GED.recs = {}; GED.off = `Wall edits are off: ${e.message}`;
+    nextOff = `Wall edits are off: ${e.message}`;
   }
+  if (seq !== undefined && seq !== GED.loadSeq) return;
+  GED.ver = nextVer; GED.revs = nextRevs; GED.recs = nextRecs; GED.off = nextOff;
   GED.drag = null; GED.add = null; GED.mg = ""; GED.mgDown = null; GED.msg = ""; GED.chk = {}; GED.nw = null; GED.nwDown = null; GED.nwMsg = "";
 }
 async function gedReload() {
@@ -103,6 +106,8 @@ async function gedReload() {
 }
 async function gedLoadMap(mapName) {
   if (!mapName) return;
+  if (GED.loadingFor === mapName) return;
+  GED.loadingFor = mapName;
   const seq = ++GED.loadSeq;
   const changed = EM.name !== mapName;
   EM.name = mapName;
@@ -130,7 +135,8 @@ async function gedLoadMap(mapName) {
     EM.gates = [];
     EM.gwhy = `Gates can't be read: ${e.message}`;
   }
-  await gedLoad(base);
+  await gedLoad(base, seq);
+  if (seq === GED.loadSeq && GED.loadingFor === mapName) GED.loadingFor = "";
   if (seq !== GED.loadSeq || EM.name !== mapName) return;
   gedRefresh();
   if (typeof touch === "function") touch();

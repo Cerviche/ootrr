@@ -848,3 +848,19 @@ test("saveChanges preserves in-flight weight and rank edits and surfaces weights
   assert.match(dom.byId("eq-subtitle").textContent, /2 changes/);
   assert.match(dom.byId("eq-action-msg").textContent, /2 in-flight edits kept unsaved/);
 });
+
+test("saveBtn title adapts to data_source (data_dir vs modkit)", async () => {
+  const payload = sampleDifficultyPayload();
+  payload.data_source = "data_dir";
+  payload.can_export = false;
+  const { dom, win, dataDom } = loadScripts({
+    files: ["difficulty.js"],
+    fetchMock: async url => {
+      if (url === "/api/enemies/difficulty") return { ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(payload)) };
+      throw new Error("unexpected " + url);
+    }
+  });
+  await win.DifficultyTab.render(dataDom.table);
+  assert.match(dom.byId("eq-save-btn").title, /--data/);
+  assert.equal(dom.byId("eq-export-btn").hidden, true);
+});

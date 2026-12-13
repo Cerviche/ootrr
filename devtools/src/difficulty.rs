@@ -273,6 +273,7 @@ fn excluded_counts(placements: &[Json], goal_rules: Option<&Json>) -> Json {
         .with("named_exception", Json::Int(named_exception))
 }
 
+#[cfg(test)]
 pub fn load(modkit: Option<&P>) -> Res<Json> {
     let data: Option<PB> = modkit.map(|mk| mk.join("data"));
     load_dir(data.as_deref(), true, "modkit")
@@ -575,10 +576,12 @@ fn rename_temp(tmp: &P, p: &P) -> Hr<()> {
     Ok(())
 }
 
+#[cfg(test)]
 pub fn save(modkit: Option<&P>, body: &Json) -> Hr<Json> {
     save_with(modkit, body, rename_temp)
 }
 
+#[cfg(test)]
 fn save_with<F: FnMut(&P, &P) -> Hr<()>>(modkit: Option<&P>, body: &Json, rename: F) -> Hr<Json> {
     let data: Option<PB> = modkit.map(|mk| mk.join("data"));
     save_dir_with(data.as_deref(), body, rename)
