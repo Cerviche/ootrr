@@ -595,7 +595,7 @@ mod tests {
         assert_eq!(det.of(&d, "Bottom of the Well Freestanding Key").0.into_iter().collect::<Vec<_>>(), vec!["BottomOfTheWell_Level_Room_03_Get_SmallKey".to_string()]);
     }
 
-    /// The catalog had 24 Gold Skulltulas' hashes swapped in cycles (Fire Temple GS Boulder Maze
+    /// The catalog had 24 Gold Skulltulas' hashes swapped in cycles (Fire Temple GS Boulder Maze Bombable Wall
     /// held Scarecrow Top's), so killing one sent another's check. A Skulltula is now seen through
     /// the hash the build uses (crate::slice::skull_names), and every Skulltula keeps its signals.
     #[test]
@@ -614,7 +614,7 @@ mod tests {
                 assert!(k.contains(h) && !shared.contains(h), "{n}: {h} missing or shared");
             }
         }
-        let (_, k) = det.of(&d, "Fire Temple GS Boulder Maze");
+        let (_, k) = det.of(&d, "Fire Temple GS Boulder Maze Bombable Wall");
         assert!(!k.contains("9172014785497046138"), "Boulder Maze still watches Scarecrow Top's hash");
     }
 

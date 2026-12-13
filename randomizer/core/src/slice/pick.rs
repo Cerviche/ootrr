@@ -268,7 +268,7 @@ mod tests {
     use super::*;
     use crate::settings::{Settings, Value};
 
-    const HF: &str = "HF Deku Scrub Grotto";
+    const HF: &str = "HF Paradox Deku Scrub Grotto";
     const DMC: &str = "DMC Deku Scrub";
 
     fn rewards_off(disabled: &[&str]) -> Settings {

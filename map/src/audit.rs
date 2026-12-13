@@ -1099,12 +1099,12 @@ mod tests {
             }
         }
         assert_eq!((pots, paired), (38, 36));
-        let grass: Vec<&str> = risks(row_of(&old, "Kak Adult Grass 1"));
+        let grass: Vec<&str> = risks(row_of(&old, "Kak Outside Impa's House Adult Grass 1"));
         assert!(grass.contains(&ONE_VERSION) && grass.contains(&NO_FLAG_IN_RULE), "{grass:?}");
-        assert_eq!(v(row_of(&old, "Kak Adult Grass 1"), "formula"), "NOT Sequence_IsChildhood AND SageOfShadow_Kakariko_Burning");
+        assert_eq!(v(row_of(&old, "Kak Outside Impa's House Adult Grass 1"), "formula"), "NOT Sequence_IsChildhood AND SageOfShadow_Kakariko_Burning");
         let zd: Option<Said> = said_for("audit ZoraDomain_Adult_Alternative");
         if let Some(z) = zd {
-            let r: &Json = row_of(&z, "ZD Pot 1");
+            let r: &Json = row_of(&z, "ZD (Complete Water Temple) Near Diving Minigame Adult Pot 1");
             assert_eq!((v(r, "name"), v(r, "when"), v(r, "formula")), ("Sequence_IsAlternative_ZoraDomainAdult".to_string(), "present".to_string(), "NOT Sequence_IsChildhood AND SageOfWater_IsCompleted_Exp".to_string()));
         }
         let Some(kf) = said_for("audit KokiriForest_Child") else {

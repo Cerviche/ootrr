@@ -163,7 +163,7 @@ pub const STRICT_KEYS: [(&str, &str); 3] = [("fire_key_layout", "shuffled"), ("w
 pub const OWN_STRICT: [(&str, &str); 1] = [("spirit_key_layout", "shuffled")];
 pub const FIRE_LOOP: (&str, &str) = ("fire_loop_door", "open");
 pub const FIRE_LOOP_FLAG: &str = "IsChainLockDoorOpen.4189300454150217955";
-pub const FIRE_SPARE_KEY: &str = "Fire Temple Highest Goron Chest";
+pub const FIRE_SPARE_KEY: &str = "Fire Temple Highest Jail Chest";
 /// The north door of the Water Temple (Boss Key side). The flag is the door's, and its two
 /// chains remove themselves when they load with it set (DoorChainLock.root.ainb).
 pub const WATER_NORTH: (&str, &str) = ("water_north_door", "open");

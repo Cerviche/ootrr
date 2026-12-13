@@ -27,7 +27,7 @@ mod tests {
         Case { loc: "DMC Deku Scrub", entry: "Enemy_Scrub_Business_Heart_02", shown: "Obj_Heart_Piece", flag: "DeathMountain_Enemy_Scrub_Business_HeartPiece_01", old: &["Obj_Heart_Piece"], price: 100 },
         Case { loc: "LW Deku Scrub Near Bridge", entry: "Enemy_Scrub_Business_DekuStickPouch_01", shown: "Item_StickBag_Medium", flag: "LostWood_Enemy_Scrub_Business_DekuStickPouch_01", old: &["Item_StickBag_Medium", "Item_StickBag_Large"], price: 40 },
         Case { loc: "LW Deku Scrub Grotto Front", entry: "Enemy_Scrub_Business_DekuNutsPouch_01", shown: "Item_NutBag_Medium", flag: "Lostwood_Enemy_Scrub_Business_DekuNutsPouch_01", old: &["Item_NutBag_Medium", "Item_NutBag_Large"], price: 40 },
-        Case { loc: "HF Deku Scrub Grotto", entry: "Enemy_Scrub_Business_Heart", shown: "Obj_Heart_Piece", flag: "HyruleField_Enemy_Scrub_Business_HeartPiece_01", old: &["Obj_Heart_Piece"], price: 100 },
+        Case { loc: "HF Paradox Deku Scrub Grotto", entry: "Enemy_Scrub_Business_Heart", shown: "Obj_Heart_Piece", flag: "HyruleField_Enemy_Scrub_Business_HeartPiece_01", old: &["Obj_Heart_Piece"], price: 100 },
     ];
 
     fn root() -> Option<PB> {
@@ -78,7 +78,7 @@ mod tests {
         let Some(r) = root() else { return };
         let mut rf: Romfs = Romfs::open(&r).unwrap();
         assert!(beyond_always(&edited(&mut rf, "DMC Deku Scrub", "Obj_Heart_Piece").unwrap()).is_empty());
-        assert!(beyond_always(&edited(&mut rf, "HF Deku Scrub Grotto", "Obj_Heart_Piece").unwrap()).is_empty());
+        assert!(beyond_always(&edited(&mut rf, "HF Paradox Deku Scrub Grotto", "Obj_Heart_Piece").unwrap()).is_empty());
         let d: Data = Data::load().unwrap();
         for c in &CASES[1..3] {
             let l: &Loc = d.by_name(c.loc).unwrap();

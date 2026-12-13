@@ -513,7 +513,7 @@ mod tests {
         let base: SeedFile = seed_of(&d, &[("shuffle_chests", "all")], "fortress");
         let (w, place) = crate::slice::starts::rebuild(&d, &base).unwrap();
         let fortress: Vec<String> = base.placements.keys().filter(|l| area_of(&d, l).as_deref() == Some("the Gerudo Fortress")).cloned().collect();
-        assert!(fortress.iter().any(|l| l == "GF Chest"), "{fortress:?}");
+        assert!(fortress.iter().any(|l| l == "GF Top Chest"), "{fortress:?}");
         for spot in &fortress {
             let mut s: SeedFile = base.clone();
             for l in &fortress {

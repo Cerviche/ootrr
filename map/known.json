@@ -48,7 +48,7 @@
 "source": "oob-checks 4.5",
 "map": "BottomOfTheWell",
 "hash": "1484084316515022872",
-"check": "Bottom of the Well Underwater Pot"
+"check": "Bottom of the Well Basement Beneath Fire Keese Room Pot 1"
 },
 {
 "kind": "flagged",
@@ -76,7 +76,7 @@
 "source": "oob-checks 4.3 spots, checks named as nightly now names them",
 "map": "KakarikoVillage_Adult",
 "check": "Kak Guard Tower Pot",
-"with": "Kak Near Odd Medicine Building Pot 2"
+"with": "Kak Outside Granny Shop Pot 2"
 },
 {
 "kind": "pair",
@@ -125,7 +125,7 @@
 "source": "oob-checks 4.3 spots, checks named as nightly now names them",
 "map": "KakarikoVillage_Adult",
 "check": "Kak Near Guards House Pot 3",
-"with": "Kak Near Odd Medicine Building Pot 2"
+"with": "Kak Outside Granny Shop Pot 2"
 },
 {
 "kind": "pair",
@@ -139,7 +139,7 @@
 "source": "oob-checks 4.3 spots, checks named as nightly now names them",
 "map": "KakarikoVillage_Adult_Alternative",
 "check": "Kak Guard Tower Pot",
-"with": "Kak Near Odd Medicine Building Pot 2"
+"with": "Kak Outside Granny Shop Pot 2"
 },
 {
 "kind": "pair",
@@ -188,7 +188,7 @@
 "source": "oob-checks 4.3 spots, checks named as nightly now names them",
 "map": "KakarikoVillage_Adult_Alternative",
 "check": "Kak Near Guards House Pot 3",
-"with": "Kak Near Odd Medicine Building Pot 2"
+"with": "Kak Outside Granny Shop Pot 2"
 },
 {
 "kind": "pair",

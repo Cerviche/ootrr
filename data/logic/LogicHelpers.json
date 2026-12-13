@@ -46,7 +46,7 @@
     # Setting Bombchu Bowling: vanilla opens with the Goron Ruby quest (King Dodongo), the other
     # choices with the first Bomb Bag or the Bombchu Bag.
     "bombchu_bowling_open": "(bombchu_bowling == 'vanilla' and 'Defeat King Dodongo') or (bombchu_bowling == 'bomb_bag' and Bomb_Bag) or (bombchu_bowling == 'bombchu_bag' and Bombchu_Bag)",
-    "is_child": "age == 'child'",
+    "is_child": "age == 'child'", 
     "is_adult": "age == 'adult'",
     "is_starting_age": "age == starting_age",
 

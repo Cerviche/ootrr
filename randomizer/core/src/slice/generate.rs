@@ -1711,7 +1711,7 @@ pub(crate) mod tests {
             let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap();
             let mut f: SeedFile = g.seed_file.clone();
             f.settings_string = "pinned".to_string();
-            assert_eq!(f.placements.keys().filter(|k| k.starts_with("Kak Hole")).count(), 7);
+            assert_eq!(f.placements.keys().filter(|k| k.starts_with("Kak Bombable Grotto Beehive")).count(), 7);
             got.insert(format!("{name} {seed}"), f.checksum());
         }
         crate::slice::pins::verify("beehives", &got);
@@ -1960,7 +1960,7 @@ pub(crate) mod tests {
     fn a_child_with_ocarinas_shuffled_makes_the_same_seed_files_as_before() {
         let d: Data = Data::load().unwrap();
         let s: Settings = closed("child", crate::door_gate::VANILLA, &[], true);
-        let want: [(&str, u64); 3] = [("a", 0x0387_c6df_4655_fefd), ("b", 0xaa4e_18c7_f66a_57bd), ("c", 0x9c53_eb15_b969_37a9)];
+        let want: [(&str, u64); 3] = [("a", 0xa5be_9bc1_cc72_edae), ("b", 0x757b_eb1b_c843_d92e), ("c", 0x398a_92d1_8135_0431)];
         let mut got: Vec<(&str, u64)> = Vec::new();
         for (seed, _) in want {
             let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap_or_else(|e| panic!("{seed}: {e}"));
@@ -2261,30 +2261,30 @@ pub(crate) mod tests {
     fn child_open_door_and_closed_door_adult_seeds_make_the_same_seed_files_as_before() {
         let d: Data = Data::load().unwrap();
         let want: Vec<(&str, &str, u64)> = vec![
-            ("child vanilla", "a", 0x3cb1_800e_d4d6_6fd7),
-            ("child vanilla", "b", 0x5ef9_b158_7289_9c79),
-            ("child vanilla", "c", 0xe526_884c_fdf9_eff4),
-            ("child vanilla, songs own, chests off, keys vanilla", "a", 0x73f8_cfe5_25c3_57a8),
-            ("child vanilla, songs own, chests off, keys vanilla", "b", 0x6ddc_8444_0118_6458),
-            ("child vanilla, songs own, chests off, keys vanilla", "c", 0x28fc_0e62_d664_8ea3),
-            ("adult open", "a", 0x16d2_6625_68e5_461f),
-            ("adult open", "b", 0xfe95_e61c_3f25_13de),
-            ("adult open", "c", 0x41d5_3391_6da1_6852),
-            ("adult open, songs anywhere, chests off, keys vanilla", "a", 0xa846_7939_331f_2832),
-            ("adult open, songs anywhere, chests off, keys vanilla", "b", 0xcc10_9021_64bf_203a),
-            ("adult open, songs anywhere, chests off, keys vanilla", "c", 0x66b5_975d_9443_59ab),
-            ("adult song only", "a", 0x312c_8daa_c779_13b9),
-            ("adult song only", "b", 0x46cc_464f_af72_4382),
-            ("adult song only", "c", 0x4ca0_2ffa_fd59_0dbd),
-            ("adult classic, rewards vanilla", "a", 0x3506_af44_7077_3dc8),
-            ("adult classic, rewards vanilla", "b", 0xee5c_14c3_fd63_59a9),
-            ("adult classic, rewards vanilla", "c", 0x9655_9ae4_8dcd_ffa3),
-            ("adult closed vanilla", "a", 0x5ed4_c154_6758_034b),
-            ("adult closed vanilla", "b", 0x6282_47b5_a483_4f5c),
-            ("adult closed vanilla", "c", 0x72fa_2107_b871_5c9f),
-            ("adult classic, rewards off, dungeon rewards anywhere", "a", 0x5eb9_130c_d95b_36e4),
-            ("adult classic, rewards off, dungeon rewards anywhere", "b", 0xfdcb_2368_17a4_50e3),
-            ("adult classic, rewards off, dungeon rewards anywhere", "c", 0x0132_0895_b791_b47c),
+            ("child vanilla", "a", 0x92a8_7fdd_6a9a_4b43),
+            ("child vanilla", "b", 0xcc5c_bdd2_5603_0787),
+            ("child vanilla", "c", 0x2c12_ef85_3132_c3dd),
+            ("child vanilla, songs own, chests off, keys vanilla", "a", 0x3bf9_18a8_2cb8_8c0d),
+            ("child vanilla, songs own, chests off, keys vanilla", "b", 0x8e6b_14d2_475f_3001),
+            ("child vanilla, songs own, chests off, keys vanilla", "c", 0x8f4d_971a_a83b_408c),
+            ("adult open", "a", 0x0332_9866_83bd_1428),
+            ("adult open", "b", 0x2ec2_21bd_3061_e90c),
+            ("adult open", "c", 0xa2e7_0c18_430a_9a55),
+            ("adult open, songs anywhere, chests off, keys vanilla", "a", 0x4046_15cb_921b_ed6e),
+            ("adult open, songs anywhere, chests off, keys vanilla", "b", 0x70c6_ba9e_32c5_3c6b),
+            ("adult open, songs anywhere, chests off, keys vanilla", "c", 0x7fa4_cc73_780a_c5cf),
+            ("adult song only", "a", 0xec16_6670_bced_9efc),
+            ("adult song only", "b", 0x7559_7c7b_ed40_18b7),
+            ("adult song only", "c", 0xa4e3_8a14_535c_8c0d),
+            ("adult classic, rewards vanilla", "a", 0x6691_717f_0c4a_c50d),
+            ("adult classic, rewards vanilla", "b", 0x13d9_675c_42c7_f9ca),
+            ("adult classic, rewards vanilla", "c", 0x6532_328b_b87c_f7cb),
+            ("adult closed vanilla", "a", 0x88d4_0554_3927_9274),
+            ("adult closed vanilla", "b", 0x1702_3c36_cd19_608f),
+            ("adult closed vanilla", "c", 0xa5e3_6945_d73f_2491),
+            ("adult classic, rewards off, dungeon rewards anywhere", "a", 0xc4cf_e05d_96e8_2296),
+            ("adult classic, rewards off, dungeon rewards anywhere", "b", 0x3877_1dac_58d9_3b7a),
+            ("adult classic, rewards off, dungeon rewards anywhere", "c", 0xcefc_c088_1785_fdd0),
         ];
         let mut got: Vec<(&str, &str, u64)> = Vec::new();
         for (tag, s) in pin_cases() {
