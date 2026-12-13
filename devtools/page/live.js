@@ -1,6 +1,6 @@
 "use strict";
 const LOCAL = "http://127.0.0.1:47822";
-const L = { on: false, off: false, drawn: "", follow: (() => { try { return localStorage.getItem("follow") === "1"; } catch { return false; } })(), now: null, why: "", seed: null, save: null, map: "", refused: false, seedWhy: "", busy: false, cut: null, games: [], targetPid: null, gamesLoaded: false };
+const L = { on: false, off: false, drawn: "", follow: (() => { try { return localStorage.getItem("follow") === "1"; } catch { return false; } })(), now: null, why: "", seed: null, save: null, map: "", refused: false, seedWhy: "", busy: false, cut: null, games: [], targetPid: null, gamesLoaded: false, pidRow: null, pidSel: null, pidKey: "", liveTop: null, liveRest: null };
 const FLOOR = 4;
 const heading = n => ((n.yaw % 360) + 360) % 360;
 
@@ -28,40 +28,55 @@ function livePidRow() {
   }
   if (L.now && L.now.pid && !byPid.has(L.now.pid)) byPid.set(L.now.pid, { pid: L.now.pid, user: "", takeover: false, pipe: "" });
   if (L.targetPid && !byPid.has(L.targetPid)) byPid.set(L.targetPid, { pid: L.targetPid, user: "", takeover: false, pipe: "" });
-  const opts = [el("option", { value: "", textContent: "Auto" })];
+  const items = [["", "Auto"]];
   const pids = Array.from(byPid.keys()).sort((a, b) => a - b);
   for (const pid of pids) {
     const g = byPid.get(pid);
     const tag = g.user ? ` (${g.user})` : g.takeover ? " (takeover)" : g.pipe ? " (pipe)" : "";
     const cur = L.now && L.now.pid === pid ? " *" : "";
-    opts.push(el("option", { value: String(pid), textContent: `PID ${pid}${tag}${cur}` }));
+    items.push([String(pid), `PID ${pid}${tag}${cur}`]);
   }
-  const sel = el("select", { id: "live-pid-select", title: "Choose which running Longshot process to attach to" }, ...opts);
-  sel.value = L.targetPid ? String(L.targetPid) : "";
-  sel.addEventListener("change", async () => {
-    const pid = sel.value ? Number(sel.value) : null;
-    try {
-      const res = await post("/api/live/select", { pid });
-      L.targetPid = res.target_pid ?? null;
-      await poll(true);
-    } catch (e) {
-      L.why = e.message || String(e);
-      showLive();
-    }
-  });
-  return el("div", { className: "row" }, el("span", { className: "soft", textContent: "Game PID:" }), sel, button("Refresh", () => refreshGames()));
+  if (!L.pidRow) {
+    const sel = el("select", { id: "live-pid-select", title: "Choose which running Longshot process to attach to" });
+    sel.addEventListener("change", async () => {
+      const pid = sel.value ? Number(sel.value) : null;
+      try {
+        const res = await post("/api/live/select", { pid });
+        L.targetPid = res.target_pid ?? null;
+        await poll(true);
+      } catch (e) {
+        L.why = e.message || String(e);
+        showLive();
+      }
+    });
+    L.pidSel = sel;
+    L.pidKey = "";
+    L.pidRow = el("div", { className: "row" }, el("span", { className: "soft", textContent: "Game PID:" }), sel, button("Refresh", () => refreshGames()));
+  }
+  const wantVal = L.targetPid ? String(L.targetPid) : "";
+  const optsKey = JSON.stringify(items);
+  if (optsKey !== L.pidKey) {
+    L.pidSel.replaceChildren(...items.map(([value, textContent]) => el("option", { value, textContent })));
+    L.pidKey = optsKey;
+    L.pidSel.value = wantVal;
+  } else if (L.pidSel.value !== wantVal) {
+    L.pidSel.value = wantVal;
+  }
+  return L.pidRow;
 }
 function showLive() {
   L.drawn = liveKey();
+  const liveBox = $("live");
   const out = [];
   if (HOSTED && !L.on) {
     out.push(para("Start ootrr-devtools on this computer, then press Connect. The browser may ask for permission.", "soft"), el("div", { className: "row" }, button("Connect", () => { L.on = true; L.refused = false; poll(true); })));
     if (L.refused) out.push(para("The browser didn't let this page reach the program, or it isn't running. Its own page needs no permission:", "warn"), el("a", { href: LOCAL + "/", target: "_blank", rel: "noopener", textContent: LOCAL }));
+    liveBox.replaceChildren(...out);
   } else if (L.off) {
     out.push(para("This program was started with --no-live, so it doesn't look for a running game.", "soft"));
+    liveBox.replaceChildren(...out);
   } else {
-    out.push(para(L.now ? `${L.now.map}${L.now.child === null ? "" : L.now.child ? ", child" : ", adult"}${L.now.moving ? " at " + two(L.now.pos) : ""}` : L.why || "looking for the game...", L.now ? "" : "soft"));
-    if (!HOSTED) out.push(livePidRow());
+    const statusEl = para(L.now ? `${L.now.map}${L.now.child === null ? "" : L.now.child ? ", child" : ", adult"}${L.now.moving ? " at " + two(L.now.pos) : ""}` : L.why || "looking for the game...", L.now ? "" : "soft");
     if (L.now && L.now.warp && L.now.warp.ok === false && L.now.pid && !HOSTED) {
       out.push(para(L.now.warp.why || "this game cannot be controlled automatically", "warn"));
       out.push(el("div", { className: "row" }, button(`Control pid ${L.now.pid}`, async () => {
@@ -80,8 +95,19 @@ function showLive() {
     if (S.foundChecks) out.push(para(`${S.foundChecks.size} checks collected`, "soft"));
     if (L.save) out.push(para(`Save ${L.save.slot}`, "soft"));
     if (L.seedWhy) out.push(para(L.seedWhy, "soft"));
+    if (!HOSTED) {
+      const pidRow = livePidRow();
+      if (!L.liveTop) L.liveTop = el("div");
+      if (!L.liveRest) L.liveRest = el("div");
+      L.liveTop.replaceChildren(statusEl);
+      L.liveRest.replaceChildren(...out);
+      if (pidRow.parentNode !== liveBox) {
+        liveBox.replaceChildren(L.liveTop, pidRow, L.liveRest);
+      }
+      return;
+    }
+    liveBox.replaceChildren(statusEl, ...out);
   }
-  $("live").replaceChildren(...out);
 }
 async function newSeed(sig) {
   L.seed = sig;

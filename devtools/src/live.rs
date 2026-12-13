@@ -131,7 +131,20 @@ impl Live {
     }
 
     pub fn set_target_pid(&mut self, pid: Option<u32>) {
+        if self.reader.target_pid() == pid {
+            return;
+        }
         self.reader.set_target_pid(pid);
+        self.looked = None;
+        self.exe = None;
+        self.seed = None;
+        self.chosen = None;
+        self.watch = None;
+        self.root = None;
+        self.save = None;
+        self.polls = 0;
+        self.moving = Moving::default();
+        self.track = Track::new(targets::all().unwrap_or(&[]));
     }
 
     pub fn attached_pid(&self) -> Option<u32> {
@@ -380,5 +393,33 @@ mod tests {
         l.set_target_pid(Some(4242));
         assert_eq!(l.target_pid(), Some(4242));
         assert_eq!(l.told(p, Some(4242), false).get("target_pid").and_then(Json::as_i64), Some(4242));
+    }
+
+    #[test]
+    fn switching_target_pid_resets_per_process_caches_and_tracker() {
+        let mut l: Live = Live::new().unwrap();
+        l.looked = Some(Instant::now());
+        l.exe = Some(PB::from("game/longshot.exe"));
+        l.seed = Some(Found { at: PB::from("game/mods/Seed.ootrr"), time: 10, size: 20 });
+        l.polls = 7;
+        assert!(!l.track.marks.is_empty());
+        l.track.marks[0].s = S::Found;
+
+        l.set_target_pid(None);
+        assert_eq!(l.polls, 7);
+        assert!(l.exe.is_some() && l.seed.is_some());
+        assert_eq!(l.track.marks[0].s, S::Found);
+
+        l.set_target_pid(Some(9001));
+        assert_eq!(l.target_pid(), Some(9001));
+        assert!(l.looked.is_none());
+        assert!(l.exe.is_none());
+        assert!(l.seed.is_none());
+        assert!(l.chosen.is_none());
+        assert!(l.watch.is_none());
+        assert!(l.root.is_none());
+        assert!(l.save.is_none());
+        assert_eq!(l.polls, 0);
+        assert!(l.track.marks.iter().all(|m| m.s != S::Found));
     }
 }

@@ -266,20 +266,26 @@ pub fn validate(op: &Op, here: Option<&str>) -> Hr<()> {
             }
         }
     }
-    if let Some(m) = map {
-        if !warp::plain_name(m) {
-            return Err(Fail::bad("that is not a map name"));
+    match map {
+        Some(m) => {
+            if !warp::plain_name(m) {
+                return Err(Fail::bad("that is not a map name"));
+            }
+            if let Some(h) = here
+                && warp::family(h) != warp::family(m)
+            {
+                let msg: String = if h.is_empty() {
+                    format!("the game has no active map yet, load into {m} first")
+                } else {
+                    format!("the game is in {h}; editor mode works inside the game's own map, and this is {m}")
+                };
+                return Err(Fail::new(409, &msg));
+            }
         }
-        if let Some(h) = here
-            && warp::family(h) != warp::family(m)
-        {
-            let msg: String = if h.is_empty() {
-                format!("the game has no active map yet, load into {m} first")
-            } else {
-                format!("the game is in {h}; editor mode works inside the game's own map, and this is {m}")
-            };
-            return Err(Fail::new(409, &msg));
+        None if !spots.is_empty() => {
+            return Err(Fail::bad("map is required when setting spots"));
         }
+        None => {}
     }
     Ok(())
 }
@@ -544,6 +550,16 @@ mod tests {
         inf_rot.rot = [0.0, f64::INFINITY, 0.0];
         let inf_op: Op = Op::Set { mode: RenderMode::Bbox, spots: vec![inf_rot], map: None, reset_events: false };
         assert_eq!(validate(&inf_op, None).unwrap_err().status, 400);
+
+        let no_map_op: Op = Op::Set {
+            mode: RenderMode::Bbox,
+            spots: vec![base_spot.clone()],
+            map: None,
+            reset_events: false,
+        };
+        let no_map_err: Fail = validate(&no_map_op, None).unwrap_err();
+        assert_eq!(no_map_err.status, 400);
+        assert!(no_map_err.msg.contains("map is required"));
 
         for bad in [
             r#"{}"#,

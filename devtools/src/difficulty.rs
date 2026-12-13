@@ -639,7 +639,7 @@ fn save_dir_with<F: FnMut(&P, &P) -> Hr<()>>(data_dir: Option<&P>, body: &Json, 
             None => fs::remove_file(&weights_path).map_err(|re| re.to_string()),
         };
         if let Err(rb_err) = rolled_back {
-            return Err(Fail::new(500, &format!("{WEIGHTS_FILE} was saved before {} rollback failed ({rb_err}); {}", e.msg, e.msg)));
+            return Err(Fail::new(500, &format!("{WEIGHTS_FILE} was saved but {} failed and rollback failed ({rb_err})", e.msg)));
         }
         return Err(e);
     }

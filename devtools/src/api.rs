@@ -606,7 +606,7 @@ impl Api {
         }
         let pid: Option<u32> = match j.get("pid") {
             None | Some(Json::Null) => None,
-            Some(Json::Int(n)) => Some(u32::try_from(*n).map_err(|_| Fail::bad("pid must be a positive integer"))?),
+            Some(Json::Int(n)) => Some(u32::try_from(*n).ok().filter(|v| *v > 0).ok_or_else(|| Fail::bad("pid must be a positive integer"))?),
             Some(_) => return Err(Fail::bad("pid must be an integer or null")),
         };
         *lock(&self.control_pid) = pid;
@@ -1774,6 +1774,7 @@ mod tests {
         let a: Api = Api::new(true, true).with_longshot_mod(Some(d.clone()));
         let own: &str = "http://127.0.0.1:47822";
         assert_eq!(a.answer(&rq("POST", "/api/live/control", &[("content-type", "application/json")], "{\"pid\":55}")).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/live/control", &[("origin", own), ("content-type", "application/json")], "{\"pid\":0}")).status, 400);
         let res: Answer = a.answer(&rq("POST", "/api/live/control", &[("origin", own), ("content-type", "application/json")], "{\"pid\":55}"));
         assert_eq!(res.status, 200);
         assert_eq!(*lock(&a.control_pid), Some(55));

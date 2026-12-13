@@ -112,7 +112,10 @@ test("safety invariant: never POSTs while OFF and sends clear then off on toggle
 
   assert.equal(api.isOn(), false);
   assert.equal(api.getMode(), "bbox");
-  assert.equal(dom.els.get("edmode-wrap").style.display, "inline-flex");
+  assert.equal(dom.els.get("edmode-wrap").style.display, "none");
+  const noAdapterRes = await api.toggle(true);
+  assert.equal(noAdapterRes.ok, false);
+  assert.equal(api.isOn(), false);
 
   await api.syncNow();
   await api.clear();
@@ -128,10 +131,12 @@ test("safety invariant: never POSTs while OFF and sends clear then off on toggle
     getSpots: () => [{ id: "gs-1", kind: "gs", actor: "Enemy_Skulltula_Gold", pos: [1, 2, 3], rot: [0, 90, 0] }],
     onGameEvent: () => {},
   });
+  assert.equal(dom.els.get("edmode-wrap").style.display, "inline-flex");
   await api.toggle(true);
   assert.equal(api.isOn(), true);
   assert.equal(dom.els.get("edmode-btn").classList.contains("on"), true);
   assert.deepEqual(calls.map(c => c.body.op), ["on", "set"]);
+  assert.equal(calls[1].body.resetEvents, true);
 
   calls.length = 0;
   await api.toggle(false);
@@ -212,6 +217,9 @@ test("mode switching bbox/static/actor includes companions payload", async () =>
 
   const setCalls = calls.filter(c => c.body.op === "set");
   assert.deepEqual(setCalls.map(c => c.body.mode), ["bbox", "static", "actor"]);
+  assert.equal(setCalls[0].body.resetEvents, true);
+  assert.equal(setCalls[1].body.resetEvents, undefined);
+  assert.equal(setCalls[2].body.resetEvents, undefined);
   const last = setCalls[2].body;
   assert.equal(last.map, "KokiriForest_Child");
   assert.equal(last.spots.length, 1);
@@ -323,4 +331,59 @@ test("Game->Map events poll dispatches to registered adapters across all 4 kinds
   assert.equal(received.gs.length, 2);
   assert.equal(received.silver.length, 1);
   assert.equal(received.gs[1].id, "active-fallback");
+});
+
+test("toggle(true) sends best-effort clear and off when initial sync fails after on", async () => {
+  const ops = [];
+  const { api, dom } = loadEditorModes({
+    post: async (_url, body) => {
+      ops.push(body.op);
+      if (body.op === "set") throw new Error("sync boom");
+      return { ok: true };
+    },
+  });
+
+  api.register("gs", {
+    getSpots: () => [{ id: "gs-1", kind: "gs", actor: "Enemy_Skulltula_Gold", pos: [1, 2, 3], rot: [0, 0, 0] }],
+    onGameEvent: () => {},
+  });
+
+  await assert.rejects(() => api.toggle(true), /sync boom/);
+  assert.equal(api.isOn(), false);
+  assert.equal(dom.els.get("edmode-btn").classList.contains("on"), false);
+  assert.deepEqual(ops, ["on", "set", "clear", "off"]);
+});
+
+test("toggle(false) during in-flight toggle(true) waits and sends on, set, clear, off in order", async () => {
+  const ops = [];
+  let releaseOn = null;
+  const { api } = loadEditorModes({
+    post: async (_url, body) => {
+      ops.push(body.op);
+      if (body.op === "on") {
+        return new Promise(resolve => {
+          releaseOn = () => resolve({ ok: true });
+        });
+      }
+      return { ok: true };
+    },
+  });
+
+  api.register("gs", {
+    getSpots: () => [{ id: "gs-1", kind: "gs", actor: "Enemy_Skulltula_Gold", pos: [1, 2, 3], rot: [0, 0, 0] }],
+    onGameEvent: () => {},
+  });
+
+  const pOn = api.toggle(true);
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual(ops, ["on"]);
+
+  const pOff = api.toggle(false);
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual(ops, ["on"]);
+
+  releaseOn();
+  await Promise.all([pOn, pOff]);
+  assert.deepEqual(ops, ["on", "set", "clear", "off"]);
+  assert.equal(api.isOn(), false);
 });

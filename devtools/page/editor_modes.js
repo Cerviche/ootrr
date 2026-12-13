@@ -17,6 +17,8 @@ const EDM = {
   pollMs: 500,
   map: "",
   lastError: "",
+  needReset: false,
+  toggleChain: Promise.resolve(),
 };
 
 function edModeEl(id) {
@@ -27,6 +29,7 @@ function edModeEl(id) {
 function edModeCanRun() {
   if (typeof HOSTED !== "undefined" && HOSTED) return false;
   if (typeof window !== "undefined" && window && !window.LONGSHOT_MOD) return false;
+  if (EDM.adapters.size === 0) return false;
   return true;
 }
 
@@ -167,7 +170,10 @@ async function edModeSyncNow() {
         };
         const map = edModeCurrentMap();
         if (map) body.map = map;
+        const sendingReset = EDM.needReset;
+        if (sendingReset) body.resetEvents = true;
         lastRes = await edModePost(body);
+        if (sendingReset) EDM.needReset = false;
         EDM.lastError = "";
         if (!EDM.dirty) break;
       }
@@ -219,7 +225,7 @@ async function edModePollOnce() {
   }
 }
 
-async function edModeToggle(on) {
+async function edModeToggleImpl(on) {
   const want = typeof on === "boolean" ? on : !EDM.on;
   if (want) {
     if (!edModeCanRun()) {
@@ -231,16 +237,28 @@ async function edModeToggle(on) {
     EDM.since = 0;
     EDM.lastError = "";
     edModeRenderUi();
+    let turnedOn = false;
     try {
       await edModePost({ op: "on", mode: EDM.mode });
+      turnedOn = true;
+      EDM.needReset = true;
       await edModeSyncNow();
       edModeStartPoll();
       return { ok: true, on: true, mode: EDM.mode };
     } catch (e) {
       EDM.on = false;
+      EDM.needReset = false;
       edModeStopPoll();
       EDM.lastError = e && e.message ? e.message : String(e);
       edModeRenderUi();
+      if (turnedOn) {
+        try {
+          await edModePost({ op: "clear" });
+        } catch {}
+        try {
+          await edModePost({ op: "off" });
+        } catch {}
+      }
       throw e;
     }
   }
@@ -250,6 +268,7 @@ async function edModeToggle(on) {
   }
   EDM.on = false;
   EDM.dirty = false;
+  EDM.needReset = false;
   edModeStopPoll();
   edModeRenderUi();
   let clearErr = null;
@@ -269,6 +288,13 @@ async function edModeToggle(on) {
     throw clearErr;
   }
   return { ok: true, on: false };
+}
+
+function edModeToggle(on) {
+  const run = () => edModeToggleImpl(on);
+  const next = EDM.toggleChain.then(run, run);
+  EDM.toggleChain = next.catch(() => {});
+  return next;
 }
 
 async function edModeSetMode(mode) {
@@ -301,6 +327,7 @@ function edModeRegister(kind, adapter) {
   }
   EDM.adapters.set(kind, adapter);
   if (!EDM.activeKind) EDM.activeKind = kind;
+  edModeRenderUi();
   return true;
 }
 
