@@ -216,6 +216,8 @@ pub struct Kind {
     pub base: Option<String>,
     pub family: String,
     pub soul: Option<String>,
+    pub soul_exempt: bool,
+    pub soul_exempt_reason: Option<String>,
     pub can_kill: Option<String>,
     pub dies_by: Dies,
     pub dies_by_combo: Vec<[&'static str; 2]>,
@@ -308,6 +310,8 @@ pub struct Placement {
     pub always: bool,
     pub behavior: Option<String>,
     pub generated: Option<String>,
+    pub soul_exempt: bool,
+    pub soul_exempt_reason: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -468,6 +472,19 @@ fn reason(j: &J, w: &str, can: &str, why: &str, ok: bool) -> Res<Option<String>>
     Ok(given)
 }
 
+fn exempt(j: &J, w: &str) -> Res<(bool, Option<String>)> {
+    let on: bool = if j.get("soul_exempt").is_some() { must(j, w, "soul_exempt", J::as_bool, "true or false")? } else { false };
+    let why: Option<String> = match j.get("soul_exempt_reason") {
+        None => None,
+        Some(v) => or_null(v, text).ok_or_else(|| bad(w, "soul_exempt_reason", "is not text"))?,
+    };
+    let why: Option<String> = why.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    if on && why.is_none() {
+        return Err(bad(w, "soul_exempt_reason", "is missing, and soul_exempt is true"));
+    }
+    Ok((on, why))
+}
+
 fn entries<'a>(j: &'a J, file: &str) -> Res<&'a [(String, J)]> {
     j.as_obj().ok_or_else(|| E::Msg(format!("enemy data: {file}: the top level is not an object")))
 }
@@ -527,7 +544,10 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
     if water.is_some() && wet.is_none() {
         return Err(bad(w, "enters_water_note", "is missing, and enters_water is not null"));
     }
+    let (ex, ex_why): (bool, Option<String>) = exempt(j, w)?;
     let k: Kind = Kind {
+        soul_exempt: ex,
+        soul_exempt_reason: ex_why,
         id: id.to_string(),
         name: must(j, w, "name", text, "text")?,
         rank: rank(j, w)?,
@@ -583,7 +603,10 @@ fn placement(i: usize, j: &J) -> Res<Placement> {
     let w: &str = &w;
     let can: bool = must(j, w, "can_be_swapped", J::as_bool, "true or false")?;
     let why: Option<String> = reason(j, w, "can_be_swapped", "cannot_be_swapped_reason", can)?;
+    let (ex, ex_why): (bool, Option<String>) = exempt(j, w)?;
     Ok(Placement {
+        soul_exempt: ex,
+        soul_exempt_reason: ex_why,
         hash: maybe(j, w, "hash", |v: &J| u64::from_str_radix(v.as_str()?, 16).ok(), "a hex hash")?,
         source: must(j, w, "source", word(PLACE_SOURCES), "vanilla or extra")?,
         origin: must(j, w, "origin", word(PLACE_ORIGINS), "vanilla, special, hand or generated")?,
@@ -822,6 +845,8 @@ pub fn extra_fill(index: usize) -> Res<Vec<Placement>> {
             always: false,
             behavior: None,
             generated: None,
+            soul_exempt: false,
+            soul_exempt_reason: None,
         });
     }
     Ok(out)
@@ -1181,6 +1206,49 @@ mod tests {
             let e: String = with(bad).unwrap_err().to_string();
             assert!(e.contains(KINDS_FILE) && e.contains("field links_not_needed"), "{bad}: {e}");
         }
+    }
+
+    #[test]
+    fn soul_exempt_is_optional_false_when_absent_and_needs_a_reason_on_a_kind() {
+        let with = |v: &str| -> Res<Data> { Data::parse(&one_kind("true").replace(r#""enters_voids": null"#, &format!(r#""enters_voids": null, {v}"#)), "[]", "{}") };
+        let d: Data = Data::parse(&one_kind("true"), "[]", "{}").unwrap();
+        assert!(!d.kind("Enemy_K").unwrap().soul_exempt && d.kind("Enemy_K").unwrap().soul_exempt_reason.is_none());
+        let d: Data = with(r#""soul_exempt": true, "soul_exempt_reason": "a shop""#).unwrap();
+        assert!(d.kind("Enemy_K").unwrap().soul_exempt);
+        assert_eq!(d.kind("Enemy_K").unwrap().soul_exempt_reason.as_deref(), Some("a shop"));
+        assert!(!with(r#""soul_exempt": false"#).unwrap().kind("Enemy_K").unwrap().soul_exempt);
+        for bad in [r#""soul_exempt": true"#, r#""soul_exempt": true, "soul_exempt_reason": " ""#, r#""soul_exempt": "yes", "soul_exempt_reason": "x""#] {
+            let e: String = with(bad).unwrap_err().to_string();
+            assert!(e.contains(KINDS_FILE) && e.contains("soul_exempt"), "{bad}: {e}");
+        }
+    }
+
+    #[test]
+    fn soul_exempt_is_optional_false_when_absent_and_needs_a_reason_on_a_placement() {
+        let d: Data = kept_by(r#", "can_be_swapped": true"#).unwrap();
+        assert!(!d.placements[0].soul_exempt && d.placements[0].soul_exempt_reason.is_none());
+        let d: Data = kept_by(r#", "can_be_swapped": true, "soul_exempt": true, "soul_exempt_reason": "step switch""#).unwrap();
+        assert!(d.placements[0].soul_exempt);
+        assert_eq!(d.placements[0].soul_exempt_reason.as_deref(), Some("step switch"));
+        for bad in [r#", "can_be_swapped": true, "soul_exempt": true"#, r#", "can_be_swapped": true, "soul_exempt": true, "soul_exempt_reason": """#, r#", "can_be_swapped": true, "soul_exempt": 1"#] {
+            let e: String = kept_by(bad).unwrap_err().to_string();
+            assert!(e.contains(PLACEMENTS_FILE) && e.contains("soul_exempt"), "{bad}: {e}");
+        }
+    }
+
+    #[test]
+    fn the_distinct_souls_of_the_kinds_not_exempt_are_the_39_of_the_spec() {
+        const SOULS: [&str; 39] = [
+            "Anubis", "Armos", "Beamos", "Biri", "Bubble", "Dark_Link", "Dead_Hand", "Deku_Baba", "Dinolfos", "Dodongo", "Flare_Dancer", "Floormaster", "Freezard", "Gerudo", "Gohma_Larvae", "Guay", "Iron_Knuckle", "Keese", "Leever", "Like_Like", "Lizalfos", "Moblin", "Octorok", "Peahat", "Poe", "ReDead", "Shabom", "Shell_Blade", "Skull_Kid", "Skulltula", "Spike", "Stalchild", "Stalfos", "Stinger", "Tailpasaran", "Tektite", "Torch_Slug", "Wallmaster", "Wolfos",
+        ];
+        let d: &Data = data().unwrap();
+        let got: std::collections::BTreeSet<&str> = d.kinds.values().filter(|k| !k.soul_exempt).filter_map(|k| k.soul.as_deref()).collect();
+        let want: std::collections::BTreeSet<&str> = SOULS.iter().copied().collect();
+        assert_eq!(got, want);
+        assert_eq!(got.len(), 39);
+        assert!(d.kinds.values().filter(|k| k.soul_exempt).all(|k| k.soul_exempt_reason.is_some()));
+        assert!(d.placements.iter().filter(|p| p.soul_exempt).all(|p| p.soul_exempt_reason.is_some()));
+        println!("SOUL_EXEMPT {} kinds, {} placements", d.kinds.values().filter(|k| k.soul_exempt).count(), d.placements.iter().filter(|p| p.soul_exempt).count());
     }
 
     #[test]

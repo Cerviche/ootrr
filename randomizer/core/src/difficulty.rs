@@ -11,6 +11,10 @@ pub mod cucco;
 pub mod drops;
 pub mod dupes;
 pub mod encounters;
+pub mod enemy_bound;
+pub mod enemy_presence;
+pub mod enemy_seals;
+pub mod enemy_shutters;
 pub mod extras;
 pub mod ground;
 pub mod moving_ground;
@@ -523,7 +527,7 @@ pub fn stage_noted(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, notes: &mut
 }
 
 pub fn stage_flagged(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, notes: &mut Vec<String>, gates: &mut bool) -> Res<Vec<Out>> {
-    stage_planned(rf, o, have, seed, &[], notes, gates)
+    stage_planned(rf, o, have, seed, &[], notes, gates, false)
 }
 
 pub fn picks(o: &Opts, seed: &str, plando: &[swap_plando::Entry]) -> Res<Vec<enemy_plan::Pick>> {
@@ -535,7 +539,14 @@ pub fn gate_picks(o: &Opts, seed: &str, base: &[enemy_plan::Pick]) -> Res<Vec<en
     enemy_plan::extra_gate_picks_with(seed, o.mix, &ids, enemy_data::data()?, base, o.groups.as_deref())
 }
 
-pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &[swap_plando::Entry], notes: &mut Vec<String>, gates: &mut bool) -> Res<Vec<Out>> {
+#[allow(clippy::too_many_arguments)]
+pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &[swap_plando::Entry], notes: &mut Vec<String>, gates: &mut bool, souls: bool) -> Res<Vec<Out>> {
+    let mode: crate::enemy_souls::Mode = if souls { crate::enemy_souls::Mode::Enemies } else { crate::enemy_souls::Mode::Off };
+    stage_planned_mode(rf, o, have, seed, plando, notes, gates, mode)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &[swap_plando::Entry], notes: &mut Vec<String>, gates: &mut bool, soul_mode: crate::enemy_souls::Mode) -> Res<Vec<Out>> {
     let mut outs: Vec<Out> = Vec::new();
     for f in pack_files(rf, o)? {
         if let Some(x) = pack_out(rf, have, &f, o)? {
@@ -633,15 +644,22 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
     } else {
         None
     };
+    let mut gate: Vec<enemy_plan::Pick> = Vec::new();
+    let mut gput: Vec<enemy_write::Put> = Vec::new();
     if !gl.is_empty() {
         let base: &[enemy_plan::Pick] = planned.as_ref().map_or(&[][..], |p| p.picks.as_slice());
-        let gate: Vec<enemy_plan::Pick> = gate_picks(o, seed, base)?;
-        let ov: std::collections::HashMap<String, String> = gate.iter().filter(|p| p.from != p.to).map(|p| (p.id.clone(), p.to.clone())).collect();
-        step(rf, &mut outs, have, |rf, have| gates::stage_with_kinds(rf, have, &gl, &ov))?;
+        gate = gate_picks(o, seed, base)?;
+        let ov: std::collections::HashMap<String, String> = base.iter().chain(gate.iter()).filter(|p| p.from != p.to).map(|p| (p.id.clone(), p.to.clone())).collect();
+        step(rf, &mut outs, have, |rf, have| {
+            let (x, ps): (Vec<Out>, Vec<enemy_write::Put>) = gates::stage_with_mode(rf, have, &gl, &ov, soul_mode)?;
+            gput = ps;
+            Ok(x)
+        })?;
     }
+    let mut picked: Vec<enemy_plan::Pick> = Vec::new();
     if let Some(plan) = planned {
         notes.extend(plan.warn);
-        let picked: Vec<enemy_plan::Pick> = plan.picks;
+        picked = plan.picks;
         let w: enemy_write::Written = {
             let seen = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| have(p)) };
             enemy_write::write_forced(rf, &seen, &picked, plando)?
@@ -654,11 +672,15 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
     if o.mix.on() || !plando.is_empty() {
         step(rf, &mut outs, have, crate::custom_enemies::mad_scrub::stage)?;
     }
+    let mut adds: Vec<enemy_plan::Add> = Vec::new();
+    let mut puts: Vec<enemy_write::Put> = Vec::new();
     if o.extra > 0 {
-        let adds: Vec<enemy_plan::Add> = enemy_plan::extras_with(seed, o.mix, o.extra, enemy_data::data()?, o.groups.as_deref())?;
+        adds = enemy_plan::extras_with(seed, o.mix, o.extra, enemy_data::data()?, o.groups.as_deref())?;
         let xs: Vec<Out> = {
             let seen = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| have(p)) };
-            enemy_write::write_extras(rf, &seen, &adds)?
+            let (xs, ps): (Vec<Out>, Vec<enemy_write::Put>) = enemy_write::write_extras_put(rf, &seen, &adds)?;
+            puts = ps;
+            xs
         };
         notes.push(format!("More enemies: {} extra enemies placed.", adds.len()));
         merge(&mut outs, xs);
@@ -669,19 +691,49 @@ pub fn stage_planned(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plando: &
     if o.sizes.on() {
         step(rf, &mut outs, have, |rf, have| sizes::stage(rf, have, seed, o.sizes, o.sized_health, notes))?;
     }
+    if soul_mode.on() {
+        let ed: &enemy_data::Data = enemy_data::data()?;
+        let wrote: Vec<enemy_plan::Pick> = gate.iter().filter(|p| gput.iter().any(|x| x.id == p.id)).cloned().collect();
+        let mut every: Vec<enemy_plan::Add> = crate::slice::enemy_rules::added(ed, &wrote);
+        every.extend(adds.iter().cloned());
+        let rows: Vec<enemy_bound::Row> = enemy_bound::bound_mode(ed, soul_mode, &picked, &every);
+        let mut t: enemy_presence::Tally = enemy_presence::Tally::default();
+        puts.extend(gput);
+        step(rf, &mut outs, have, |rf, have| {
+            let (x, n): (Vec<Out>, enemy_presence::Tally) = enemy_presence::stage_mode(rf, have, ed, &rows, &puts, soul_mode)?;
+            t = n;
+            Ok(x)
+        })?;
+        step(rf, &mut outs, have, |rf, have| {
+            let (x, _): (Vec<Out>, usize) = enemy_shutters::stage(rf, have, ed, &rows)?;
+            Ok(x)
+        })?;
+        step(rf, &mut outs, have, |rf, have| {
+            let (x, _): (Vec<Out>, usize) = enemy_seals::stage_mode(rf, have, ed, &rows, &gl, soul_mode)?;
+            Ok(x)
+        })?;
+        let mut c: enemy_bound::Counts = enemy_bound::counts(&rows);
+        c.multi = enemy_bound::multi(ed, &rows);
+        notes.push(enemy_presence::note(&c, &t));
+    }
     Ok(outs)
 }
 
-pub fn worked(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &str, plando: &[swap_plando::Entry], late: &mut Vec<Out>) -> Res<(Vec<String>, bool)> {
+pub fn worked(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &str, plando: &[swap_plando::Entry], souls: bool, late: &mut Vec<Out>) -> Res<(Vec<String>, bool)> {
+    let mode: crate::enemy_souls::Mode = if souls { crate::enemy_souls::Mode::Enemies } else { crate::enemy_souls::Mode::Off };
+    worked_mode(rf, pk, o, seed, plando, mode, late)
+}
+
+pub fn worked_mode(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts, seed: &str, plando: &[swap_plando::Entry], soul_mode: crate::enemy_souls::Mode, late: &mut Vec<Out>) -> Res<(Vec<String>, bool)> {
     let mut notes: Vec<String> = Vec::new();
     let mut gates: bool = false;
-    if !o.any() && plando.is_empty() {
+    if !o.any() && plando.is_empty() && !soul_mode.on() {
         return Ok((notes, gates));
     }
     let root: std::path::PathBuf = pk.work.join("romfs");
     let outs: Vec<Out> = {
         let have = |p: &str| -> Option<Vec<u8>> { late.iter().rev().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| fs::read(p.split('/').fold(root.clone(), |a, s| a.join(s))).ok()) };
-        stage_planned(rf, o, &have, seed, plando, &mut notes, &mut gates)?
+        stage_planned_mode(rf, o, &have, seed, plando, &mut notes, &mut gates, soul_mode)?
     };
     merge(late, outs);
     Ok((notes, gates))
@@ -1904,6 +1956,80 @@ mod tests {
     }
 
     #[test]
+    fn kokiri_bare_gate_stages_both_soul_barrier_and_soul_seal_in_both_modes_and_with_mix() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let kf_static: &str = "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.zs";
+        for (mode, want_flag) in [
+            (crate::enemy_souls::Mode::Regional, "Ootrr_EnemySoul_Region_Kokiri"),
+            (crate::enemy_souls::Mode::Enemies, "Ootrr_EnemySoul_Deku_Baba"),
+        ] {
+            let o: Opts = Opts { gates: true, forest_open: false, mido_gone: false, ..Opts::default() };
+            let mut notes: Vec<String> = Vec::new();
+            let mut gates_on: bool = false;
+            let outs: Vec<Out> = stage_planned_mode(&mut rf, &o, &none, "kokiri-gate6-seal", &[], &mut notes, &mut gates_on, mode).unwrap();
+            let s_out: &Out = outs.iter().find(|x| x.path == kf_static).unwrap();
+            let byml: Byml = Byml::parse(&rf.zs.decompress(&s_out.z).unwrap()).unwrap();
+            let actors: &[Node] = byml.root.get("Actors").and_then(Node::as_arr).unwrap();
+            assert!(actors.iter().any(|a| a.get("Gyaml").and_then(Node::as_str) == Some(gates::SOUL_BARRIER)), "{mode:?}: missing {}", gates::SOUL_BARRIER);
+            let seals: Vec<&Node> = actors.iter().filter(|a| a.get("Gyaml").and_then(Node::as_str) == Some("CheckAttentionActor_Soul")).collect();
+            assert!(!seals.is_empty(), "{mode:?}: bare gate 6 has no CheckAttentionActor_Soul");
+            assert!(
+                seals.iter().any(|a| a.get("Presence").and_then(|p| p.get("FlagName")).and_then(Node::as_str) == Some(want_flag)),
+                "{mode:?}: expected {want_flag} in {seals:?}"
+            );
+            let g06: &Out = outs.iter().find(|x| x.path.starts_with("Logic/Gimmick_EnemyGate_06_") && x.path.ends_with(".logic.module.ainb")).unwrap();
+            let raw_ainb: String = String::from_utf8_lossy(&g06.z).into_owned();
+            assert!(raw_ainb.contains(want_flag), "{mode:?}: {} lacks {want_flag}", g06.path);
+        }
+        let mixed: Opts = Opts { gates: true, forest_open: false, mido_gone: false, mix: swap_mix::Mix::PureRandom, ..Opts::default() };
+        let mut notes: Vec<String> = Vec::new();
+        let mut gates_on: bool = false;
+        let outs: Vec<Out> = stage_planned_mode(&mut rf, &mixed, &none, "kokiri-gate6-mix", &[], &mut notes, &mut gates_on, crate::enemy_souls::Mode::Enemies).unwrap();
+        let s_out: &Out = outs.iter().find(|x| x.path == kf_static).unwrap();
+        let byml: Byml = Byml::parse(&rf.zs.decompress(&s_out.z).unwrap()).unwrap();
+        let actors: &[Node] = byml.root.get("Actors").and_then(Node::as_arr).unwrap();
+        let seals: Vec<&Node> = actors.iter().filter(|a| a.get("Gyaml").and_then(Node::as_str) == Some("CheckAttentionActor_Soul")).collect();
+        assert!(!seals.is_empty(), "mixed bare gate 6 missing CheckAttentionActor_Soul");
+        let g06: &Out = outs.iter().find(|x| x.path.starts_with("Logic/Gimmick_EnemyGate_06_") && x.path.ends_with(".logic.module.ainb")).unwrap();
+        let raw_ainb: String = String::from_utf8_lossy(&g06.z).into_owned();
+        let list_y: Option<Byml> = outs.iter().find(|x| x.path == crate::chest_slot::LIST).map(|x| Byml::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap());
+        let exps: &[Node] = list_y.as_ref().and_then(|y| y.root.get("Data").and_then(|d| d.get("BoolExp")).and_then(Node::as_arr)).unwrap_or(&[]);
+        let seal_has = |seal_flag: &str, soul_flag: &str| -> bool {
+            if seal_flag.contains(soul_flag) {
+                return true;
+            }
+            let h: u64 = u64::from(crate::flags::hash_name(seal_flag));
+            let tok: Node = crate::bool_exp::tok(crate::bool_exp::OP_BOOL, Some(u64::from(crate::flags::hash_name(soul_flag))));
+            exps.iter()
+                .find(|r| crate::bool_exp::row_hash(r) == Some(h))
+                .and_then(|r| r.get("Values").and_then(Node::as_arr))
+                .is_some_and(|v| v.contains(&tok))
+        };
+        let mut swapped: bool = false;
+        let mut checked_bound: bool = false;
+        for h in [0x2aeff97ee0b5388cu64, 0xfc29187ae9e8945eu64] {
+            let act: &Node = actors.iter().find(|a| crate::placement::hash_of(a) == Some(h)).unwrap();
+            if act.get("Gyaml").and_then(Node::as_str) != Some("Enemy_Dekubaba_Withered") {
+                swapped = true;
+            }
+            if let Some(raw_flag) = act.get("Presence").and_then(|p| p.get("FlagName")).and_then(Node::as_str).filter(|f| f.starts_with(crate::enemy_souls::souls::FLAG_PREFIX)) {
+                checked_bound = true;
+                let soul_flag: &str = raw_flag.split("_And_").next().unwrap_or(raw_flag);
+                assert!(raw_ainb.contains(soul_flag), "mixed gate 06 barrier AINB {} lacks swapped guard flag {soul_flag}", g06.path);
+                assert!(
+                    seals.iter().any(|s| s.get("Presence").and_then(|p| p.get("FlagName")).and_then(Node::as_str).is_some_and(|f| seal_has(f, soul_flag))),
+                    "mixed gate 06 seal lacks swapped guard flag {soul_flag}: {seals:?}"
+                );
+            }
+        }
+        assert!(swapped && checked_bound, "expected at least one swapped bound Gate 6 guard under PureRandom mix");
+    }
+
+    #[test]
     fn enemy_rando_clears_is_drown_when_in_water_without_breaking_controls_or_mixed_edits() {
         let Some(root) = dump() else {
             eprintln!("skipped: set OOTRR_ROMFS");
@@ -1983,7 +2109,7 @@ mod tests {
         let ed_data: &enemy_data::Data = enemy_data::data().unwrap();
         let keese_pl: &enemy_data::Placement = ed_data.placements.iter().find(|p| p.scope == enemy_data::Scope::Enemy && p.source == enemy_data::Source::Vanilla && p.kind == "Enemy_Keese" && p.can_be_swapped && !p.id.contains('/') && p.hash.is_some()).unwrap();
         let wake_entry: swap_plando::Entry = swap_plando::parse(&format!("{}:{:016x}={}", keese_pl.map, keese_pl.hash.unwrap(), horde::wake_kind())).unwrap();
-        let combined: Vec<Out> = stage_planned(&mut rf, &combo, &none, "drown-combo", &[wake_entry], &mut Vec::new(), &mut false).unwrap();
+        let combined: Vec<Out> = stage_planned(&mut rf, &combo, &none, "drown-combo", &[wake_entry], &mut Vec::new(), &mut false, false).unwrap();
         let wolf_pack: &Out = combined.iter().find(|x| x.path == "Pack/Actor/Enemy_Wolfos.pack.zs").unwrap();
         let wolf_es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&wolf_pack.z).unwrap()).unwrap();
         let wolf_van: Vec<Entry> = sarc::parse(&rf.read_zs("Pack/Actor/Enemy_Wolfos.pack.zs").unwrap()).unwrap();
