@@ -11,6 +11,15 @@
   const byId = id => document.getElementById(id);
   const GRAPH_KEYS = new Set(["m", "g", "n", "f", "fm", "fg", "fe", "ff", "fk", "fs", "fd", "fv", "gate", "gv", "gm", "nb", "no", "c", "gd", "h", "d"]);
 
+  function normalizeDataChecks(params) {
+    const hp = new URLSearchParams();
+    hp.set("sub", "data_checks");
+    for (const [k, v] of params.entries()) {
+      if (k !== "tab" && k !== "sub") hp.append(k, v);
+    }
+    return { tab: "logic", graph: "", params: hp, rewriteHash: "#tab=logic&" + hp.toString() };
+  }
+
   function parseHash(raw) {
     let s = String(raw || "").replace(/^#/, "");
     if (!s) return { tab: "map", graph: "", params: new URLSearchParams() };
@@ -21,7 +30,9 @@
         return { tab: "graph", graph: tail, params: new URLSearchParams(tail) };
       }
       if (head === "enemy-tables" || head === "data") {
-        return { tab: "data", graph: "", params: new URLSearchParams(tail) };
+        const dp = new URLSearchParams(tail);
+        if ((dp.get("sub") || "").toLowerCase() === "checks") return normalizeDataChecks(dp);
+        return { tab: "data", graph: "", params: dp };
       }
       if (head === "kills") {
         const p = new URLSearchParams(tail);
@@ -43,7 +54,13 @@
       gp.delete("tab");
       return { tab: "graph", graph: gp.toString(), params: p };
     }
-    if (t === "data" || t === "flags" || t === "logic" || t === "recolor" || t === "scores" || t === "settings" || t === "map") {
+    if (t === "scores") {
+      return { tab: "data", graph: "", params: new URLSearchParams("sub=ui_manager"), rewriteHash: "#tab=data&sub=ui_manager", legacyScores: true };
+    }
+    if (t === "data" && (p.get("sub") || "").toLowerCase() === "checks") {
+      return normalizeDataChecks(p);
+    }
+    if (t === "data" || t === "flags" || t === "logic" || t === "recolor" || t === "settings" || t === "map") {
       return { tab: t, graph: "", params: p };
     }
     if (t === "deps") {
@@ -108,10 +125,6 @@
       writeHash(s ? "#tab=recolor&" + s : "#tab=recolor", push);
       return;
     }
-    if (currentTab === "scores") {
-      writeHash("#tab=scores", push);
-      return;
-    }
     if (currentTab === "settings") {
       writeHash("#tab=settings", push);
     }
@@ -143,24 +156,46 @@
     btn.classList.add("on");
   }
 
+  function showUiManagerFallback() {
+    const gb = byId("dt-goalbar");
+    if (gb) gb.style.display = "none";
+    const tbl = byId("dt-table");
+    if (tbl) tbl.style.display = "none";
+    const ps = byId("panel-scores");
+    if (ps) ps.style.display = "flex";
+    if (window.ScoreWeights && window.ScoreWeights.open) window.ScoreWeights.open();
+  }
+
   function switchTab(tab, opts) {
     opts = opts || {};
+    if (tab === "scores") {
+      switchTab("data", { skipHash: true, skipOpen: true });
+      if (!opts.skipOpen) {
+        if (window.DataStudio && window.DataStudio.open) window.DataStudio.open("ui_manager");
+        else showUiManagerFallback();
+      }
+      if (!opts.skipHash) writeHash("#tab=data&sub=ui_manager", !!opts.push);
+      return;
+    }
     if (tab === "recolor" && window.LONGSHOT_MOD === false) tab = "map";
     currentTab = tab;
     closeMapPops();
-    const tabs = ["map", "graph", "data", "flags", "logic", "recolor", "scores", "settings"];
+    const tabs = ["map", "graph", "data", "flags", "logic", "recolor", "settings"];
     document.body.dataset.tab = tab;
     tabs.forEach(t => {
       const b = byId("tab-" + t), p = byId("panel-" + t);
       if (b) b.classList.toggle("on", t === tab);
       if (p) p.style.display = t === tab ? "flex" : "none";
     });
+    if (tab !== "data") {
+      const ps = byId("panel-scores");
+      if (ps) ps.style.display = "none";
+    }
     if (tab === "graph") ensureGraphFrame();
     if (tab === "data" && window.DataStudio && !opts.skipOpen) window.DataStudio.open();
     if (tab === "flags" && window.FlagsStudio && !opts.skipOpen) window.FlagsStudio.open();
     if (tab === "logic" && window.LogicEditor && !opts.skipOpen) window.LogicEditor.open();
     if (tab === "recolor" && window.RecolorStudio && !opts.skipOpen) window.RecolorStudio.open();
-    if (tab === "scores" && window.ScoreWeights && !opts.skipOpen) window.ScoreWeights.open();
     if (tab === "map" && window.mapview && window.mapview.draw) {
       setTimeout(() => { window.dispatchEvent(new Event("resize")); window.mapview.draw(); }, 20);
     }
@@ -203,10 +238,18 @@
       else { pendingGraphState = r.graph; ensureGraphFrame(); }
       return;
     }
+    if (r.legacyScores) {
+      switchTab("data", { skipHash: true, skipOpen: true });
+      if (window.DataStudio && window.DataStudio.applyHash) window.DataStudio.applyHash(new URLSearchParams("sub=ui_manager"));
+      else showUiManagerFallback();
+      writeHash("#tab=data&sub=ui_manager", false);
+      return;
+    }
     if (r.tab === "data") {
       switchTab("data", { skipHash: true, skipOpen: true });
       if (window.DataStudio && window.DataStudio.applyHash) window.DataStudio.applyHash(r.params);
       else if (window.DataStudio) window.DataStudio.open();
+      else if ((r.params.get("sub") || "").toLowerCase() === "ui_manager") showUiManagerFallback();
       return;
     }
     if (r.tab === "flags") {
@@ -219,16 +262,13 @@
       switchTab("logic", { skipHash: true, skipOpen: true });
       if (window.LogicEditor && window.LogicEditor.applyHash) window.LogicEditor.applyHash(r.params);
       else if (window.LogicEditor) window.LogicEditor.open();
+      if (r.rewriteHash) writeHash(r.rewriteHash, false);
       return;
     }
     if (r.tab === "recolor") {
       switchTab("recolor", { skipHash: true, skipOpen: true });
       if (window.RecolorStudio && window.RecolorStudio.applyHash) window.RecolorStudio.applyHash(r.params);
       else if (window.RecolorStudio) window.RecolorStudio.open();
-      return;
-    }
-    if (r.tab === "scores") {
-      switchTab("scores", { skipHash: true });
       return;
     }
     if (r.tab === "settings") {
@@ -292,13 +332,36 @@
   }
 
   function openData(sub, filter) {
-    switchTab("data", { push: true, skipOpen: true });
-    if (window.DataStudio) window.DataStudio.open(sub, filter);
+    if (sub === "checks") {
+      openLogic("data_checks", filter);
+      return;
+    }
+    const isUiMgr = sub === "ui_manager";
+    switchTab("data", { push: true, skipOpen: true, skipHash: isUiMgr });
+    if (window.DataStudio) {
+      if (isUiMgr) writeHash("#tab=data&sub=ui_manager", true);
+      window.DataStudio.open(sub, filter);
+    } else if (isUiMgr) {
+      showUiManagerFallback();
+      writeHash("#tab=data&sub=ui_manager", true);
+    }
   }
 
-  function openLogic(opts) {
-    opts = opts || {};
-    switchTab("logic", { push: true, skipOpen: true });
+  function openLogic(opts, filter) {
+    if (typeof opts === "string") {
+      const sub = opts;
+      opts = filter !== undefined ? { sub, q: String(filter || "") } : { sub };
+    } else {
+      opts = opts || {};
+    }
+    const isChecks = opts.sub === "data_checks" && !(window.LogicEditor && window.LogicEditor.getHashParams);
+    switchTab("logic", { push: true, skipOpen: true, skipHash: isChecks });
+    if (isChecks) {
+      const hp = new URLSearchParams();
+      hp.set("sub", "data_checks");
+      if (opts.q) hp.set("q", opts.q);
+      writeHash("#tab=logic&" + hp.toString(), true);
+    }
     if (window.LogicEditor) window.LogicEditor.open(opts);
     if (opts.dep && typeof depRoot === "function") depRoot(opts.dep);
   }
@@ -310,7 +373,7 @@
   }
 
   function openScores() {
-    switchTab("scores", { push: true });
+    openData("ui_manager");
   }
 
   window.addEventListener("message", ev => {
@@ -355,7 +418,7 @@
   };
 
   document.addEventListener("DOMContentLoaded", () => {
-    ["map", "graph", "data", "flags", "logic", "recolor", "scores", "settings"].forEach(t => {
+    ["map", "graph", "data", "flags", "logic", "recolor", "settings"].forEach(t => {
       const b = byId("tab-" + t);
       if (b) b.addEventListener("click", () => switchTab(t, { push: true }));
     });
