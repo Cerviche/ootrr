@@ -20,6 +20,18 @@ function showLive() {
     out.push(para("This program was started with --no-live, so it doesn't look for a running game.", "soft"));
   } else {
     out.push(para(L.now ? `${L.now.map}${L.now.child === null ? "" : L.now.child ? ", child" : ", adult"}${L.now.moving ? " at " + two(L.now.pos) : ""}` : L.why || "looking for the game...", L.now ? "" : "soft"));
+    if (L.now && L.now.warp && L.now.warp.ok === false && L.now.pid && !HOSTED) {
+      out.push(para(L.now.warp.why || "this game cannot be controlled automatically", "warn"));
+      out.push(el("div", { className: "row" }, button(`Control pid ${L.now.pid}`, async () => {
+        try {
+          await post("/api/live/control", { pid: L.now.pid });
+          await poll(true);
+        } catch (e) {
+          L.why = e.message || String(e);
+          showLive();
+        }
+      })));
+    }
     out.push(check("follow", "Follow Link", L.follow, v => { L.follow = v; L.map = ""; try { localStorage.setItem("follow", v ? "1" : "0"); } catch {} }));
     if (L.now && L.now.moving && L.now.yaw !== null) out.push(para(`Facing ${Math.round(heading(L.now)) % 360} degrees (0 is +z, 90 is +x)`, "soft"));
     if (L.now && !L.now.moving) out.push(para("Link's position hasn't been seen to move on this map, so it may be old. Until it does, he isn't marked and the height isn't cut at his floor.", "warn"));
@@ -61,7 +73,7 @@ async function poll(first = false) {
   if (!L.on || L.busy) return;
   L.busy = true;
   try {
-    const wantProbe = window.LONGSHOT_MOD && !HOSTED && ((S.map && L.now) || ($("warpbox") && $("card").style.display !== "none"));
+    const wantProbe = window.LONGSHOT_MOD && !HOSTED && ((typeof document !== "undefined" && document.body && document.body.dataset && document.body.dataset.tab === "settings") || (S.map && L.now) || ($("warpbox") && $("card").style.display !== "none"));
     const j = await liveGet(wantProbe ? "/api/live?probe=1" : "/api/live");
     L.now = j.live ? j : null; L.why = j.why || "";
     if (j.live) {

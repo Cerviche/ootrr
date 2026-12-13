@@ -66,6 +66,7 @@ pub struct Api {
     paths: Mutex<OpenPaths>,
     warps: Warps,
     finder: Finder,
+    control_pid: Mutex<Option<u32>>,
     placing: Mutex<()>,
     recoloring: Mutex<()>,
     export_to: Option<PB>,
@@ -145,6 +146,7 @@ fn is_longshot_post(path: &str) -> bool {
             | "/api/teleport"
             | "/api/game/spawn"
             | "/api/spawn"
+            | "/api/live/control"
             | "/api/silver/game"
             | "/api/recolor/game"
             | "/api/placements/edit"
@@ -162,7 +164,7 @@ fn is_longshot_post(path: &str) -> bool {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), placing: Mutex::new(()), recoloring: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None) }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None) }
     }
 
     pub fn with_longshot_mod(mut self, dir: Option<PB>) -> Api {
@@ -563,9 +565,33 @@ impl Api {
     }
 
     fn found(&self, pid: Option<u32>) -> Option<Result<Row, String>> {
+        let cp: Option<u32> = {
+            let mut g: MutexGuard<Option<u32>> = lock(&self.control_pid);
+            match (*g, pid) {
+                (Some(c), Some(p)) if c == p => Some(c),
+                _ => {
+                    *g = None;
+                    None
+                }
+            }
+        };
         let (tools, pid): (&P, u32) = (self.tools.as_deref()?, pid?);
         let rows: Result<Vec<Row>, String> = self.finder.rows_for(tools, pid)?;
-        Some(rows.and_then(|r| warp::pick(&r, pid, &warp::manifest_of)))
+        Some(rows.and_then(|r| warp::pick_for(&r, pid, &warp::manifest_of, &warp::takeover_of, cp)))
+    }
+
+    fn set_control(&self, j: &Json) -> Hr<Json> {
+        let no = |m: &str| Fail::new(409, m);
+        if !(self.desktop && self.look) {
+            return Err(no("this program isn't looking for a running game"));
+        }
+        let pid: Option<u32> = match j.get("pid") {
+            None | Some(Json::Null) => None,
+            Some(Json::Int(n)) => Some(u32::try_from(*n).map_err(|_| Fail::bad("pid must be a positive integer"))?),
+            Some(_) => return Err(Fail::bad("pid must be an integer or null")),
+        };
+        *lock(&self.control_pid) = pid;
+        Ok(Json::obj().with("ok", true.into()).with("pid", pid.map(|p| Json::Int(i64::from(p))).unwrap_or(Json::Null)))
     }
 
     fn live_state(&self, probe: bool) -> Res<Json> {
@@ -797,7 +823,7 @@ impl Api {
             "/api/check" => Answer::json(&crate::search::card(&*self.names()?, p("name")?)),
             "/api/boxes" => Answer::json(&self.with(|s| s.lib.boxes())?),
             "/api/presets" => Answer::json(&seeds::presets_json()?),
-            p if p.starts_with("/api/live") && !self.look => Answer { open: true, ..Answer::json(&Json::obj().with("live", false.into()).with("why", "this program was told not to look for a running game".into())) },
+            p if p.starts_with("/api/live") && p != "/api/live/control" && !self.look => Answer { open: true, ..Answer::json(&Json::obj().with("live", false.into()).with("why", "this program was told not to look for a running game".into())) },
             "/api/live" if self.desktop => Answer { open: true, ..Answer::json(&self.live_state(probing(r))?) },
             "/api/warp" => {
                 let id: u64 = p("id")?.parse().map_err(|_| Fail::bad("id is not a number"))?;
@@ -1042,6 +1068,7 @@ impl Api {
             || r.path == "/api/teleport"
             || r.path == "/api/game/spawn"
             || r.path == "/api/spawn"
+            || r.path == "/api/live/control"
             || r.path == "/api/silver/game"
             || r.path == "/api/recolor/game")
             && r.head("origin") != Some(own_origin(r).as_str())
@@ -1233,6 +1260,7 @@ impl Api {
             }
             "/api/silver/game" => Answer::json(&self.silver_game(&j)?),
             "/api/recolor/game" => Answer::json(&self.recolor_game(&j)?),
+            "/api/live/control" => Answer::json(&self.set_control(&j)?),
             "/api/gs/save" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
                     return Err(Fail::deny("Gold Skulltula edits are accepted from this program's own page only"));
@@ -1263,7 +1291,7 @@ impl Api {
     pub fn answer(&self, r: &Req) -> Answer {
         let host: &str = r.head("host").unwrap_or("");
         let name: &str = host.rsplit_once(':').map(|h| h.0).unwrap_or(host);
-        let live: bool = r.path.starts_with("/api/live");
+        let live: bool = r.path.starts_with("/api/live") && r.path != "/api/live/control";
         let out: Hr<Answer> = if !HOSTS.contains(&name) {
             Err(Fail::deny("open this by 127.0.0.1"))
         } else if r.head("origin").is_some_and(|o| o != format!("http://{host}")) && !live {
@@ -1632,6 +1660,20 @@ mod tests {
         assert!(api_some.longshot_mod_on() && api_some.tools.is_some());
         let _ = std::fs::remove_dir_all(&d);
         std::fs::remove_dir_all(&e).unwrap();
+    }
+
+    #[test]
+    fn live_control_enforces_origin_stores_pid_and_clears_on_pid_change() {
+        let d: PB = tools_dir("ctrl");
+        let a: Api = Api::new(true, true).with_longshot_mod(Some(d.clone()));
+        let own: &str = "http://127.0.0.1:47822";
+        assert_eq!(a.answer(&rq("POST", "/api/live/control", &[("content-type", "application/json")], "{\"pid\":55}")).status, 403);
+        let res: Answer = a.answer(&rq("POST", "/api/live/control", &[("origin", own), ("content-type", "application/json")], "{\"pid\":55}"));
+        assert_eq!(res.status, 200);
+        assert_eq!(*lock(&a.control_pid), Some(55));
+        let _ = a.found(Some(99));
+        assert_eq!(*lock(&a.control_pid), None);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

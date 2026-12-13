@@ -260,12 +260,15 @@ function rcSetStatus(text, cls) {
 function rcUpdateConnBadge() {
   const dot = rcById("rc-dot");
   const info = rcById("rc-conn");
+  const ctlBtn = rcById("rc-control-btn");
   const badge = rcById("rc-actor-badge");
   const st = RC.liveInfo;
+  let needControl = false;
   if (st && st.live) {
     if (st.warp && st.warp.ok === false) {
       if (dot) dot.className = "rc-dot warn";
       if (info) info.textContent = `pid ${st.pid || "?"} · ${st.map || "?"} · ${st.warp.why || "not controllable"}`;
+      needControl = !!(st.pid && (typeof HOSTED === "undefined" || !HOSTED));
     } else {
       if (dot) dot.className = "rc-dot ok";
       if (info) info.textContent = `pid ${st.pid || "?"} · ${st.map || "?"}`;
@@ -273,6 +276,10 @@ function rcUpdateConnBadge() {
   } else {
     if (dot) dot.className = "rc-dot bad";
     if (info) info.textContent = (st && st.why) ? String(st.why) : "no running game connected";
+  }
+  if (ctlBtn) {
+    ctlBtn.style.display = needControl ? "" : "none";
+    ctlBtn.textContent = st && st.pid ? `Control pid ${st.pid}` : "Control this game";
   }
   if (badge) {
     badge.textContent = RC.doc ? `${rcNiceName(RC.doc.file)} [${RC.doc.key}]` : "no actor selected";
@@ -899,6 +906,17 @@ function rcInit() {
     if (RC.comparePreset && RC.comparePreset.name === name) RC.comparePreset = null;
     rcRenderPresets();
     rcSetStatus(`deleted preset '${name}'`, "ok");
+  });
+  rcById("rc-control-btn")?.addEventListener("click", async () => {
+    const pid = RC.liveInfo && RC.liveInfo.pid;
+    if (!pid) return;
+    try {
+      await rcApiJson("/api/live/control", { pid });
+      await rcPollLive();
+      rcSetStatus(`attached control to pid ${pid}`, "ok");
+    } catch (e) {
+      rcSetStatus(e.message || "control attach failed", "bad");
+    }
   });
 }
 
