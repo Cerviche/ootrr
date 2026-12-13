@@ -462,14 +462,7 @@ impl Finder {
         self.asked.load(Seq::SeqCst)
     }
 
-    pub fn rows_for(&self, tools: &P, pid: u32) -> Option<Result<Vec<Row>, String>> {
-        self.asked.fetch_add(1, Seq::SeqCst);
-        let mut c: MutexGuard<Cache> = lock(&self.cache);
-        if c.pid != Some(pid) {
-            c.pid = Some(pid);
-            c.out = None;
-            c.at = None;
-        }
+    fn refresh(&self, tools: &P, c: &mut Cache) {
         if !c.looking && c.at.is_none_or(|t| t.elapsed() >= STALE) {
             c.looking = true;
             let (cache, py): (Arc<Mutex<Cache>>, Vec<String>) = (Arc::clone(&self.cache), vec![PYTHON.to_string(), "-I".to_string(), attach_of(tools).to_string_lossy().into_owned(), "list".to_string(), "--json".to_string()]);
@@ -488,6 +481,24 @@ impl Finder {
                 c.looking = false;
             });
         }
+    }
+
+    pub fn rows_for(&self, tools: &P, pid: u32) -> Option<Result<Vec<Row>, String>> {
+        self.asked.fetch_add(1, Seq::SeqCst);
+        let mut c: MutexGuard<Cache> = lock(&self.cache);
+        if c.pid != Some(pid) {
+            c.pid = Some(pid);
+            c.out = None;
+            c.at = None;
+        }
+        self.refresh(tools, &mut c);
+        c.out.clone()
+    }
+
+    pub fn all_rows(&self, tools: &P) -> Option<Result<Vec<Row>, String>> {
+        self.asked.fetch_add(1, Seq::SeqCst);
+        let mut c: MutexGuard<Cache> = lock(&self.cache);
+        self.refresh(tools, &mut c);
         c.out.clone()
     }
 }

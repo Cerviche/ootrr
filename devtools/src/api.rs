@@ -594,6 +594,62 @@ impl Api {
         Ok(Json::obj().with("ok", true.into()).with("pid", pid.map(|p| Json::Int(i64::from(p))).unwrap_or(Json::Null)))
     }
 
+    fn select_live(&self, j: &Json) -> Hr<Json> {
+        let no = |m: &str| Fail::new(409, m);
+        if !(self.desktop && self.look) {
+            return Err(no("this program isn't looking for a running game"));
+        }
+        let pid: Option<u32> = match j.get("pid") {
+            None | Some(Json::Null) => None,
+            Some(Json::Int(n)) => Some(u32::try_from(*n).ok().filter(|v| *v > 0).ok_or_else(|| Fail::bad("pid must be a positive integer"))?),
+            Some(_) => return Err(Fail::bad("pid must be an integer or null")),
+        };
+        self.live()?.set_target_pid(pid);
+        {
+            let mut cp: MutexGuard<Option<u32>> = lock(&self.control_pid);
+            if *cp != pid {
+                *cp = None;
+            }
+        }
+        Ok(Json::obj().with("ok", true.into()).with("target_pid", pid.map(|p| Json::Int(i64::from(p))).unwrap_or(Json::Null)))
+    }
+
+    fn live_games(&self) -> Hr<Json> {
+        if !(self.desktop && self.look) {
+            return Ok(Json::obj().with("live", false.into()).with("games", Json::Arr(Vec::new())));
+        }
+        let (target_pid, attached_pid): (Option<u32>, Option<u32>) = {
+            let l: MutexGuard<'_, Live> = self.live()?;
+            (l.target_pid(), l.attached_pid())
+        };
+        let mut by_pid: std::collections::BTreeMap<u32, (String, bool, String)> = std::collections::BTreeMap::new();
+        for pid in ootrr_mem::game::list_pids() {
+            by_pid.insert(pid, (String::new(), false, String::new()));
+        }
+        if let Some(tools) = self.tools.as_deref() {
+            if let Some(Ok(rows)) = self.finder.all_rows(tools) {
+                for row in rows {
+                    let tk: bool = warp::takeover_of(&row.run);
+                    by_pid.insert(row.pid, (row.user, tk, row.pipe));
+                }
+            }
+        }
+        let games: Vec<Json> = by_pid
+            .into_iter()
+            .map(|(pid, (user, tk, pipe))| {
+                Json::obj()
+                    .with("pid", Json::Int(i64::from(pid)))
+                    .with("user", user.as_str().into())
+                    .with("takeover", tk.into())
+                    .with("pipe", pipe.as_str().into())
+            })
+            .collect();
+        Ok(Json::obj()
+            .with("target_pid", target_pid.map(|p| Json::Int(i64::from(p))).unwrap_or(Json::Null))
+            .with("attached_pid", attached_pid.map(|p| Json::Int(i64::from(p))).unwrap_or(Json::Null))
+            .with("games", Json::Arr(games)))
+    }
+
     fn live_state(&self, probe: bool) -> Res<Json> {
         let mut j: Json = self.live()?.state();
         self.add_warp(&mut j, probe);
@@ -823,8 +879,9 @@ impl Api {
             "/api/check" => Answer::json(&crate::search::card(&*self.names()?, p("name")?)),
             "/api/boxes" => Answer::json(&self.with(|s| s.lib.boxes())?),
             "/api/presets" => Answer::json(&seeds::presets_json()?),
-            p if p.starts_with("/api/live") && p != "/api/live/control" && !self.look => Answer { open: true, ..Answer::json(&Json::obj().with("live", false.into()).with("why", "this program was told not to look for a running game".into())) },
+            p if matches!(p, "/api/live" | "/api/live/seed" | "/api/live/save") && !self.look => Answer { open: true, ..Answer::json(&Json::obj().with("live", false.into()).with("why", "this program was told not to look for a running game".into())) },
             "/api/live" if self.desktop => Answer { open: true, ..Answer::json(&self.live_state(probing(r))?) },
+            "/api/live/games" => Answer::json(&self.live_games()?),
             "/api/warp" => {
                 let id: u64 = p("id")?.parse().map_err(|_| Fail::bad("id is not a number"))?;
                 Answer::json(&self.warps.json(id).ok_or_else(|| Fail::new(404, "no warp has that id (only the last few are kept)"))?)
@@ -1069,6 +1126,7 @@ impl Api {
             || r.path == "/api/game/spawn"
             || r.path == "/api/spawn"
             || r.path == "/api/live/control"
+            || r.path == "/api/live/select"
             || r.path == "/api/silver/game"
             || r.path == "/api/recolor/game")
             && r.head("origin") != Some(own_origin(r).as_str())
@@ -1261,6 +1319,7 @@ impl Api {
             "/api/silver/game" => Answer::json(&self.silver_game(&j)?),
             "/api/recolor/game" => Answer::json(&self.recolor_game(&j)?),
             "/api/live/control" => Answer::json(&self.set_control(&j)?),
+            "/api/live/select" => Answer::json(&self.select_live(&j)?),
             "/api/gs/save" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
                     return Err(Fail::deny("Gold Skulltula edits are accepted from this program's own page only"));
@@ -1291,7 +1350,7 @@ impl Api {
     pub fn answer(&self, r: &Req) -> Answer {
         let host: &str = r.head("host").unwrap_or("");
         let name: &str = host.rsplit_once(':').map(|h| h.0).unwrap_or(host);
-        let live: bool = r.path.starts_with("/api/live") && r.path != "/api/live/control";
+        let live: bool = matches!(r.path.as_str(), "/api/live" | "/api/live/seed" | "/api/live/save");
         let out: Hr<Answer> = if !HOSTS.contains(&name) {
             Err(Fail::deny("open this by 127.0.0.1"))
         } else if r.head("origin").is_some_and(|o| o != format!("http://{host}")) && !live {
@@ -2454,5 +2513,62 @@ mod tests {
                 .and_then(|d| d.get("heat")),
             Some(&Json::Int(7))
         );
+    }
+
+    #[test]
+    fn live_select_enforces_origin_updates_target_pid_and_resets_control_pid() {
+        let a: Api = Api::new(true, true);
+        let own: &str = "http://127.0.0.1:47822";
+        let ct: (&str, &str) = ("content-type", "application/json");
+        assert_eq!(a.answer(&rq("POST", "/api/live/select", &[ct], "{\"pid\":42}")).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/live/select", &[ct, ("origin", "https://evil.example")], "{\"pid\":42}")).status, 403);
+        assert_eq!(a.answer(&rq("OPTIONS", "/api/live/select", &[("origin", "https://evil.example")], "")).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/live/select", &[ct, ("origin", own)], "{\"pid\":0}")).status, 400);
+        assert_eq!(a.answer(&rq("POST", "/api/live/select", &[ct, ("origin", own)], "{\"pid\":\"bad\"}")).status, 400);
+
+        *lock(&a.control_pid) = Some(55);
+        let set_res: Answer = a.answer(&rq("POST", "/api/live/select", &[ct, ("origin", own)], "{\"pid\":99}"));
+        assert_eq!((set_res.status, set_res.open), (200, false));
+        let set_j: Json = ootrr_core::json::parse(&String::from_utf8(set_res.body).unwrap()).unwrap();
+        assert_eq!(set_j.get("ok"), Some(&Json::Bool(true)));
+        assert_eq!(set_j.get("target_pid"), Some(&Json::Int(99)));
+        assert_eq!(a.live().unwrap().target_pid(), Some(99));
+        assert_eq!(*lock(&a.control_pid), None);
+
+        *lock(&a.control_pid) = Some(99);
+        let same_res: Answer = a.answer(&rq("POST", "/api/live/select", &[ct, ("origin", own)], "{\"pid\":99}"));
+        assert_eq!(same_res.status, 200);
+        assert_eq!(*lock(&a.control_pid), Some(99));
+
+        let clr_res: Answer = a.answer(&rq("POST", "/api/live/select", &[ct, ("origin", own)], "{\"pid\":null}"));
+        assert_eq!(clr_res.status, 200);
+        let clr_j: Json = ootrr_core::json::parse(&String::from_utf8(clr_res.body).unwrap()).unwrap();
+        assert_eq!(clr_j.get("target_pid"), Some(&Json::Null));
+        assert_eq!(a.live().unwrap().target_pid(), None);
+        assert_eq!(*lock(&a.control_pid), None);
+
+        let no_look: Api = Api::new(false, false);
+        assert_eq!(no_look.answer(&rq("POST", "/api/live/select", &[ct, ("origin", own)], "{\"pid\":12}")).status, 409);
+    }
+
+    #[test]
+    fn live_games_enforces_same_origin_and_respects_look_flag() {
+        let a: Api = Api::new(true, true);
+        let own: &str = "http://127.0.0.1:47822";
+        assert_eq!(a.answer(&rq("GET", "/api/live/games", &[("origin", "https://evil.example")], "")).status, 403);
+        assert_eq!(a.answer(&rq("OPTIONS", "/api/live/games", &[("origin", "https://evil.example")], "")).status, 403);
+
+        let off: Api = Api::new(false, false);
+        let r_off: Answer = off.answer(&rq("GET", "/api/live/games", &[("origin", own)], ""));
+        assert_eq!((r_off.status, r_off.open), (200, false));
+        let j_off: Json = ootrr_core::json::parse(&String::from_utf8(r_off.body).unwrap()).unwrap();
+        assert_eq!(j_off.get("live"), Some(&Json::Bool(false)));
+        assert_eq!(j_off.get("games").and_then(Json::as_arr).map(<[Json]>::len), Some(0));
+
+        let r_on: Answer = a.answer(&rq("GET", "/api/live/games", &[("origin", own)], ""));
+        assert_eq!((r_on.status, r_on.open), (200, false));
+        let j_on: Json = ootrr_core::json::parse(&String::from_utf8(r_on.body).unwrap()).unwrap();
+        assert!(j_on.get("games").and_then(Json::as_arr).is_some());
+        assert_eq!(j_on.get("target_pid"), Some(&Json::Null));
     }
 }

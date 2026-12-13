@@ -126,6 +126,22 @@ impl Live {
         Ok(Live { reader: Reader::new(), looked: None, exe: None, seed: None, chosen: None, watch: None, root: None, save: None, track: Track::new(targets::all()?), table: load::load()?, polls: 0, moving: Moving::default() })
     }
 
+    pub fn target_pid(&self) -> Option<u32> {
+        self.reader.target_pid()
+    }
+
+    pub fn set_target_pid(&mut self, pid: Option<u32>) {
+        self.reader.set_target_pid(pid);
+    }
+
+    pub fn attached_pid(&self) -> Option<u32> {
+        self.reader.attached()
+    }
+
+    fn target_json(&self) -> Json {
+        self.reader.target_pid().map(|p| Json::Int(i64::from(p))).unwrap_or(Json::Null)
+    }
+
     fn look(&mut self, now: Instant, exe: Option<PB>, saves: &dyn Fn(&P) -> Option<PB>) {
         let moved: bool = exe != self.exe;
         if !moved && self.looked.is_some_and(|t| now.saturating_duration_since(t) < LOOK) {
@@ -180,6 +196,7 @@ impl Live {
         Json::obj()
             .with("live", true.into())
             .with("pid", pid.map(|p| Json::Int(p as i64)).unwrap_or(Json::Null))
+            .with("target_pid", self.target_json())
             .with("map", map.into())
             .with("child", child.map(Json::Bool).unwrap_or(Json::Null))
             .with("pos", nums(pos))
@@ -205,7 +222,7 @@ impl Live {
         let pid: Option<u32> = self.reader.attached();
         let out: Json = match self.answer(now, pid, place) {
             Ok(j) => j,
-            Err(e) => return Json::obj().with("live", false.into()).with("why", e.to_string().into()),
+            Err(e) => return Json::obj().with("live", false.into()).with("target_pid", self.target_json()).with("why", e.to_string().into()),
         };
         match self.reader.poll(now) {
             Ok(s) => {
@@ -352,5 +369,16 @@ mod tests {
         let l: Live = Live::new().unwrap();
         assert!(l.seed().get("why").is_some());
         assert!(l.save().get("why").is_some());
+    }
+
+    #[test]
+    fn target_pid_is_stored_and_reported_in_told() {
+        let p: Place = Place { map: "A".into(), child: None, pos: Some([1.0, 2.0, 3.0]), yaw: None };
+        let mut l: Live = Live::new().unwrap();
+        assert_eq!(l.target_pid(), None);
+        assert!(matches!(l.told(p.clone(), Some(77), false).get("target_pid"), Some(Json::Null)));
+        l.set_target_pid(Some(4242));
+        assert_eq!(l.target_pid(), Some(4242));
+        assert_eq!(l.told(p, Some(4242), false).get("target_pid").and_then(Json::as_i64), Some(4242));
     }
 }
