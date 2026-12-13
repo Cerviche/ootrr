@@ -450,3 +450,147 @@ test("svInspector renders yaw (rad) label for switch yaw input", () => {
   ctx.svInspector(box);
   assert.equal(texts.includes("yaw (rad)"), true);
 });
+
+test("svBadge returns empty string before map load and room count once loaded", () => {
+  const badge = {
+    textContent: "old",
+    className: "",
+    classList: {
+      toggle(cls, force) {
+        const set = new Set(String(badge.className || "").split(/\s+/).filter(Boolean));
+        const next = force === undefined ? !set.has(cls) : !!force;
+        if (next) set.add(cls); else set.delete(cls);
+        badge.className = Array.from(set).join(" ");
+      }
+    }
+  };
+  const ctx = loadSilver({
+    $: id => (id === "sv-badge" ? badge : null)
+  });
+
+  ctx.SV.mapName = "";
+  ctx.SV.rooms = {};
+  ctx.SV.editing = false;
+  ctx.svBadge();
+  assert.equal(badge.textContent, "");
+  assert.equal(badge.className, "");
+
+  ctx.SV.mapName = "KokiriForest_Child";
+  ctx.SV.rooms = {
+    "KokiriForest_Child/a": baseRec(),
+    "KokiriForest_Child/b": baseRec()
+  };
+  ctx.svBadge();
+  assert.equal(badge.textContent, "2");
+
+  ctx.SV.editing = true;
+  ctx.svBadge();
+  assert.equal(badge.textContent, "EDIT");
+  assert.equal(badge.className, "live");
+});
+
+test("svHeader toggles #sv-help with Sources Reads/Writes text", () => {
+  const byId = new Map();
+  const mkNode = (tag, props, ...kids) => {
+    const listeners = {};
+    let ownText = "";
+    const node = {
+      tagName: String(tag).toUpperCase(),
+      id: "",
+      className: "",
+      title: "",
+      type: "",
+      value: "",
+      scrollTop: 0,
+      children: [],
+      dataset: {},
+      style: {},
+      classList: {
+        toggle(cls, force) {
+          const set = new Set(String(node.className || "").split(/\s+/).filter(Boolean));
+          const next = force === undefined ? !set.has(cls) : !!force;
+          if (next) set.add(cls); else set.delete(cls);
+          node.className = Array.from(set).join(" ");
+        }
+      },
+      addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
+      click() { for (const fn of listeners.click || []) fn({ target: node }); },
+      contains() { return false; },
+      append(...args) {
+        for (const a of args) {
+          if (a !== null && a !== undefined && a !== false) node.children.push(a);
+        }
+      },
+      replaceChildren(...args) {
+        for (const c of node.children) removeIds(c);
+        node.children = [];
+        ownText = "";
+        node.append(...args);
+      }
+    };
+    const removeIds = cur => {
+      if (!cur || typeof cur !== "object") return;
+      if (cur.id && byId.get(cur.id) === cur) byId.delete(cur.id);
+      for (const ch of cur.children || []) removeIds(ch);
+    };
+    Object.defineProperty(node, "textContent", {
+      enumerable: true,
+      get() {
+        return node.children.length
+          ? ownText + node.children.map(c => (typeof c === "string" ? c : c.textContent || "")).join("")
+          : ownText;
+      },
+      set(v) {
+        for (const c of node.children) removeIds(c);
+        node.children = [];
+        ownText = v === null || v === undefined ? "" : String(v);
+      }
+    });
+    if (props) Object.assign(node, props);
+    if (node.id) byId.set(node.id, node);
+    if (kids.length) node.append(...kids);
+    return node;
+  };
+  mkNode("button", { id: "sv-btn" });
+  mkNode("span", { id: "sv-badge" });
+  const panel = mkNode("div", { id: "sv-panel" });
+
+  const ctx = loadSilver({
+    $: id => byId.get(id) || null,
+    el: mkNode,
+    document: { activeElement: null, body: { dataset: { tab: "map" } } }
+  });
+
+  ctx.SV.open = true;
+  ctx.SV.mapName = "";
+  ctx.svShow();
+
+  let helpBtn = byId.get("sv-help-btn");
+  assert.ok(helpBtn);
+  assert.equal(helpBtn.textContent, "?");
+  assert.equal(helpBtn.className, "gs-help-btn");
+  assert.equal(
+    helpBtn.title,
+    "Reads from: RomFS, <longshot_mod>/data/{silver_rupee_rooms,gates}.json (+ live Longshot via ls4ctl.py); Writes to: <longshot_mod>/data/{silver_rupee_rooms,gates}.json"
+  );
+  assert.equal(byId.get("sv-help"), undefined);
+
+  helpBtn.click();
+  assert.equal(ctx.SV.helpOpen, true);
+  helpBtn = byId.get("sv-help-btn");
+  const helpBox = byId.get("sv-help");
+  assert.ok(helpBox);
+  assert.equal(helpBox.className, "gs-help");
+  assert.equal(helpBtn.className.split(/\s+/).includes("on"), true);
+  assert.equal(helpBox.children[0].tagName, "H4");
+  assert.equal(helpBox.children[0].textContent, "Sources");
+  assert.match(helpBox.textContent, /Reads from: RomFS, <longshot_mod>\/data\/\{silver_rupee_rooms,gates\}\.json \(\+ live Longshot via ls4ctl\.py\)/);
+  assert.match(helpBox.textContent, /Writes to: <longshot_mod>\/data\/\{silver_rupee_rooms,gates\}\.json/);
+
+  helpBtn.click();
+  assert.equal(ctx.SV.helpOpen, false);
+  helpBtn = byId.get("sv-help-btn");
+  assert.equal(helpBtn.className, "gs-help-btn");
+  assert.equal(byId.get("sv-help"), undefined);
+  assert.equal(panel.children.some(c => c && c.id === "sv-help"), false);
+});
