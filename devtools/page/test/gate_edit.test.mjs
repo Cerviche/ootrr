@@ -97,6 +97,34 @@ function createFakeDom() {
         }
         return !ev.defaultPrevented;
       },
+      click() { node.dispatchEvent({ type: "click" }); },
+      contains(other) {
+        let cur = other;
+        while (cur) {
+          if (cur === node) return true;
+          cur = cur.parentNode;
+        }
+        return false;
+      },
+      querySelectorAll(sel) {
+        const out = [];
+        const walk = cur => {
+          for (const ch of cur.children || []) {
+            if (sel.startsWith(".") && String(ch.className || "").split(/\s+/).includes(sel.slice(1))) out.push(ch);
+            else if (sel.startsWith("#") && ch.id === sel.slice(1)) out.push(ch);
+            walk(ch);
+          }
+        };
+        walk(node);
+        return out;
+      },
+      remove() {
+        if (!node.parentNode) return;
+        const prev = node.parentNode.children;
+        const idx = prev.indexOf(node);
+        if (idx >= 0) prev.splice(idx, 1);
+        node.parentNode = null;
+      },
       append(...args) {
         for (const a of args) {
           if (a === null || a === undefined || a === false) continue;
@@ -195,7 +223,8 @@ function createFakeDom() {
     mkEl("pre", { id: "em-export-out" }),
     mkEl("span", { id: "em-export-state" }),
   );
-  root.append(gl, emBtn, emPanel);
+  const svPanel = mkEl("div", { id: "sv-panel" }, mkEl("div", { id: "sv-gates" }));
+  root.append(gl, emBtn, emPanel, svPanel);
 
   function findById(node, id) {
     if (node.id === id) return node;
@@ -241,7 +270,7 @@ function createFakeDom() {
   };
 }
 
-function loadApp(mockFetch) {
+function loadApp(mockFetch, extra) {
   const dom = createFakeDom();
   const frameObj = { w: 800, h: 600, e: [0, 50, 0], f: [0, -1, 0], r: [1, 0, 0], u: [0, 0, 1], ax: 5, k: 5 };
   const add = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
@@ -302,6 +331,7 @@ function loadApp(mockFetch) {
     svClose: () => {},
     cpButtons: () => {},
     fetch: mockFetch || (async () => ({ ok: true, status: 200, json: async () => ({}) })),
+    ...(extra || {}),
   };
 
   vm.createContext(sandbox);
@@ -314,6 +344,7 @@ function loadApp(mockFetch) {
     sandbox
   );
   sandbox._dom = dom;
+  sandbox._frame = frameObj;
   sandbox._project = p => project(frameObj, p);
   return sandbox;
 }
@@ -337,18 +368,21 @@ function makeServer(init) {
     delete c._rev;
     return c;
   };
-  const gateRows = map => Object.entries(state.gates)
-    .filter(([, g]) => g.barrier && g.barrier.map === map)
-    .map(([id, g]) => ({
-      id,
-      name: g.barrier.name ?? null,
-      walls: g.barrier.walls || [],
-      zone: g.barrier.zone || null,
-      held: g.barrier.held ?? null,
-      spot: g.barrier.spot ?? null,
-      watches: (g.watches || []).map(w => (typeof w === "string" ? w : w.placement)),
-      opens: g.opens ?? null,
-    }));
+  const gateRows = map => {
+    const base = map.replace(/_(Adult|Child).*$/, "");
+    return Object.entries(state.gates)
+      .filter(([, g]) => (g.barrier ? g.barrier.map === map : (g.map === map || g.map === base)))
+      .map(([id, g]) => ({
+        id,
+        name: (g.barrier && g.barrier.name) ?? g.name ?? null,
+        walls: (g.barrier && g.barrier.walls) || g.walls || [],
+        zone: (g.barrier && g.barrier.zone) || null,
+        held: (g.barrier && g.barrier.held) ?? null,
+        spot: (g.barrier && g.barrier.spot) ?? null,
+        watches: (g.watches || []).map(w => (typeof w === "string" ? w : w.placement)),
+        opens: g.opens ?? null,
+      }));
+  };
 
   const fetch = async (url, opts) => {
     const method = (opts && opts.method) || "GET";
@@ -428,6 +462,13 @@ function makeServer(init) {
         rec._rev = `gr${++state.gRev}`;
         state.gVer += 1;
         return { ok: true, status: 200, json: async () => ({ id: body.id, version: `gv${state.gVer}`, rev: rec._rev, record: stripRev(rec), changed: true }) };
+      }
+      if (body.op === "delete") {
+        const rec = state.gates[body.id];
+        if (!rec) return { ok: false, status: 404, json: async () => ({ error: `gate ${body.id} missing` }) };
+        delete state.gates[body.id];
+        state.gVer += 1;
+        return { ok: true, status: 200, json: async () => ({ id: body.id, version: `gv${state.gVer}`, rev: null, record: null, changed: true, text: JSON.stringify(stripRev(rec)) }) };
       }
     }
 
@@ -888,4 +929,235 @@ test("8. Ctrl+Z respects drag/aim/new-gate guards, cancels GED.add/GED.mg before
   );
   assert.equal("always" in ctx.EM.baseRows[0], false);
   assert.equal(ctx.EM.baseRows[0].origin, "generated");
+});
+
+test("9. window.openMapGate switches to Map, closes SV/GS, opens Enemies, loads gates, and selects gateId", async () => {
+  const srv = makeServer({
+    placements: [
+      { id: "p1", kind: "Enemy_Keese", origin: "hand", pos: [0, 0, 0], rot_y: 0, age: "child", room: 0 },
+    ],
+    gates: {
+      "extra/gate_01": {
+        map: "KokiriForest",
+        watches: [],
+        barrier: { name: "Gate One", map: "KokiriForest_Child", walls: [[[0, 0, 0], [4, 0, 0]]], held: false },
+      },
+      "extra/gate_02": {
+        map: "KokiriForest",
+        watches: [],
+        barrier: { name: "Gate Two", map: "KokiriForest_Child", walls: [[[6, 0, 0], [8, 0, 0]]], held: true },
+      },
+    },
+  });
+  let tab = "data";
+  let tabOpts = null;
+  let svOpen = true;
+  let gsOpen = true;
+  let loadedMap = "";
+  const ctx = loadApp(srv.fetch, {
+    S: {
+      map: { name: "LostWoods" },
+      maps: [
+        { name: "KokiriForest_Child", age: "child", area: "Kokiri Forest" },
+        { name: "LostWoods", age: "child", area: "Lost Woods" },
+      ],
+      look: { boxes: false },
+    },
+    DevTools: {
+      switchTab(next, opts) { tab = next; tabOpts = opts; },
+    },
+    loadMap: async name => {
+      loadedMap = name;
+      ctx.S.map = { name };
+    },
+    svClose: () => { svOpen = false; },
+    gsClose: () => { gsOpen = false; },
+  });
+  assert.equal(typeof ctx._dom.windowObj.openMapGate, "function");
+
+  await ctx._dom.windowObj.openMapGate("KokiriForest", "extra/gate_02");
+  assert.equal(tab, "map");
+  assert.deepEqual(JSON.parse(JSON.stringify(tabOpts)), { push: true });
+  assert.equal(loadedMap, "KokiriForest_Child");
+  assert.equal(svOpen, false);
+  assert.equal(gsOpen, false);
+  assert.equal(ctx.EM.open, true);
+  assert.equal(ctx.EM.gshow, true);
+  assert.equal(ctx.EM.name, "KokiriForest_Child");
+  assert.equal(ctx.EM.gsel, "extra/gate_02");
+  assert.equal(ctx.GED.mode, "enemies");
+  assert.equal(ctx.GED.host, ctx.$("em-panel"));
+
+  const items = ctx.$("ged-list").querySelectorAll(".ged-item");
+  assert.deepEqual(items.map(x => x.title), ["extra/gate_01", "extra/gate_02"]);
+  assert.equal(items[0].className.split(/\s+/).includes("on"), false);
+  assert.equal(items[1].className.split(/\s+/).includes("on"), true);
+  assert.equal(ctx.$("ged-name").value, "Gate Two");
+  assert.ok(ctx.$("ged-mg"));
+});
+
+test("10. drawEnemyDots and emPickGate in silver mode draw and pick gates without drawing enemy dots", () => {
+  const srv = makeServer({
+    placements: [
+      { id: "p1", kind: "Enemy_Keese", origin: "hand", pos: [8, 0, 8], rot_y: 0, age: "child", room: 0 },
+    ],
+    gates: {
+      "extra/gate_01": {
+        map: "KokiriForest",
+        watches: [],
+        barrier: {
+          name: "Gate One",
+          map: "KokiriForest_Child",
+          walls: [[[0, 0, -4], [4, 0, -4]]],
+          held: false,
+          zone: { center: [2, 0, -2], half: [1, 1], height: 8, yaw: 0 },
+        },
+      },
+    },
+  });
+  const ctx = loadApp(srv.fetch);
+  seedGateState(ctx, srv);
+  ctx.EM.open = false;
+  ctx.EM.gshow = false;
+  ctx.SV = { open: true };
+  ctx.gedMount(ctx.$("sv-gates"), { mode: "silver" });
+
+  const arcs = [];
+  const texts = [];
+  let lineMoves = 0;
+  const gSpy = {
+    globalAlpha: 1,
+    strokeStyle: "",
+    fillStyle: "",
+    lineWidth: 1,
+    font: "",
+    textAlign: "",
+    textBaseline: "",
+    setLineDash() {},
+    beginPath() {},
+    closePath() {},
+    moveTo() { lineMoves++; },
+    lineTo() {},
+    rect() {},
+    arc(x, y, r) { arcs.push([Math.round(x), Math.round(y), r]); },
+    stroke() {},
+    fill() {},
+    strokeText(t, x, y) { texts.push({ t, x, y }); },
+    fillText() {},
+  };
+
+  ctx.drawEnemyDots(ctx._frame, gSpy);
+  assert.ok(lineMoves > 0);
+  assert.equal(texts.some(x => x.t === "gate_01"), true);
+
+  const enemyPt = ctx._project([8, 0, 8]);
+  assert.equal(arcs.some(([x, y]) => Math.hypot(x - enemyPt[0], y - enemyPt[1]) < 2), false);
+  assert.equal(ctx.emPick(enemyPt[0], enemyPt[1]), null);
+
+  const gatePt = ctx._project([2, 2, -4]);
+  const picked = ctx.emPickGate(gatePt[0], gatePt[1]);
+  assert.ok(picked);
+  assert.equal(picked.id, "extra/gate_01");
+
+  ctx._dom.gl.dispatchEvent({ type: "pointerdown", button: 0, clientX: gatePt[0], clientY: gatePt[1] });
+  ctx._dom.gl.dispatchEvent({ type: "pointerup", button: 0, clientX: gatePt[0], clientY: gatePt[1] });
+  assert.equal(ctx.EM.gsel, "extra/gate_01");
+  assert.equal(ctx.EM.open, false);
+
+  ctx.SV.open = false;
+  texts.length = 0;
+  lineMoves = 0;
+  ctx.drawEnemyDots(ctx._frame, gSpy);
+  assert.equal(lineMoves, 0);
+  assert.equal(texts.length, 0);
+  assert.equal(ctx.emPickGate(gatePt[0], gatePt[1]), null);
+});
+
+test("11. Ctrl+Z in silver mode undoes gate edits cleanly and refuses non-gate undo steps", async () => {
+  const srv = makeServer({
+    placements: [
+      { id: "p1", kind: "Enemy_Keese", origin: "hand", gate: "extra/gate_01", pos: [0, 0, 0], rot_y: 0, age: "child", room: 0 },
+    ],
+    gates: {
+      "extra/gate_01": {
+        map: "KokiriForest",
+        watches: [{ placement: "p1", reads: ["Dead", "Logic_Alive"], counted: true }],
+        barrier: { name: "Old Name", map: "KokiriForest_Child", walls: [[[0, 0, 0], [4, 0, 0]]], held: true },
+      },
+    },
+  });
+  const svState = { open: true, said: null };
+  const ctx = loadApp(srv.fetch, {
+    SV: svState,
+    svSay(text, bad) { svState.said = text ? { text, bad: !!bad } : null; },
+  });
+  seedGateState(ctx, srv);
+  ctx.EM.open = false;
+  ctx.gedMount(ctx.$("sv-gates"), { mode: "silver" });
+  ctx.EM.gsel = "extra/gate_01";
+  ctx.gedRefresh();
+
+  ctx.$("ged-name").value = "New Silver Name";
+  ctx.$("ged-name-save").click();
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(ctx.UNDO.steps.length, 1);
+  assert.equal(srv.state.gates["extra/gate_01"].barrier.name, "New Silver Name");
+
+  ctx._dom.windowObj.dispatchEvent({ type: "keydown", ctrlKey: true, key: "z" });
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(ctx.UNDO.steps.length, 0);
+  assert.equal(srv.state.gates["extra/gate_01"].barrier.name, "Old Name");
+  assert.equal(ctx.EM.gates[0].name, "Old Name");
+  assert.equal(ctx.$("ged-name").value, "Old Name");
+  assert.equal(ctx.$("ged-msg").textContent, "Undone: renamed gate to New Silver Name.");
+  assert.equal(svState.said.text, "Undone: renamed gate to New Silver Name.");
+  assert.equal(ctx.EM.open, false);
+  assert.equal(ctx.$("em-panel").className, "");
+
+  ctx.GED.add = { id: "extra/gate_01", p1: [0, 0, 0] };
+  ctx.$("ged-name").value = "Second Name";
+  ctx.$("ged-name-save").click();
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(ctx.UNDO.steps.length, 1);
+  ctx._dom.windowObj.dispatchEvent({ type: "keydown", ctrlKey: true, key: "z" });
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(ctx.GED.add, null);
+  assert.equal(ctx.UNDO.steps.length, 0);
+  assert.equal(srv.state.gates["extra/gate_01"].barrier.name, "Old Name");
+
+  ctx.undoPush("moved Enemy_Keese", [
+    { kind: "placement", map: "KokiriForest", id: "p1", before: { pos: [0, 0, 0] }, after: { pos: [5, 0, 5] }, rev: "pr1" },
+  ]);
+  const callsBefore = srv.state.calls.length;
+  const placementsBefore = JSON.stringify(srv.state.placements);
+  ctx._dom.windowObj.dispatchEvent({ type: "keydown", ctrlKey: true, key: "z" });
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(srv.state.calls.length, callsBefore);
+  assert.equal(JSON.stringify(srv.state.placements), placementsBefore);
+  assert.equal(ctx.UNDO.steps.length, 1);
+  assert.equal(svState.said.bad, true);
+  assert.match(svState.said.text, /Open Enemies to undo it/);
+  assert.match(ctx.$("ged-msg").textContent, /Open Enemies to undo it/);
+  assert.equal(ctx.EM.open, false);
+  assert.equal(ctx.$("em-panel").className, "");
+
+  ctx.UNDO.steps.pop();
+  ctx.undoPush("deleted gate gate_01 and cleared 1 guard", [
+    { kind: "placement", map: "KokiriForest", id: "p1", before: { gate: "extra/gate_01" }, after: {}, rev: "pr1" },
+    { kind: "gate", map: "KokiriForest", id: "extra/gate_01", before: { barrier: { name: "Old Name" } }, after: null },
+  ]);
+  ctx._dom.windowObj.dispatchEvent({ type: "keydown", ctrlKey: true, key: "z" });
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(srv.state.calls.length, callsBefore);
+  assert.equal(ctx.UNDO.steps.length, 1);
+  assert.equal(svState.said.bad, true);
+
+  ctx.UNDO.steps.pop();
+  ctx.EM.name = "";
+  ctx.EM.open = true;
+  ctx.undoSync(
+    { kind: "placement", map: "KokiriForest", id: "p1", before: { pos: [0, 0, 0] } },
+    { record: { id: "p1", kind: "Enemy_Keese", origin: "hand", pos: [1, 0, 2], rot_y: 0, age: "child", room: 0 } }
+  );
+  assert.deepEqual(Array.from(ctx.EM.baseRows[0].pos), [1, 0, 2]);
 });

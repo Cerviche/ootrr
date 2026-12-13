@@ -5,8 +5,10 @@ const UNDO_API = {
   gate: { list: "/api/gates", edit: "/api/gates/edit", noun: "gate", rows: j => Object.entries(j.gates) },
 };
 const undoCopy = v => (v === null || v === undefined ? null : JSON.parse(JSON.stringify(v)));
-const undoBase = n => n.replace(/_(Adult|Child).*$/, "");
+const undoBase = n => (n || "").replace(/_(Adult|Child).*$/, "");
 const undoLabel = n => (n === 1 ? "1 edit" : `${n} edits`);
+const undoMapName = () => (typeof EM !== "undefined" && EM && EM.name) || (typeof S !== "undefined" && S && S.map && S.map.name) || "";
+const undoOnlyGates = step => !!step && !step.batch && Array.isArray(step.recs) && step.recs.length > 0 && step.recs.every(r => r && r.kind === "gate");
 
 function undoPush(label, recs) {
   if (!recs.length) return;
@@ -75,9 +77,32 @@ function undoBody(r, seen) {
   return { op: "update", id: r.id, version, rev: s.revs[r.id], record: undoCopy(r.before), unset };
 }
 
+function undoMsg(text, bad) {
+  if (typeof EM !== "undefined" && EM.open) {
+    if (typeof emSay === "function" && (typeof $ !== "function" || $("em-place"))) emSay(text, bad);
+    else EM.said = text ? { text, bad: !!bad } : null;
+    return;
+  }
+  if (typeof GED !== "undefined") GED.msg = text;
+  if (typeof SV !== "undefined" && SV.open) {
+    if (typeof svSay === "function") svSay(text, bad);
+    else SV.said = text ? { text, bad: !!bad } : null;
+  }
+}
+
+function undoFinish() {
+  if (typeof EM !== "undefined" && EM.open) {
+    if (typeof emShow === "function") emShow();
+    if (typeof emInfo === "function") emInfo();
+  }
+  if (typeof gedRefresh === "function") gedRefresh();
+  if (typeof touch === "function") touch();
+}
+
 function undoSync(r, j) {
   if (r.kind === "placement") {
-    if (EM.name && undoBase(EM.name) === r.map) {
+    const mapName = undoMapName();
+    if (typeof EM !== "undefined" && mapName && undoBase(mapName) === r.map) {
       if (r.before === null) EM.baseRows = EM.baseRows.filter(x => x.id !== r.id);
       else {
         const row = emRec(j.record), at = EM.baseRows.findIndex(x => x.id === r.id);
@@ -87,29 +112,41 @@ function undoSync(r, j) {
     }
     return;
   }
-  gedSync(r, j);
+  if (typeof gedSync === "function") gedSync(r, j);
+  if (typeof gedRefresh === "function") gedRefresh();
 }
 
 async function undoRun() {
   if (UNDO.busy) return;
-  if (!UNDO.steps.length) { emSay("Nothing to undo."); return; }
+  if (!UNDO.steps.length) { undoMsg("Nothing to undo."); undoFinish(); return; }
+  const step = UNDO.steps[UNDO.steps.length - 1];
+  const emOpen = typeof EM !== "undefined" && !!EM.open;
+  if (!emOpen && !undoOnlyGates(step)) {
+    undoMsg(`Not undone: "${step.label}" changes enemy placements. Open Enemies to undo it.`, true);
+    undoFinish();
+    return;
+  }
   UNDO.busy = true;
-  const step = UNDO.steps[UNDO.steps.length - 1], todo = step.recs.slice().reverse();
+  const todo = step.recs.slice().reverse();
   let done = 0;
   if (step.batch) {
     try {
       await undoBatchRun(step);
       UNDO.steps.pop();
-      emSay(`Undone: ${step.label}.`);
+      undoMsg(`Undone: ${step.label}.`);
     } catch (e) {
-      emSay(`Not undone, nothing was changed: ${e.message}. The edit stays in the list.`, true);
+      undoMsg(`Not undone, nothing was changed: ${e.message}. The edit stays in the list.`, true);
     }
-    UNDO.busy = false; emShow(); emInfo(); touch();
+    UNDO.busy = false; undoFinish();
     return;
   }
   try {
     const seen = await undoRead(todo), why = undoCheck(todo, seen);
-    if (why) { emSay(`Not undone, nothing was changed: ${why}. The edit stays in the list.`, true); UNDO.busy = false; return; }
+    if (why) {
+      undoMsg(`Not undone, nothing was changed: ${why}. The edit stays in the list.`, true);
+      UNDO.busy = false; undoFinish();
+      return;
+    }
     for (const r of todo) {
       const j = await post(UNDO_API[r.kind].edit, undoBody(r, seen));
       done++;
@@ -118,16 +155,16 @@ async function undoRun() {
       undoSync(r, j);
     }
     UNDO.steps.pop();
-    emSay(`Undone: ${step.label}.`);
+    undoMsg(`Undone: ${step.label}.`);
   } catch (e) {
     if (done) {
       step.recs = todo.slice(done).reverse();
-      emSay(`Only part of "${step.label}" was undone (${done} of ${todo.length} records): ${e.message}`, true);
+      undoMsg(`Only part of "${step.label}" was undone (${done} of ${todo.length} records): ${e.message}`, true);
     } else {
-      emSay(`Not undone, nothing was changed: ${e.message}`, true);
+      undoMsg(`Not undone, nothing was changed: ${e.message}`, true);
     }
   }
-  UNDO.busy = false; emShow(); emInfo(); touch();
+  UNDO.busy = false; undoFinish();
 }
 
 window.addEventListener("keydown", e => {
@@ -135,7 +172,9 @@ window.addEventListener("keydown", e => {
   const t = e.target || {};
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || "") || t.isContentEditable) return;
   const ged = typeof GED !== "undefined" ? GED : null;
-  if (!EM.open || UNDO.busy || EM.busy || (typeof MV !== "undefined" && MV.drag) || (typeof emAim !== "undefined" && emAim) || (ged && (ged.busy || ged.drag || ged.nw))) return;
+  const emOpen = typeof EM !== "undefined" && !!EM.open;
+  const emBusy = typeof EM !== "undefined" && !!EM.busy;
+  if (!(emOpen || (typeof gedActive === "function" && gedActive())) || UNDO.busy || emBusy || (typeof MV !== "undefined" && MV.drag) || (typeof emAim !== "undefined" && emAim) || (ged && (ged.busy || ged.drag || ged.nw))) return;
   e.preventDefault();
   if (ged && (ged.add || ged.mg) && typeof gedCancelTools === "function") gedCancelTools();
   undoRun();
