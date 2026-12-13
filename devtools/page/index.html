@@ -226,6 +226,9 @@ button.dt-linkbtn:hover { background: #2d4c73; }
 #logic-win .lw-pending { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 5px 7px; border: 1px solid var(--warn); border-radius: 5px; background: #2d2412; font-size: 12px; }
 #logic-win .lw-pending button { font-size: 11px; padding: 1px 7px; }
 #sv-btn.on { background: #7ce8ff; border-color: #7ce8ff; color: #061820; font-weight: 600; }
+#edmode-wrap { display: inline-flex; gap: 4px; align-items: center; }
+#edmode-btn.on { background: #3ddc84; border-color: #3ddc84; color: #051c0f; font-weight: 600; }
+#edmode-select { font-size: 12px; }
 #sv-badge { font-variant-numeric: tabular-nums; }
 #sv-badge.live { color: #1a1400; background: #ffbe3b; padding: 0 4px; border-radius: 3px; }
 #sv-panel { display: none; width: 490px; flex: none; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 10px; }
@@ -1155,6 +1158,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       <button id="gs-btn" style="display:none" title="Gold Skulltula pool editor: add custom spots to each area's pool, test them in game and save them to gs_positions.json">GS <span id="gs-badge"></span></button>
       <button id="lw-btn" title="Floating logic rules editor for whatever you select on the map">Rules</button>
       <button id="sv-btn" style="display:none" title="Silver rupee room editor: capture 5 rupee spots and timer switch via Longshot 4 and save to silver_rupee_rooms.json">SR <span id="sv-badge"></span></button>
+      <span id="edmode-wrap" style="display:none"><button id="edmode-btn" title="Toggle live in-game Editor Mode across Enemies, Gates, Gold Skulltulas, and Silver Rupees">Editor Mode</button><select id="edmode-select" aria-label="Editor render mode" title="In-game preview render mode"><option value="bbox">Bounding Box</option><option value="static">Static Model</option><option value="actor">Actual Actor</option></select></span>
       <button id="unc-btn" title="Show uncovered item-delivering actors on this map">Uncovered <span id="unc-badge"></span></button>
       <span id="map-ver-cnt" class="dt-pill dim" style="display:none" title="Verified active catalog checks on this map"></span>
       <span id="notebox" style="display:none"><button data-pop="pop-notes" id="notesum">Notes (0)</button></span>
@@ -1504,6 +1508,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 <script src="data.js"></script>
 <script src="flags.js"></script>
 <script src="editor.js"></script>
+<script src="editor_modes.js"></script>
 <script src="enemies.js"></script>
 <script src="gate-edit.js"></script>
 <script src="undo.js"></script>

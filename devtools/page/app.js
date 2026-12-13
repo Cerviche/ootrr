@@ -317,6 +317,7 @@ async function openMap(name, view, keep) {
   if (S.check && !keep) { const c = typeof P !== "undefined" && P.byName.get(S.check); if (!c || !c.maps.includes(name)) S.check = ""; }
   if (typeof svOnMapChange === "function") svOnMapChange("");
   if (window.LogicEditor && window.LogicEditor.onMapChange) window.LogicEditor.onMapChange("");
+  if (window.EditorModes && window.EditorModes.onMapChange) window.EditorModes.onMapChange("");
   drop(); S.map = null; S.rows = []; S.shown = []; S.sel = S.hover = -1; S.ground = null; S.failed = []; S.empty = S.loaded = 0; S.loadMs = 0; S.wait = name; S.water = null; S.waterMap = "";
   $("card").style.display = $("none").style.display = "none"; listMaps(); rebuild(); absentShow();
   let m;
@@ -336,6 +337,7 @@ async function openMap(name, view, keep) {
   cutShow(); rebuild(); showMods(); notes(); absentShow(); modeShow(); changed();
   if (typeof svOnMapChange === "function") svOnMapChange(m.name);
   if (window.LogicEditor && window.LogicEditor.onMapChange) window.LogicEditor.onMapChange(m.name);
+  if (window.EditorModes && window.EditorModes.onMapChange) window.EditorModes.onMapChange(m.name);
   const mid2 = t => t.tile && m.tiles.length > 1 ? Math.hypot(t.at[0] + 125 - S.t[0], t.at[2] + 125 - S.t[2]) : 0;
   const todo = m.tiles.slice().sort((a, b) => mid2(a) - mid2(b));
   const batch = m.tiles.length > 64 ? 8 : 4;

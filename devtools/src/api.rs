@@ -69,6 +69,7 @@ pub struct Api {
     control_pid: Mutex<Option<u32>>,
     placing: Mutex<()>,
     recoloring: Mutex<()>,
+    editing: Mutex<()>,
     export_to: Option<PB>,
     exporting: AtomicBool,
     fills: Fills,
@@ -149,6 +150,7 @@ fn is_longshot_post(path: &str) -> bool {
             | "/api/live/control"
             | "/api/silver/game"
             | "/api/recolor/game"
+            | "/api/editor/game"
             | "/api/placements/edit"
             | "/api/gates/edit"
             | "/api/enemies/reshuffle"
@@ -164,7 +166,7 @@ fn is_longshot_post(path: &str) -> bool {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None) }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), editing: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None) }
     }
 
     pub fn with_longshot_mod(mut self, dir: Option<PB>) -> Api {
@@ -436,6 +438,23 @@ impl Api {
         };
         let target: String = warp::target(&row);
         crate::recolor::execute(tools, &target, &op)
+    }
+
+    fn editor_live(&self, j: &Json) -> Hr<Json> {
+        let no = |m: &str| Fail::new(409, m);
+        if !(self.desktop && self.look) {
+            return Err(no("this program isn't looking for a running game"));
+        }
+        let tools: &P = self.tools.as_deref().ok_or_else(|| no(warp::NEEDS_TOOLS))?;
+        if !warp::ls4ctl_of(tools).is_file() {
+            return Err(no("editor mode needs tools/game/ls4ctl.py"));
+        }
+        let op: crate::editor_live::Op = crate::editor_live::parse(j)?;
+        let (row, here): (Row, String) = self.game_ctl(false)?;
+        crate::editor_live::validate(&op, Some(&here))?;
+        let _guard: MutexGuard<()> = lock(&self.editing);
+        let target: String = warp::target(&row);
+        crate::editor_live::run(tools, &target, &op)
     }
 
     pub fn with_export_to(mut self, to: Option<PB>) -> Api {
@@ -1142,7 +1161,8 @@ impl Api {
             || r.path == "/api/live/control"
             || r.path == "/api/live/select"
             || r.path == "/api/silver/game"
-            || r.path == "/api/recolor/game")
+            || r.path == "/api/recolor/game"
+            || r.path == "/api/editor/game")
             && r.head("origin") != Some(own_origin(r).as_str())
         {
             return Err(Fail::deny("a game action is sent from this program's own page only"));
@@ -1344,6 +1364,7 @@ impl Api {
             }
             "/api/silver/game" => Answer::json(&self.silver_game(&j)?),
             "/api/recolor/game" => Answer::json(&self.recolor_game(&j)?),
+            "/api/editor/game" => Answer::json(&self.editor_live(&j)?),
             "/api/live/control" => Answer::json(&self.set_control(&j)?),
             "/api/live/select" => Answer::json(&self.select_live(&j)?),
             "/api/gs/save" => {
@@ -2188,6 +2209,7 @@ mod tests {
             "/api/spawn",
             "/api/silver/game",
             "/api/recolor/game",
+            "/api/editor/game",
             "/api/placements/edit",
             "/api/gates/edit",
             "/api/enemies/reshuffle",
@@ -2729,5 +2751,37 @@ mod tests {
         assert_eq!(uj2.get("items").and_then(Json::as_arr).unwrap().len(), 2);
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn editor_game_enforces_origin_tools_and_input_validation() {
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let ct: (&str, &str) = ("content-type", "application/json");
+        let d: PB = tools_dir("editor-game-guards");
+        let no_mod: Api = Api::new(true, true);
+        assert_eq!(no_mod.answer(&rq("POST", "/api/editor/game", &[ct, own], r#"{"op":"status"}"#)).status, 404);
+
+        let a: Api = Api::new(true, true).with_longshot_mod(Some(d.clone()));
+        assert_eq!(a.answer(&rq("POST", "/api/editor/game", &[ct], r#"{"op":"status"}"#)).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/editor/game", &[ct, ("origin", "https://evil.example")], r#"{"op":"status"}"#)).status, 403);
+        assert_eq!(a.answer(&rq("POST", "/api/editor/game", &[("content-type", "text/plain"), own], r#"{"op":"status"}"#)).status, 415);
+
+        let no_look: Api = Api::new(false, false).with_longshot_mod(Some(d.clone()));
+        assert_eq!(no_look.answer(&rq("POST", "/api/editor/game", &[ct, own], r#"{"op":"status"}"#)).status, 409);
+
+        let bare_dir: PB = std::env::temp_dir().join(format!("ootrr-editor-bare-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&bare_dir);
+        let no_tools: Api = Api::new(true, true).with_longshot_mod(Some(bare_dir.clone()));
+        assert_eq!(no_tools.answer(&rq("POST", "/api/editor/game", &[ct, own], r#"{"op":"status"}"#)).status, 409);
+        let _ = std::fs::remove_dir_all(&bare_dir);
+
+        let ls4: PB = crate::warp::ls4ctl_of(&d);
+        std::fs::create_dir_all(ls4.parent().unwrap()).unwrap();
+        std::fs::write(&ls4, "").unwrap();
+        assert_eq!(a.answer(&rq("POST", "/api/editor/game", &[ct, own], r#"{"op":"bogus"}"#)).status, 400);
+        assert_eq!(a.answer(&rq("POST", "/api/editor/game", &[ct, own], r#"{"op":"on","mode":"invalid"}"#)).status, 400);
+        assert_eq!(a.answer(&rq("POST", "/api/editor/game", &[ct, own], r#"{"op":"set","mode":"actor","spots":[{"kind":"gs","actor":"../bad","pos":[1,2,3]}]}"#)).status, 400);
+
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

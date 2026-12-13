@@ -22,6 +22,7 @@ mod diff;
 mod difficulty;
 mod drops;
 mod editor;
+mod editor_live;
 mod enemies;
 mod export;
 mod eventflow;
