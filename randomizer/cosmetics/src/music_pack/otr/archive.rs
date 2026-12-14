@@ -302,8 +302,9 @@ fn seq_name(path: &str) -> String {
     loop {
         let before: &str = file;
         for end in ["_fanfare", "_bgm", "_SEQ.xml", ".mp3", ".ogg", ".wav", ".flac", ".opus"] {
-            if file.len() > end.len() && file[file.len() - end.len()..].eq_ignore_ascii_case(end) {
-                file = &file[..file.len() - end.len()];
+            let at: usize = file.len().saturating_sub(end.len());
+            if at > 0 && file.as_bytes()[at..].eq_ignore_ascii_case(end.as_bytes()) {
+                file = &file[..at];
             }
         }
         if file == before {
@@ -638,6 +639,24 @@ pub(crate) mod tests {
         assert_eq!(clip_name("My_Song.OGG"), ("My_Song".to_string(), false));
         assert_eq!(clip_name("_bgm"), ("_bgm".to_string(), false));
         assert_eq!(attr("<S XPath=\"no\" Path=\"yes\"", "Path"), Some("yes"));
+    }
+
+    #[test]
+    fn a_description_name_outside_ascii_loses_its_closing_words_like_any_other() {
+        assert_eq!(seq_name("custom/music/Pokémon_SEQ.xml"), "Pokémon");
+        assert_eq!(seq_name("custom/music/Pokémon_bgm_SEQ.xml"), "Pokémon");
+        assert_eq!(seq_name("custom/music/Pokémon_Fanfare.ogg_SEQ.xml"), "Pokémon");
+        assert_eq!(seq_name("custom/music/Музыка_SEQ.xml"), "Музыка");
+        assert_eq!(seq_name("custom/music/Музыка_bgm_SEQ.xml"), "Музыка");
+        assert_eq!(seq_name("custom/music/Музыка_fanfare_SEQ.xml"), "Музыка");
+        assert_eq!(seq_name("é_SEQ.xml"), "é");
+        assert_eq!(seq_name("éé"), "éé");
+        assert_eq!(seq_name("ЖЖЖЖ"), "ЖЖЖЖ");
+        assert_eq!(seq_name("custom/music/Town_bgm_SEQ.xml"), "Town");
+        assert_eq!(seq_name("custom/music/Game - Win_FANFARE.OGG_seq.XML"), "Game - Win");
+        assert_eq!(seq_name("custom/music/Town"), "Town");
+        assert_eq!(seq_name("_bgm"), "_bgm");
+        assert_eq!(seq_name("x_bgm"), "x");
     }
 
     #[test]
