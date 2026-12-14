@@ -1686,7 +1686,6 @@ mod tests {
         for k in ["shuffle_ocarinas", "skip_intro", "faster_chests"] {
             s.set(k, Value::Bool(true)).unwrap();
         }
-        s.set("starting_hearts", Value::Int(20)).unwrap();
         let s: Settings = s.finish().unwrap();
         let mut hearts: Vec<&str> = vec![crate::slice::flow_rules::SARIA, crate::story_skip::REQUIEM_LOC, crate::open_world::zelda::LETTER_LOC];
         hearts.extend(crate::story_skip::FAIRIES.iter().map(|f| f.0));

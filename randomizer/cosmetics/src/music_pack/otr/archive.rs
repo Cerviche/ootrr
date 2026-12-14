@@ -371,7 +371,10 @@ fn sample_loop(text: &str) -> Option<(u64, u64)> {
     let tag: &str = text[i..].split('>').next()?;
     let (s, e): (u64, u64) = (attr(tag, "Start")?.trim().parse().ok()?, attr(tag, "End")?.trim().parse().ok()?);
     let count: i64 = attr(tag, "Count").and_then(|c| c.trim().parse().ok()).unwrap_or(-1);
-    (count != 0 && e > s + 1).then_some((s, e - 1))
+    if count == 0 {
+        return None;
+    }
+    e.checked_sub(1).filter(|x| *x > s).map(|x| (s, x))
 }
 
 /// The songs of a streamed-audio pack, as Ship of Harkinian plays them: each streamed sequence
