@@ -52,7 +52,7 @@ pub fn list(d: &Data) -> Vec<String> {
     }
     out.insert(enemy_seals::CHECK_PACK.to_string());
     out.insert(enemy_seals::TEMPLATE_LOGIC.to_string());
-    out.insert(path_of(enemy_seals::TEMPLATE_FLOW));
+    out.insert(path_of(&format!("{}.bfevfl", enemy_seals::TEMPLATE_FLOW)));
     out.extend(enemy_shutters::DOORS.iter().map(|d| format!("Logic/{}.logic.module.ainb", d.module)));
     out.extend(crate::enemy_rando::write::drown_packs());
     out.extend(bomb_lift::PACKS.iter().map(|s| bomb_lift::pack_of(s)));
@@ -83,6 +83,17 @@ mod tests {
             assert!(l.iter().any(|x| *x == p), "missing {p}");
         }
         assert!(l.windows(2).all(|w| w[0] < w[1]));
+    }
+
+    #[test]
+    fn event_flows_are_named_as_the_game_names_them() {
+        let d: Data = Data::load().unwrap();
+        let l: Vec<String> = list(&d);
+        let seal: String = format!("Event/EventFlow/{}.bfevfl.zs", enemy_seals::TEMPLATE_FLOW);
+        assert!(l.contains(&seal), "missing {seal}");
+        for x in l.iter().filter(|x| x.starts_with("Event/EventFlow/")) {
+            assert!(x.ends_with(".bfevfl.zs"), "{x}");
+        }
     }
 
     #[test]
