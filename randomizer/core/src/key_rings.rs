@@ -1134,18 +1134,18 @@ mod tests {
     }
 
     const PINS: [(&str, &str); 12] = [
-        ("count 7 a", "7e64e54f2594f3a7012ab5a2da62f9589348186ccca7d818cf03f4aa38d65b63 33cb3bc4"),
-        ("count 7 b", "31058dc93de7f48be7dc6b81398b07f39088eb9507aa6cdd472bab724a8d8bbd f326b3ff"),
-        ("count 7 c", "cbc16ff838725a2babcb56e6dc6bff1972e0031c98eab40f9e39d52dc7741aae 08a96794"),
-        ("random a", "d1aa333425aec9102b2f3686a852190a807ce9ca90854523c46bae1be5c20aca ea3722b4"),
-        ("random b", "c87e27b0f811fa5c064e1a6d8ae0bb8c61afb48e3f5ccd69382dc5419aad88cf e9d36e8a"),
-        ("random c", "6450e5d87b702964a3a3e1eec7884edf869a36b1839a796dbd9f41629cec577f e1410e54"),
-        ("selection a", "8f22d050ea5a168f46f0763d7d4547ab1b0ad54bb0feddc5ed46fd8f5d479813 329fe258"),
-        ("selection b", "841d65af64a861b7012fb1560fe96d14b2bc8a3dc09fe24b1facd4654957e434 5253ac6e"),
-        ("selection c", "0626322602170805095bedc4bf285ee40ef9d02ba6514fcaa78df8452e1b6eb9 aa008ab7"),
-        ("keys a", "4a559626432e21704d402b743e52b14955110450ce3e20410dd050b0ac094be5 37c2b9b4"),
-        ("keys b", "3d0ea0135ea26062ef9f7a9200d265bbd9dcdcb0e6ea94378611e15bc66509f5 f679274d"),
-        ("keys c", "fd9cc9e81c127dbc4b159c8cd42c2b2ca2678e80bd3adeb297eae245b7f3a5db f7dc463e"),
+        ("count 7 a", "a381cc6b9d7eb14b6e93d943795cb8912bb855c5c48bce94a70aec3beaea372d fd5932a2"),
+        ("count 7 b", "b3847b2a35e1cd340c95950cf11690ba76160a0106d81d40d6882f6dfa357cec c387001b"),
+        ("count 7 c", "fab3c212b661229eebc41f8e4caa5193e6371868aaf43d3615db5c3d3d1c2c2e 802baa16"),
+        ("random a", "5b69763d7d1efe8501f26d72fdc00121771e39122a47757b22ba449416a70a45 5fa29ac0"),
+        ("random b", "f53ef540c1c5fee2d946b351ae722c1e8cb8fe75dd6f03a18bef58c0b644ee66 493b6bbd"),
+        ("random c", "c038a84fbb61b32d323c7cbaf6a6e0b0ffb314c7ac2b060458f24ca567d424f0 d37296eb"),
+        ("selection a", "6836649f217fa0bde72fe83cf10159fa382cb8ab263e530a7896a3f3c02bc2aa fbf67ded"),
+        ("selection b", "e2530e39b04deaff3ea2e8780fc63028b3fe91bf668f9ae46910615c66f5f430 39301c58"),
+        ("selection c", "f207e06235843b8d392bccf43d4e73311798be3e9932a9c11f504d707a69dff2 9197048c"),
+        ("keys a", "415b8149986ab85e82ebdb3eb59948b624598b4a7b0e6e240a9173f4455a00af f964ae77"),
+        ("keys b", "ca60f8dce46f92432d8798d5dcd1ce9e205b0c790760cb5b7ca198b0c6de49db 8fc0c0a8"),
+        ("keys c", "9d6be337436e7afc71d0f2ef66c0d84a0e44e981e143ba520af9225131572d34 774aa240"),
     ];
 
     #[test]

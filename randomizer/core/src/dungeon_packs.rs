@@ -46,7 +46,7 @@ impl Kind {
             "BossKey" | "GanonBossKey" => Some(Kind::Boss),
             "Map" => Some(Kind::Map),
             "Compass" => Some(Kind::Compass),
-            crate::boss_souls::KIND => Some(Kind::Soul),
+            crate::boss_souls::KIND | crate::enemy_souls::KIND => Some(Kind::Soul),
             crate::slice::tcg_keys::KEY_KIND | crate::slice::tcg_keys::RING_KIND => Some(Kind::Tcg),
             _ => None,
         }
@@ -286,8 +286,13 @@ fn is_shop_grant(f: &Flow, e: &Event) -> bool {
     }
 }
 
+/// The shop flow's item grants, in event order.
+pub fn shop_grants(f: &Flow) -> Vec<usize> {
+    (0..f.events.len()).filter(|&i| is_shop_grant(f, &f.events[i])).collect()
+}
+
 pub fn patch_shop(f: &mut Flow, packs: &BS<Pack>) -> Res<()> {
-    let grants: Vec<usize> = (0..f.events.len()).filter(|&i| is_shop_grant(f, &f.events[i])).collect();
+    let grants: Vec<usize> = shop_grants(f);
     if grants.len() != SHOP_GRANTS {
         return Err(E::Msg(format!("dungeon packs: the shop flow grants {} times and not {SHOP_GRANTS}, the game files differ", grants.len())));
     }
@@ -364,9 +369,9 @@ pub fn text_file(raw: &[u8], packs: &BS<Pack>, english: bool) -> Res<Vec<u8>> {
 
 fn shelf_name(b: &crate::boss_souls::Boss, english: bool) -> String {
     if !english {
-        return b.item.to_string();
+        return b.shown();
     }
-    b.item.split(' ').map(|w| if w == "Soul" { w.to_string() } else { format!("{{201.13}}{w}") }).collect::<Vec<String>>().join(" ")
+    b.shown().split(' ').map(|w| if w == "Soul" { w.to_string() } else { format!("{{201.13}}{w}") }).collect::<Vec<String>>().join(" ")
 }
 
 fn soul_text(m: &mut Msbt, p: &Pack, own: &str, english: bool) -> Res<()> {

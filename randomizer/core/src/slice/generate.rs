@@ -4,6 +4,8 @@ use std::fmt::Write as W;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::enemy_rando::plan::Pick as EP;
+use crate::enemy_rando::swap_plando as ep;
 use crate::error::{Error as E, Res};
 use crate::logic_items::ItemId;
 use crate::progression_places::need::Ctx as KC;
@@ -38,11 +40,12 @@ pub struct GenOpts {
     /// A race seed (crate::race): rolls with its own seed text, makes no spoiler log and leaves
     /// where items went out of the report.
     pub race: bool,
+    pub enemies: Vec<ep::Entry>,
 }
 
 impl Default for GenOpts {
     fn default() -> GenOpts {
-        GenOpts { spoiler: false, tries: TRIES, plando: Vec::new(), limit: None, live: None, switch: SWITCH, extras: false, giver: None, race: false }
+        GenOpts { spoiler: false, tries: TRIES, plando: Vec::new(), limit: None, live: None, switch: SWITCH, extras: false, giver: None, race: false, enemies: Vec::new() }
     }
 }
 
@@ -89,7 +92,7 @@ pub fn buildable(d: &Data, w: &World, p: &Plan, it: ItemId, l: LocId) -> bool {
         return false;
     }
     if crate::shops::is_loc(name) && p.shops.on() {
-        return crate::shops::rules::class(d, item).is_some_and(|c| c.on(&p.shops, p.songs == Songs::Anywhere)) || crate::boss_souls::active(p.souls, item);
+        return crate::shops::rules::class(d, item).is_some_and(|c| c.on(&p.shops, p.songs == Songs::Anywhere)) || crate::boss_souls::active(p.souls, item) || p.enemy_souls && crate::enemy_souls::is_item(item);
     }
     if let Some(ok) = crate::slice::skulls::accepts(d, w, it, l).filter(|_| p.skulls != crate::slice::skulls::Mode::Off) {
         return ok;
@@ -114,7 +117,7 @@ pub fn allowed(d: &Data, w: &World, p: &Plan, it: ItemId, l: LocId) -> bool {
         return false;
     };
     if i.name == crate::triforce::ITEM {
-        return p.triforce.is_some() && crate::triforce::spot_ok(d, name);
+        return p.triforce.is_some() && crate::triforce::spot_ok(d, w, p, it, l);
     }
     if !buildable(d, w, p, it, l) {
         return false;
@@ -342,6 +345,33 @@ pub fn check_excluded(d: &Data, w: &World, p: &Plan, free: &[LocId], base: &Plac
     Ok(notes)
 }
 
+pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &str, enemies: &[ep::Entry]) -> Res<(World, Vec<EP>)> {
+    let priced: Vec<(String, i32)> = crate::wallet_prices::priced(d, p, seed);
+    if !p.difficulty.mix.on() && enemies.is_empty() && !p.difficulty.gates() && !p.enemy_souls {
+        let w: World = crate::slice::logic::world_for(d, &p.logic(), lay, &priced)?;
+        return Ok((w, Vec::new()));
+    }
+    let mut picks: Vec<EP> = if p.difficulty.mix.on() || !enemies.is_empty() {
+        crate::difficulty::picks(&p.difficulty, seed, enemies)?
+    } else {
+        Vec::new()
+    };
+    let gate: Vec<EP> = crate::difficulty::gate_picks(&p.difficulty, seed, &picks)?;
+    for g in gate {
+        if !picks.iter().any(|x| x.id == g.id) {
+            picks.push(g);
+        }
+    }
+    let active_gates: Vec<u8> = p.difficulty.gate_list().into_iter().map(|g| g.id).collect();
+    let mut over: Vec<(&str, &str)> = p.logic();
+    if !over.contains(&(crate::enemy_rando::kill_gen::KEY, crate::enemy_rando::kill_gen::ON)) {
+        over.push((crate::enemy_rando::kill_gen::KEY, crate::enemy_rando::kill_gen::ON));
+    }
+    let mut s: crate::world::Spec = crate::slice::logic::world_spec(d, &over, lay, &priced)?;
+    crate::slice::enemy_rules::patch_mode_for(&mut s, &picks, Some(&active_gates), crate::enemy_rando::data::data()?, p.enemy_souls_mode)?;
+    Ok((crate::slice::logic::world_from(s)?, picks))
+}
+
 pub struct Prep {
     pub p: Plan,
     pub lay: Option<crate::shops::Layout>,
@@ -370,6 +400,10 @@ pub fn seed_data(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>) -> Res<
 }
 
 pub fn prepare(d: &Data, s: &Settings, seed: &str, plando: &[Entry]) -> Res<Prep> {
+    prepare_with(d, s, seed, plando, &[])
+}
+
+pub fn prepare_with(d: &Data, s: &Settings, seed: &str, plando: &[Entry], enemies: &[ep::Entry]) -> Res<Prep> {
     if d.scan.rows.is_empty() {
         return Err(E::Format("the chest list in data/slice.json is empty, run slice-scan first"));
     }
@@ -381,7 +415,7 @@ pub fn prepare(d: &Data, s: &Settings, seed: &str, plando: &[Entry]) -> Res<Prep
     p.notes.extend(lay.as_ref().and_then(|l| crate::shops::rules::cut_note(l.cut, room)));
     let owned: Option<Data> = seed_data(d, &p, lay.as_ref())?;
     let d: &Data = owned.as_ref().unwrap_or(d);
-    let (mut w, vanilla, pk): (World, Placement, Pick) = shuffled(d, &mut p, lay.as_ref(), seed)?;
+    let (mut w, vanilla, pk): (World, Placement, Pick) = shuffled_with(d, &mut p, lay.as_ref(), seed, enemies)?;
     if p.world.on() && !pk.free.iter().any(|l| pu::listed(d, &w.locs[*l].name)) {
         p.notes.retain(|n| !pu::is_note(n));
     }
@@ -401,8 +435,15 @@ pub fn prepare(d: &Data, s: &Settings, seed: &str, plando: &[Entry]) -> Res<Prep
 }
 
 pub fn shuffled(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>, seed: &str) -> Res<(World, Placement, Pick)> {
-    let priced: Vec<(String, i32)> = crate::wallet_prices::priced(d, p, seed);
-    let mut w: World = crate::slice::logic::world_for(d, &p.logic(), lay, &priced)?;
+    shuffled_with(d, p, lay, seed, &[])
+}
+
+pub fn shuffled_with(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>, seed: &str, enemies: &[ep::Entry]) -> Res<(World, Placement, Pick)> {
+    let (mut w, picks): (World, Vec<EP>) = world_for(d, p, lay, seed, enemies)?;
+    if !picks.is_empty() || p.enemy_souls {
+        let active_gates: Vec<u8> = p.difficulty.gate_list().into_iter().map(|g| g.id).collect();
+        p.notes.push(crate::slice::enemy_rules::summary_with(&picks, &crate::slice::enemy_rules::terms_mode_for(&picks, Some(&active_gates), crate::enemy_rando::data::data()?, p.enemy_souls_mode)?, p.enemy_souls));
+    }
     let mut named: Vec<String> = Vec::with_capacity(p.excluded.len());
     for e in &p.excluded {
         let l: LocId = loc_of(&w, e).map_err(|x| E::Msg(x.to_string().replacen("plando:", "disabled locations:", 1)))?;
@@ -421,7 +462,7 @@ pub fn shuffled(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>, seed
         }
     }
     if settle_keys(d, p, &w) {
-        w = crate::slice::logic::world_for(d, &p.logic(), lay, &priced)?;
+        w = world_for(d, p, lay, seed, enemies)?.0;
     }
     crate::slice::starts::add(d, p, &mut w, seed)?;
     let vanilla: Placement = vanilla_place(&w, d)?;
@@ -447,12 +488,17 @@ pub fn pooled(d: &Data, s: &Settings, w: &World, p: &mut Plan, vanilla: &Placeme
         let n: Vec<String> = crate::boss_souls::pool::add(d, w, p, free, &mut base)?;
         p.notes.extend(n);
     }
+    if p.enemy_souls {
+        let n: Vec<String> = crate::enemy_souls::pool::add(d, w, p, free, &mut base, seed)?;
+        p.notes.extend(n);
+    }
     if p.rewards.trade {
         let n: Vec<String> = crate::open_world::trade_shuffle::pool(d, w, free, &mut base)?;
         p.notes.extend(n);
     }
     if let Some(h) = p.triforce {
-        crate::triforce::fill_pool(d, w, h, free, &mut base, seed)?;
+        let pr: &Plan = p;
+        crate::triforce::fill_pool(w, h, free, &mut base, seed, &|it: ItemId, l: LocId| allowed(d, w, pr, it, l))?;
     }
     let rn: Vec<String> = crate::key_rings::pool(w, &p.rings, free, &mut base, seed)?;
     p.notes.extend(rn);
@@ -464,9 +510,11 @@ pub fn pooled(d: &Data, s: &Settings, w: &World, p: &mut Plan, vanilla: &Placeme
 }
 
 pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Generated> {
-    if o.race && !o.plando.is_empty() {
+    if o.race && (!o.plando.is_empty() || !o.enemies.is_empty()) {
         return Err(E::Msg(crate::race::NO_PLANDO.to_string()));
     }
+    let foes: Vec<ep::Fixed> = ep::resolve(&o.enemies)?;
+    let enemies: Vec<ep::Entry> = foes.iter().map(|f| f.entry.clone()).collect();
     if !o.race && crate::race::reserved(seed) {
         return Err(E::Msg(crate::race::RESERVED.to_string()));
     }
@@ -485,7 +533,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     let settled: Option<crate::ganon_trials::Settled> = crate::ganon_trials::settle(s, seed)?;
     let s: &Settings = settled.as_ref().map(|t| &t.settings).unwrap_or(s);
     let forced: Vec<Entry> = o.plando.iter().cloned().chain(gt.iter().flat_map(|m| m.entries())).collect();
-    let Prep { p, mut lay, owned, w, vanilla, pk, gates, bosses, grottos, spawn, mut base } = prepare(d, s, seed, &forced)?;
+    let Prep { p, mut lay, owned, w, vanilla, pk, gates, bosses, grottos, spawn, mut base } = prepare_with(d, s, seed, &forced, &enemies)?;
     let door: bool = crate::start_age::needs_door(p.age, &p.door);
     if door && !crate::start_age::crosses(&w, &base, &pk.free)? {
         return Err(E::Msg(crate::start_age::stuck(&p.door).to_string()));
@@ -817,6 +865,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
                 let _ = writeln!(t, "  {loc}: {item}");
             }
         }
+        t.push_str(&ep::spoiler(&foes));
         if let Some(g) = &grottos {
             t.insert_str(0, &crate::grotto_shuffle::spoiler(g));
         }
@@ -840,10 +889,14 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     for n in gt_notes.iter().chain(stay_notes.iter()) {
         let _ = writeln!(rep, "{n}");
     }
+    for n in ep::report(&foes) {
+        let _ = writeln!(rep, "{n}");
+    }
     if let Some(n) = settled.as_ref().and_then(|t| t.picked) {
         let _ = writeln!(rep, "{}", crate::ganon_trials::random_note(n));
     }
     seed_file.giver_test = mark;
+    seed_file.enemies = enemies.iter().map(|e| e.to_string()).collect();
     if let Some(l) = gates.as_ref().filter(|_| !o.race) {
         rep.push_str(&crate::entr::text::report(l));
     }
@@ -1038,7 +1091,7 @@ pub(crate) mod tests {
         let v: Placement = vanilla_place(&w, &d).unwrap();
         let pk: Pick = pick(&d, &w, &p);
         let text: String = loot_pool_text(&d, &w, &v, &v, &v, &pk.free, 3);
-        for name in ["ZR Frogs Ocarina Game", "HF Deku Scrub Grotto", "Deku Tree Queen Gohma Heart"] {
+        for name in ["ZR Frogs Ocarina Game", "HF Paradox Deku Scrub Grotto", "Deku Tree Queen Gohma Heart"] {
             assert!(text.contains(&format!("    {name}:")), "{name}\n{text}");
         }
         let l: LocId = w.loc("LLR Freestanding PoH").unwrap();
@@ -1351,6 +1404,70 @@ pub(crate) mod tests {
         s.set("shuffle_scrubs", Value::s("low")).unwrap();
         let e: String = generate_data(&d, &s, "x", &GenOpts::default()).err().unwrap().to_string();
         assert!(e.contains("shuffle_scrubs is low"));
+    }
+
+    #[test]
+    fn enemy_plando_entries_go_in_the_seed_file_report_and_spoiler() {
+        let d: Data = synthetic();
+        let plain: Generated = generate_data(&d, &all_chests(), "s", &GenOpts::default()).unwrap();
+        let foes: Vec<ep::Entry> = ["deathmountaintrail_child:2f912e65996ce773=keese", "BottomOfTheWell:174B4EE636F68A3B=Enemy_Keese @ 1, 2.5, -3, 90"].iter().map(|x| ep::parse(x).unwrap()).collect();
+        let o: GenOpts = GenOpts { spoiler: true, enemies: foes.clone(), ..GenOpts::default() };
+        let r: Res<Generated> = generate_data(&d, &all_chests(), "s", &o);
+        let bad: String = r.as_ref().err().map(|e| e.to_string()).unwrap_or_default();
+        assert!(bad.contains("DeathMountainTrail_Child") || bad.contains("deathmountaintrail_child"), "{bad}");
+        let foes: Vec<ep::Entry> = ["DeathMountainTrail_Child:2f912e65996ce773=keese", "BottomOfTheWell:174B4EE636F68A3B=Enemy_Keese @ 1, 2.5, -3, 90"].iter().map(|x| ep::parse(x).unwrap()).collect();
+        let o: GenOpts = GenOpts { spoiler: true, enemies: foes, ..GenOpts::default() };
+        let g: Generated = generate_data(&d, &all_chests(), "s", &o).unwrap();
+        assert_eq!(g.seed_file.enemies, vec!["DeathMountainTrail_Child:2f912e65996ce773=Enemy_Keese".to_string(), "BottomOfTheWell:174b4ee636f68a3b=Enemy_Keese @ 1, 2.5, -3, 90".to_string()]);
+        assert_eq!(g.seed_file.placements, plain.seed_file.placements);
+        assert!(g.report.contains("Enemy plando: 2 enemy placements were fixed by hand."), "{}", g.report);
+        assert!(g.report.contains("BottomOfTheWell 174b4ee636f68a3b (Enemy_Keese -> Enemy_Keese) is forced past"), "{}", g.report);
+        let t: String = g.spoiler.unwrap();
+        assert!(t.contains("DeathMountainTrail_Child 2f912e65996ce773: Enemy_Skullwalltula -> Enemy_Keese at its own spot"), "{t}");
+        assert!(t.contains("at 1, 2.5, -3 facing 90 degrees"), "{t}");
+        let back: SeedFile = SeedFile::parse(&g.seed_file.to_text()).unwrap();
+        assert_eq!(back.enemies, g.seed_file.enemies);
+        assert!(!plain.seed_file.to_text().contains("enemies"));
+        let race: GenOpts = GenOpts { race: true, enemies: vec![ep::parse("BottomOfTheWell:174b4ee636f68a3b=Enemy_Wolfos").unwrap()], ..GenOpts::default() };
+        assert_eq!(generate_data(&d, &all_chests(), "s", &race).unwrap_err().to_string(), E::Msg(crate::race::NO_PLANDO.to_string()).to_string());
+        let unknown: GenOpts = GenOpts { enemies: vec![ep::parse("0123456789abcdef=Enemy_Wolfos").unwrap()], ..GenOpts::default() };
+        assert!(generate_data(&d, &all_chests(), "s", &unknown).unwrap_err().to_string().contains("0123456789abcdef"));
+    }
+
+    #[test]
+    fn enemy_plando_in_a_gate_room_adds_its_kill_rule_with_the_randomizer_off() {
+        let d: Data = Data::load().unwrap();
+        let p: Plan = plan(&Settings::default()).unwrap();
+        assert!(!p.difficulty.mix.on());
+        let ed: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
+        let g: &crate::enemy_rando::data::Gate = ed.gates.values().find(|g| g.is_gate && g.guards_can_be_swapped && g.opens.as_ref().is_some_and(|o| !o.locations.is_empty())).unwrap();
+        let w: &crate::enemy_rando::data::Placement = g.watches.iter().filter_map(|w| ed.placement(&w.placement)).find(|p| p.kind != "Enemy_Wolfos").unwrap();
+        let e: ep::Entry = ep::Entry { map: Some(w.map.clone()), hash: w.hash.unwrap(), kind: "Enemy_Wolfos".to_string(), at: None, yaw: None };
+        let (_, none): (World, Vec<EP>) = world_for(&d, &p, None, "s", &[]).unwrap();
+        assert!(none.is_empty());
+        let (_, ch): (World, Vec<EP>) = world_for(&d, &p, None, "s", std::slice::from_ref(&e)).unwrap();
+        assert!(ch.iter().any(|c| c.id == w.id && c.to == "Enemy_Wolfos"), "{ch:?}");
+        let helper: String = "can_kill_wolfos".to_string();
+        let rules_with = |forced: &[ep::Entry]| -> usize {
+            let mut over: Vec<(&str, &str)> = p.logic();
+            over.push((crate::enemy_rando::kill_gen::KEY, crate::enemy_rando::kill_gen::ON));
+            let mut s: crate::world::Spec = crate::slice::logic::spec(&d, &over).unwrap();
+            let c: Vec<EP> = crate::difficulty::picks(&p.difficulty, "s", forced).unwrap();
+            crate::slice::enemy_rules::patch_plan(&mut s, &c, ed).unwrap();
+            s.regions.iter().map(|r| texts_with(r, &helper)).sum()
+        };
+        let (n0, n1): (usize, usize) = (rules_with(&[]), rules_with(std::slice::from_ref(&e)));
+        println!("logic rules naming {helper}: {n0} with no entry, {n1} with a forced Wolfos");
+        assert!(n1 > n0, "the forced Wolfos adds its kill helper to the room's rule");
+    }
+
+    fn texts_with(j: &crate::logic_json::Json, t: &str) -> usize {
+        match j {
+            crate::logic_json::Json::Str(s) => usize::from(s.contains(t)),
+            crate::logic_json::Json::Arr(v) => v.iter().map(|x| texts_with(x, t)).sum(),
+            crate::logic_json::Json::Obj(v) => v.iter().map(|x| texts_with(&x.1, t)).sum(),
+            _ => 0,
+        }
     }
 
     #[test]
@@ -1974,7 +2091,7 @@ pub(crate) mod tests {
             let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap();
             let mut f: SeedFile = g.seed_file.clone();
             f.settings_string = "pinned".to_string();
-            assert_eq!(f.placements.keys().filter(|k| k.starts_with("Kak Hole")).count(), 7);
+            assert_eq!(f.placements.keys().filter(|k| k.starts_with("Kak Bombable Grotto Beehive")).count(), 7);
             got.insert(format!("{name} {seed}"), f.checksum());
         }
         crate::slice::pins::verify("beehives", &got);
@@ -2223,7 +2340,7 @@ pub(crate) mod tests {
     fn a_child_with_ocarinas_shuffled_makes_the_same_seed_files_as_before() {
         let d: Data = Data::load().unwrap();
         let s: Settings = closed("child", crate::door_gate::VANILLA, &[], true);
-        let want: [(&str, u64); 3] = [("a", 0x69f5_0b0c_571e_46a4), ("b", 0xe9e3_573e_fbd2_f77c), ("c", 0xc45b_250f_d85d_add2)];
+        let want: [(&str, u64); 3] = [("a", 0xc2dd_2df3_2206_62cb), ("b", 0x9fdf_af7b_b399_8957), ("c", 0x8586_819c_e3ad_034c)];
         let mut got: Vec<(&str, u64)> = Vec::new();
         for (seed, _) in want {
             let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap_or_else(|e| panic!("{seed}: {e}"));
@@ -2524,30 +2641,30 @@ pub(crate) mod tests {
     fn child_open_door_and_closed_door_adult_seeds_make_the_same_seed_files_as_before() {
         let d: Data = Data::load().unwrap();
         let want: Vec<(&str, &str, u64)> = vec![
-            ("child vanilla", "a", 0x7670_40b1_a196_0b80),
-            ("child vanilla", "b", 0x4b21_bf40_5104_fee8),
-            ("child vanilla", "c", 0x3654_7adf_3365_e7c3),
-            ("child vanilla, songs own, chests off, keys vanilla", "a", 0x73f8_cfe5_25c3_57a8),
-            ("child vanilla, songs own, chests off, keys vanilla", "b", 0x6ddc_8444_0118_6458),
-            ("child vanilla, songs own, chests off, keys vanilla", "c", 0x28fc_0e62_d664_8ea3),
-            ("adult open", "a", 0x0f63_1635_8da9_360e),
-            ("adult open", "b", 0x6168_dfa1_0c09_cc67),
-            ("adult open", "c", 0xa100_b801_4e5e_c7b1),
-            ("adult open, songs anywhere, chests off, keys vanilla", "a", 0xa846_7939_331f_2832),
-            ("adult open, songs anywhere, chests off, keys vanilla", "b", 0xcc10_9021_64bf_203a),
-            ("adult open, songs anywhere, chests off, keys vanilla", "c", 0x4cd3_802c_cca0_0b32),
-            ("adult song only", "a", 0xc3e9_1094_7bed_9493),
-            ("adult song only", "b", 0x02d8_c039_92ee_c616),
-            ("adult song only", "c", 0x92b3_846d_f16e_b20d),
-            ("adult classic, rewards vanilla", "a", 0x5262_8f6a_30f9_e4e9),
-            ("adult classic, rewards vanilla", "b", 0xbf31_d6cf_1817_d6fb),
-            ("adult classic, rewards vanilla", "c", 0x6f90_1c5d_267e_150e),
-            ("adult closed vanilla", "a", 0x1864_a60a_e021_3319),
-            ("adult closed vanilla", "b", 0x05f9_5929_fcf2_b933),
-            ("adult closed vanilla", "c", 0x6e97_2356_7418_6985),
-            ("adult classic, rewards off, dungeon rewards anywhere", "a", 0xc67a_d8fa_e15e_ed56),
-            ("adult classic, rewards off, dungeon rewards anywhere", "b", 0xd536_eb59_7ee7_9741),
-            ("adult classic, rewards off, dungeon rewards anywhere", "c", 0xdd9f_49e7_2dca_b687),
+            ("child vanilla", "a", 0x7b0f_8973_28de_cab0),
+            ("child vanilla", "b", 0x2989_48a3_c40b_e8f1),
+            ("child vanilla", "c", 0x1c8f_571e_7592_52eb),
+            ("child vanilla, songs own, chests off, keys vanilla", "a", 0x3bf9_18a8_2cb8_8c0d),
+            ("child vanilla, songs own, chests off, keys vanilla", "b", 0x8e6b_14d2_475f_3001),
+            ("child vanilla, songs own, chests off, keys vanilla", "c", 0x8f4d_971a_a83b_408c),
+            ("adult open", "a", 0x23b0_af17_a415_fcab),
+            ("adult open", "b", 0xbdde_f86f_cc75_9538),
+            ("adult open", "c", 0xa578_6dfe_b263_4ad1),
+            ("adult open, songs anywhere, chests off, keys vanilla", "a", 0x4046_15cb_921b_ed6e),
+            ("adult open, songs anywhere, chests off, keys vanilla", "b", 0x70c6_ba9e_32c5_3c6b),
+            ("adult open, songs anywhere, chests off, keys vanilla", "c", 0x5c0a_be39_5fdb_dcb4),
+            ("adult song only", "a", 0xb7a6_a4b6_f7e1_5a94),
+            ("adult song only", "b", 0xbc27_921c_0196_e4e1),
+            ("adult song only", "c", 0xa862_7dd4_6c23_36fb),
+            ("adult classic, rewards vanilla", "a", 0x391d_f576_825b_d3f2),
+            ("adult classic, rewards vanilla", "b", 0xdecb_94e1_a226_4708),
+            ("adult classic, rewards vanilla", "c", 0xe1c7_2daa_81ed_5e63),
+            ("adult closed vanilla", "a", 0x6245_8f45_6350_150f),
+            ("adult closed vanilla", "b", 0xe228_cb88_97d4_52f3),
+            ("adult closed vanilla", "c", 0x0a29_d326_7e19_a55d),
+            ("adult classic, rewards off, dungeon rewards anywhere", "a", 0x6b9c_4db5_67e9_6810),
+            ("adult classic, rewards off, dungeon rewards anywhere", "b", 0xbe74_23c2_d976_3b43),
+            ("adult classic, rewards off, dungeon rewards anywhere", "c", 0xd897_fff8_725a_2bf3),
         ];
         let mut got: Vec<(&str, &str, u64)> = Vec::new();
         for (tag, s) in pin_cases() {
