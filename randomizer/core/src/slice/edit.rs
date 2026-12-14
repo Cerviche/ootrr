@@ -176,13 +176,18 @@ pub fn build_for(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Hos
 }
 
 pub fn build_for_with(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, hook: Option<&mut Hook>) -> Res<Built> {
+    let root: PB = Pack::root_for(load, TITLE_ID, mod_name, host)?;
+    crate::modpack::finish(&root, build_for_held(seed, romfs, load, mod_name, host, hook))
+}
+
+fn build_for_held(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, hook: Option<&mut Hook>) -> Res<Built> {
     // The race hash is the checksum of the seed as it was generated, before the build's own passes.
     let race: Option<SeedFile> = crate::race::is_race(seed).then(|| seed.clone());
     crate::open_world::trade_shuffle::refuse_old(&seed.settings_string)?;
     let _rings: crate::key_rings::Scope = crate::key_rings::enter(seed);
     let (seed, cold): (SeedFile, Vec<crate::frost::Trap>) = crate::frost::prepare(&crate::key_rings::prepare(&crate::giver_test::counted(seed)))?;
     let seed: SeedFile = crate::key_rings::prepare(&seed);
-    let b: Built = crate::slice::seed_packs::build_hooked(&seed, romfs, load, mod_name, host, hook)?;
+    let b: Built = crate::slice::seed_packs::build_held(&seed, romfs, load, mod_name, host, hook)?;
     let b: Built = crate::slice::silver_box::after(&seed, romfs, b)?;
     let b: Built = crate::slice::silver_gems::after(&seed, romfs, b)?;
     let b: Built = crate::shelf::seed::after(&seed, romfs, load, mod_name, host, b)?;
@@ -235,7 +240,13 @@ pub fn build_plan(s: &crate::settings::Settings, seed: &SeedFile) -> Res<(crate:
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, extra: &Extra, mut hook: Option<&mut Hook>) -> Res<Built> {
+pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, extra: &Extra, hook: Option<&mut Hook>) -> Res<Built> {
+    let root: PB = Pack::root_for(load, TITLE_ID, mod_name, host)?;
+    crate::modpack::finish(&root, build_data_held(d, seed, romfs, load, mod_name, host, extra, hook))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, extra: &Extra, mut hook: Option<&mut Hook>) -> Res<Built> {
     let loaded = seed.settings()?;
     let p = plan(&loaded.settings)?;
     let d: Data = crate::slice::treasure::with(d, p.treasure);
@@ -1200,7 +1211,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     if !placed.is_empty() {
         notes.push(format!("{} flow locations hand out upgrade items that the game resolves by ownership.", placed.len()));
     }
-    pk.commit()?;
+    pk.swap()?;
     if host == Host::Hookshot {
         std::fs::write(pk.root.join("coop-seed.txt"), format!("{}\n", coop_word(&seed.seed)))?;
     }
@@ -1923,6 +1934,41 @@ mod tests {
         let r: Res<Built> = build_data(Data::load().unwrap(), &seed, &tmp.join("no game"), &tmp.join("load"), "m", Host::Eden, &Extra::default(), None);
         let e: String = r.err().unwrap_or_else(|| panic!("the build was made")).to_string();
         assert!(e.contains("generate"), "{e}");
+    }
+
+    #[test]
+    fn a_build_that_fails_after_its_files_are_written_leaves_the_mod_folder_as_it_found_it() {
+        let Some(root) = real() else {
+            return;
+        };
+        let d: Data = Data::load().unwrap();
+        let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &crate::settings::Settings::default(), "late fail", &crate::slice::generate::GenOpts::default()).unwrap();
+        let mut bad: SeedFile = g.seed_file.clone();
+        bad.giver_test = Some(crate::giver_test::Mark { item: "No Such Item".to_string(), copies: BM::new() });
+        let load: PB = std::env::temp_dir().join(format!("ootrr-late-fail-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&load);
+        let at: PB = load.join("m");
+        let names = |p: &P| -> Vec<String> {
+            let mut out: Vec<String> = std::fs::read_dir(p).map(|r| r.flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect()).unwrap_or_default();
+            out.sort();
+            out
+        };
+        let first: String = build_for(&bad, &root, &load, "m", Host::Longshot).err().unwrap_or_else(|| panic!("the build was made")).to_string();
+        let fresh: Vec<String> = names(&at);
+        let old: Pack = Pack::create_for(&load, TITLE_ID, "m", Host::Longshot).unwrap();
+        let _ = std::fs::remove_dir_all(at.join("romfs"));
+        old.write_romfs("Old/File.bin", b"old").unwrap();
+        let second: String = build_for(&bad, &root, &load, "m", Host::Longshot).err().unwrap_or_else(|| panic!("the build was made")).to_string();
+        let top: Vec<String> = names(&at);
+        let inside: Vec<String> = names(&at.join("romfs"));
+        let kept: Option<Vec<u8>> = std::fs::read(at.join("romfs").join("Old").join("File.bin")).ok();
+        let _ = std::fs::remove_dir_all(&load);
+        assert!(first.contains("No Such Item is not an item"), "{first}");
+        assert!(second.contains("No Such Item is not an item"), "{second}");
+        assert!(fresh.is_empty(), "a failed first build left {fresh:?} in the mod folder");
+        assert_eq!(kept.as_deref(), Some(&b"old"[..]), "a failed build over an old mod left {top:?} with romfs {inside:?}");
+        assert_eq!(inside, vec!["Old".to_string()]);
+        assert_eq!(top, vec!["exefs".to_string(), "romfs".to_string()]);
     }
 
     #[test]
