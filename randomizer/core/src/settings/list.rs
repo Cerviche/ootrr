@@ -70,7 +70,7 @@ fn bridge() -> Vec<Setting> {
             .tag(Tag::Core)
             .tip("What it takes to make the Rainbow Bridge to Ganon's Castle appear.")
             .opt("open", "Always open", "Needs nothing. The bridge appears when you walk up to it as an adult.")
-            .opt("vanilla", "Vanilla", "The Shadow and Spirit Medallions and the Light Arrows are needed."),
+            .opt("vanilla", "Vanilla", "Defeat Bongo Bongo and Twinrova."),
     )
     .opt("random", "Random", "A random requirement other than tokens is chosen.")
     .opt(crate::triforce::BRIDGE_VALUE, "Triforce Pieces", "Collect a set number of Triforce Pieces. Needs Win Condition as Triforce Hunt. Experimental.");
@@ -270,7 +270,7 @@ fn difficulty() -> Vec<Setting> {
         Setting::toggle(d::SPAWN_COMBO_NUM, d::SPAWN_COMBO, "difficulty", "Spawn enemies (sticks + D-pad)", false)
             .tip("Hold both sticks in and press D-pad Down to spawn a random enemy, or Up for the same kind again."),
         Setting::toggle(d::VOLVAGIA_NUM, d::VOLVAGIA, "difficulty", "Volvagia roams Hyrule Field (Functional WIP)", false)
-            .tip("As an adult, Volvagia flies around Hyrule Field and breathes fire at you. Work in progress."),
+            .tip("As an adult, Volvagia roams Hyrule Field, dives away when beaten, and drops a purple rupee. She returns each time you come back. Experimental."),
         Setting::toggle(d::MEGA_LIKE_NUM, d::MEGA_LIKE, "difficulty", "Shield-eating mega Like Likes", false)
             .tip("Three giant Like Likes in Kokiri Forest eat your shield. A swallow deals no damage."),
         Setting::toggle(d::FUSES_NUM, d::FUSES, "difficulty", "Random fuses", false)
@@ -283,17 +283,40 @@ fn difficulty() -> Vec<Setting> {
         Setting::choice(d::RANDOMIZER_NUM, d::RANDOMIZER, "difficulty", "Random enemies", "off")
             .tip("Foes across Hyrule trade places with other kinds, chosen as you wish. Experimental.")
             .opt("off", "Off", "Every foe stays where it belongs.")
-            .old_opt("ground", "Same ground", "Each enemy becomes another kind that lives on the same kind of ground: walkers stay walkers, fliers stay fliers.")
+            .wire_code(0)
+            .old_opt("ground", "Pure Random", "Every kind of foe is just as likely to cross your path.")
+            .wire_code(1)
             .old_opt("any", "Any kind", "Walkers can also become fliers, and fliers walkers where there is floor below. Rooms that lock their doors or count their enemies, and places the logic needs, keep their enemies.")
+            .wire_code(2)
             .old_opt("logic", "Any kind, with logic", "As Any kind, and Beamos may appear among the new enemies. Some rooms that open when their enemies are beaten get other enemies too.")
+            .wire_code(3)
             .old_opt("all", "All kinds", "As Any kind, with logic, but every enemy that is safe to change does change.")
+            .wire_code(4)
             .old_opt("every", "Every enemy", "The same as Pure Random.")
+            .wire_code(5)
             .old_opt("even", "Even", "The same as Pure Random.")
+            .wire_code(6)
+            .opt("very_easy", "Very Easy", "Weak foes fill Hyrule, and fearsome ones are rarest of all.")
+            .wire_code(12)
+            .opt("easy", "Easy", "Weaker foes appear more often, and fearsome ones are rare.")
+            .wire_code(8)
             .opt("shuffle", "Shuffle", "Foes across Hyrule trade places, keeping the same count of each kind.")
-            .opt("easier", "Easier", "Weaker foes appear more often, and fearsome ones are rare.")
+            .wire_code(7)
+            .opt("hard", "Hard", "Tougher foes appear more often than in Easy.")
+            .wire_code(10)
+            .opt("very_hard", "Very Hard", "Hyrule is filled with the fiercest foes.")
+            .wire_code(11)
             .opt("random", "Pure Random", "Every kind of foe is just as likely to cross your path.")
-            .opt("harder", "Harder", "Tougher foes appear more often, and weak ones are rare.")
-            .opt("nightmare", "Nightmare", "Hyrule is filled with the fiercest foes."),
+            .wire_code(9),
+        crate::enemy_rando::data::SOULS.iter().fold(
+            Setting::multi(d::GROUPS_NUM, d::GROUPS, "difficulty", "Enemy kinds")
+                .tip("Choose which enemy families can appear when Random enemies, Extra enemies, or Enemy gates is on."),
+            |s: Setting, &(id, label, tip): &(&str, &str, &str)| s.opt(id, label, tip),
+        )
+        .all_ticked(),
+        Setting::toggle(d::MINIBOSSES_ANYWHERE_NUM, d::MINIBOSSES_ANYWHERE, "difficulty", "Minibosses anywhere", false)
+            .tip("Minibosses and ordinary foes can trade places. When off, miniboss fights only swap with other minibosses. Untested in game.")
+            .when_not(d::RANDOMIZER, "off"),
         Setting::choice(d::SIZES_NUM, d::SIZES, "difficulty", "Random enemy sizes (not working yet)", "off")
             .opt("off", "Off", "Usual size.")
             .opt("mild", "Mild", "0.75x to 1.5x.")
@@ -664,6 +687,19 @@ pub fn build() -> Schema {
             .when_not(crate::qol::NAVI, "off"),
     );
     s.push(Setting::toggle(crate::boss_souls::GANON_NUM, crate::boss_souls::GANON_SETTING, "shuffle", "Shuffle Ganondorf's Soul", false).tip(crate::boss_souls::GANON_TIP));
+    s.push(Setting::toggle(crate::enemy_souls::NUM, crate::enemy_souls::SETTING, "shuffle", "Shuffle Enemy Souls", false).tip(crate::enemy_souls::TIP).when_not(crate::qol::NAVI, "off"));
+    s.push(
+        Setting::choice(crate::enemy_souls::MODE_NUM, crate::enemy_souls::MODE_SETTING, "shuffle", "Enemy Soul Grouping", crate::enemy_souls::MODE_ENEMIES)
+            .tip(crate::enemy_souls::MODE_TIP)
+            .opt(crate::enemy_souls::MODE_ENEMIES, "By Enemy (39)", "Each of the 39 enemy families has its own soul.")
+            .opt(crate::enemy_souls::MODE_REGIONAL, "By Region (32)", "Each dungeon and overworld area has one soul for all enemies there.")
+            .dep(crate::enemy_souls::SETTING, super::model::Cond::Is(Value::Bool(true))),
+    );
+    s.push(
+        Setting::number(crate::enemy_souls::START_NUM, crate::enemy_souls::START_SETTING, "shuffle", "Starting Enemy Souls", 0, 0, crate::enemy_souls::souls::SOULS.len() as i64)
+            .tip(crate::enemy_souls::START_TIP)
+            .dep(crate::enemy_souls::SETTING, super::model::Cond::Is(Value::Bool(true))),
+    );
     s.push(
         Setting::toggle(46, crate::flow_extra::potion::SETTING, "shuffle", "Market Potion Shop bottle and Red Potion", false)
             .tip("The Market Potion Shop's free bottle and Red Potion hold random items. Go as a child, by day, after meeting Zelda, carrying an empty bottle.")
@@ -971,9 +1007,9 @@ mod tests {
         let s: &Setting = schema().get("door_of_time_condition").unwrap();
         let tips: Vec<(&str, &str)> = s.choices.iter().map(|c| (c.id.as_str(), c.tip.as_str())).collect();
         let want: Vec<(&str, &str)> = vec![
-            ("vanilla", "Clear Dodongo's Cavern and Jabu-Jabu's Belly."),
+            ("vanilla", "Defeat King Dodongo and Barinade."),
             ("stones", "Hold all three Spiritual Stones, as in the original game. Zelda's escape waits for the Stones too."),
-            ("song", "Only the Song of Time is needed. Zelda's escape stays on Dodongo's Cavern and Jabu-Jabu's Belly."),
+            ("song", "Only the Song of Time is needed. Zelda's escape still waits for King Dodongo and Barinade."),
             ("open", "The Door of Time is open from the start."),
         ];
         assert_eq!(tips, want);

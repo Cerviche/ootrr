@@ -75,7 +75,19 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     // condition. Otherwise they are not progress, so the fill may put them where the logic never
     // goes (a Piece of Heart behind a bean spot nobody can plant).
     let hearts: bool = HEART_GOALS.iter().any(|k| s.settings.get(k) == Some(&Val::Str("hearts".to_string())));
+    let soul_mode: crate::enemy_souls::Mode = crate::enemy_souls::mode_of(over);
+    let souls: bool = soul_mode == crate::enemy_souls::Mode::Enemies;
     for it in &d.items {
+        if crate::enemy_souls::is_item(&it.name) {
+            let keep: bool = match soul_mode {
+                crate::enemy_souls::Mode::Off => false,
+                crate::enemy_souls::Mode::Enemies => !crate::enemy_souls::souls::is_region_item(&it.name),
+                crate::enemy_souls::Mode::Regional => crate::enemy_souls::souls::is_region_item(&it.name),
+            };
+            if !keep {
+                continue;
+            }
+        }
         let heart: bool = crate::slice::generate::HEARTS.iter().any(|h| it.name.starts_with(h));
         s.add_item(&it.name, it.adv && (hearts || !heart), 0);
     }
@@ -99,6 +111,7 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     if crate::slice::skull_rules::wanted(over) {
         crate::slice::skull_rules::apply(&mut files)?;
     }
+    crate::slice::soul_rules::apply_mode(&mut files, d, soul_mode)?;
     crate::boss_souls::logic::apply(&mut files, crate::boss_souls::logic::wanted(over))?;
     crate::spots::inject(&mut files, over)?;
     if crate::flow_extra::potion::wanted(over) {
@@ -123,14 +136,14 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
         crate::skull_repeat::gate_all(&mut files, m);
     }
     if kills {
-        let mut base: Json = parse(&helpers)?;
+        let mut base: Json = parse(&crate::slice::soul_rules::text(&helpers, souls)?)?;
         if let Json::Obj(fields) = &mut base {
             fields.retain(|(k, _)| !k.starts_with(crate::enemy_rando::kill_gen::PREFIX));
         }
         s.helpers.push(base);
-        s.add_helpers(&crate::enemy_rando::kill_gen::helpers()?)?;
+        s.add_helpers(&crate::slice::soul_rules::text(&crate::enemy_rando::kill_gen::helpers()?, souls)?)?;
     } else {
-        s.add_helpers(&helpers)?;
+        s.add_helpers(&crate::slice::soul_rules::text(&helpers, souls)?)?;
     }
     if crate::pot_slice::strict::wanted(over) {
         let mut base: Spec = s.clone();
@@ -669,8 +682,8 @@ mod tests {
     }
 
     const WORLD_PINS: [u64; 8] = [
-        15623104398599686468, 12497887490888973628, 11116188673886324676, 11116188673886324676,
-        13628138920869459519, 7135422431420903833, 11116188673886324676, 11116188673886324676,
+        12100513046784972748, 18039659676884700228, 15750154052651254866, 15750154052651254866,
+        7804904262793357969, 2786461810575250083, 15750154052651254866, 15750154052651254866,
     ];
 
     #[test]

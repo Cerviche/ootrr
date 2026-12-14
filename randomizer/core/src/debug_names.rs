@@ -1643,10 +1643,10 @@ mod tests {
     fn skulltula_boxes_name_the_skull_names_row_of_their_hash() {
         let d: Data = Data::load().unwrap();
         for (h, n) in [
-            (8470399761714006011u64, "Dodongos Cavern GS Vines Above Stairs"),
-            (4565265801822094851, "Dodongos Cavern GS Alcove Above Stairs"),
-            (6789992996625105554, "Fire Temple GS Song of Time Room"),
-            (12751796212121957464, "Fire Temple GS Boulder Maze"),
+            (8470399761714006011u64, "Dodongos Cavern GS Climbable Wall Above Staircase"),
+            (4565265801822094851, "Dodongos Cavern GS Before Bridge Bombable Wall"),
+            (6789992996625105554, "Fire Temple GS Song of Time Block Room"),
+            (12751796212121957464, "Fire Temple GS Boulder Maze Bombable Wall"),
             (17796658857969527112, "LW GS Bean Patch Near Theater"),
         ] {
             assert_eq!(shown(&d, h).as_deref(), Some(n), "{h}");

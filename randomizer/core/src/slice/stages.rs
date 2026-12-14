@@ -177,11 +177,17 @@ fn potion_replay(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 }
 
 fn boss_souls(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    if !c.p.souls.on() {
+    if !c.p.souls.on() && !c.p.enemy_souls {
         return Ok(());
     }
     let want: BS<&'static str> = crate::boss_souls::tbox::wanted(c.d, c.seed);
     crate::boss_souls::chest::stage_text(rf, more, &want)?;
+    let start_souls: Vec<&'static crate::boss_souls::Boss> = if c.p.enemy_souls_mode.on() { crate::enemy_souls::starting_souls_for(&c.seed.seed, c.p.enemy_souls_mode, c.p.starting_enemy_souls) } else { Vec::new() };
+    let start_flags: Vec<&str> = start_souls.iter().map(|b| b.flag).collect();
+    crate::enemy_souls::flags::stage_mode(rf, more, c.p.enemy_souls_mode, &start_flags)?;
+    if !c.p.souls.on() {
+        return Ok(());
+    }
     crate::boss_souls::room::stage(rf, more, c.work, c.p.souls)?;
     crate::boss_souls::ganon_door::stage(rf, more, c.p.souls)
 }
@@ -310,13 +316,9 @@ fn medal_gate(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
         if c.p.prelude {
             crate::prelude_gate::stage(rf, more)?;
         }
-        if c.p.lacs.is_some() {
-            crate::medal_gate::stage_lacs(rf, more, Some(c.work))?;
-        }
+        crate::medal_gate::stage_lacs(rf, more, Some(c.work))?;
     }
-    if c.p.rainbow.is_some() {
-        crate::rainbow_bridge::stage(rf, more)?;
-    }
+    crate::rainbow_bridge::stage(rf, more)?;
     Ok(())
 }
 
@@ -357,17 +359,23 @@ fn pot_rows(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 }
 
 fn start_defaults(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    let mut edits: Vec<crate::start_defaults::Edit> = crate::start_defaults::presets::chosen(&c.p.defaults())?;
-    if let Some(n) = c.p.lacs {
-        crate::medal_gate::override_lacs(&mut edits, n);
+    let mut edits: Vec<crate::start_defaults::Edit> = crate::boss_kills::edits();
+    edits.extend(crate::start_defaults::presets::chosen(&c.p.defaults())?);
+    match c.p.lacs {
+        Some(n) => crate::medal_gate::override_lacs(&mut edits, n),
+        None => {
+            edits.retain(|e| !matches!(e, crate::start_defaults::Edit::Exp(name, _) if name == crate::medal_gate::LACS_EXP));
+            edits.push(crate::boss_kills::lacs());
+        }
     }
     edits.extend(crate::gerudo_card::exps());
     edits.extend(crate::open_world::fortress::exps());
     edits.extend(crate::open_world::trade::edits());
     edits.extend(c.p.trials.edits());
     c.p.trials.stage(rf, more, c.work)?;
-    if let Some(n) = c.p.rainbow {
-        edits.push(crate::rainbow_bridge::exp(n));
+    match c.p.rainbow {
+        Some(n) => edits.push(crate::rainbow_bridge::exp(n)),
+        None => edits.push(crate::boss_kills::bridge()),
     }
     edits.extend(c.p.door.exps());
     if c.p.nocturne && !c.p.rewards.dungeon_rewards {

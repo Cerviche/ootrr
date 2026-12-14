@@ -69,7 +69,7 @@ pub const GROTTOS: [Grotto; 32] = [
     g("SFM Fairy Grotto", "SacredForestMeadow", -4.2, 1.9, Ages::Both),
     g("SFM Storms Grotto", "SacredForestMeadow", 1.3, -85.5, Ages::Both),
     g("HF Inside Fence Grotto", "HyruleField", 39.9, 26.6, Ages::Both),
-    g("HF Storms Grotto Near Moat", "HyruleField", -98.0, 17.1, Ages::Both),
+    g("HF Tektike Grotto", "HyruleField", -98.0, 17.1, Ages::Both),
     g("HF Open Grotto", "HyruleField", -13.2, 169.5, Ages::Both),
     g(KAK_REDEAD_STORMS, "HyruleField", 163.3, 27.4, Ages::Both),
     g("HF Cow Grotto", "HyruleField", -258.3, 137.9, Ages::Both),
@@ -97,18 +97,17 @@ pub const GROTTOS: [Grotto; 32] = [
 
 const ALTERNATIVE: [(&str, &str); 2] = [("KakarikoVillage_Adult", "Sequence_IsAlternative_KakarikoAdult"), ("ZoraDomain_Adult", "Sequence_IsAlternative_ZoraDomainAdult")];
 
-const MOVES: [(&str, &str); 34] = [
+const MOVES: [(&str, &str); 32] = [
     ("HF Storms Grotto Near Kakariko Redead Chest", KAK_REDEAD_STORMS),
     ("SFM Wolfos Grotto Chest", "SFM Wolfos Grotto"),
     ("SFM Time Block Grotto Chest", "SFM Storms Grotto"),
-    ("Kak Hole Beehive 1", "Kak Redead Grotto"),
-    ("Kak Hole Beehive 2", "Kak Redead Grotto"),
-    ("Kak Hole Beehive 3", "Kak Redead Grotto"),
-    ("Kak Hole Beehive 4", "Kak Redead Grotto"),
-    ("Kak Hole Beehive 5", "Kak Redead Grotto"),
-    ("Kak Hole Beehive 6", "Kak Redead Grotto"),
-    ("Kak Hole Beehive 7", "Kak Redead Grotto"),
-    ("LH GS Small Island", "HF South Gossip Stone Grotto"),
+    ("Kak Bombable Grotto Beehive 1", "Kak Redead Grotto"),
+    ("Kak Bombable Grotto Beehive 2", "Kak Redead Grotto"),
+    ("Kak Bombable Grotto Beehive 3", "Kak Redead Grotto"),
+    ("Kak Bombable Grotto Beehive 4", "Kak Redead Grotto"),
+    ("Kak Bombable Grotto Beehive 5", "Kak Redead Grotto"),
+    ("Kak Bombable Grotto Beehive 6", "Kak Redead Grotto"),
+    ("Kak Bombable Grotto Beehive 7", "Kak Redead Grotto"),
     ("HF Child Zora River Waterfall Blue Rupee", "HF Grotto Near Zora River"),
     ("HF Child Zora River Waterfall Green Rupee 1", "HF Grotto Near Zora River"),
     ("HF Child Zora River Waterfall Green Rupee 2", "HF Grotto Near Zora River"),
@@ -119,7 +118,6 @@ const MOVES: [(&str, &str); 34] = [
     ("HF Child Zora River Waterfall Green Rupee 7", "HF Grotto Near Zora River"),
     ("HF Child Zora River Waterfall Green Rupee 8", "HF Grotto Near Zora River"),
     ("LLR Talons House Pot 1", "HF Cow Grotto"),
-    ("HF Cow Grotto Adult Remake Crate 1", "HF Grotto South of LLR Tower"),
     ("LLR Front Pot 4", crate::scrubs_b::logic::GROTTO),
     ("LLR Rain Shed Pot 1", crate::scrubs_b::logic::GROTTO),
     ("LLR Rain Shed Pot 2", crate::scrubs_b::logic::GROTTO),

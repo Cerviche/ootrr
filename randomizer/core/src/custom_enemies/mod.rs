@@ -20,6 +20,7 @@ pub mod skull_kid;
 pub mod stalchild;
 pub mod tektites;
 pub mod volvagia;
+pub mod volvagia_die;
 pub mod wallmaster;
 
 use crate::byml::Node;
@@ -59,6 +60,7 @@ pub fn sources() -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     out.extend(gerudo::sources());
     out.extend(darklink::sources());
+    out.extend(volvagia::sources(&volvagia::SHAPE));
     for (base, _) in knuckles::PAIRS {
         out.push(pack::pack_of(base));
     }
@@ -88,6 +90,7 @@ pub fn sources() -> Vec<String> {
     out.push(pack::pack_of(guay::FLOCK_BASE));
     out.push(pack::pack_of(guay::BOSS_BASE));
     out.push(pack::pack_of(skull_kid::BASE));
+    out.push(skull_kid::DEATH_PROC.to_string());
     out.push(pack::pack_of(leevers::BASE));
     out.push(leevers::GLOBAL.to_string());
     out
@@ -129,6 +132,7 @@ pub struct Placed {
     pub flare_dancers: Vec<&'static str>,
     pub middle_boss_lizalfos: Vec<&'static str>,
     pub beamos: Vec<&'static str>,
+    pub floormaster_minis: Vec<&'static str>,
 }
 
 pub fn scan_placed(rf: &mut Romfs, late: &[Out], giant: bool, swapped_leevers: bool) -> Res<Placed> {
@@ -151,6 +155,7 @@ pub fn scan_placed(rf: &mut Romfs, late: &[Out], giant: bool, swapped_leevers: b
         flare_dancers: flare_dancer::placed(rf, late)?,
         middle_boss_lizalfos: middle_boss_lizalfos::placed(rf, late)?,
         beamos: beamos::placed(rf, late)?,
+        floormaster_minis: floormaster_mini::placed(rf, late)?,
     })
 }
 
@@ -176,7 +181,7 @@ pub fn write_placed(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, p: &Placed
     if encounters || !p.beamos.is_empty() {
         extra += beamos::write(rf, pk, rst)?;
     }
-    if encounters {
+    if encounters || !p.floormaster_minis.is_empty() {
         extra += floormaster_mini::write(rf, pk, rst)?;
     }
     Ok(extra)
@@ -200,5 +205,33 @@ mod tests {
         assert_eq!(origin(gerudo::CLASS), gerudo::BASE);
         assert_eq!(shape(gerudo::CLASS), Some(gerudo::shape()));
         assert_eq!(shape("Enemy_Wolfos"), None);
+    }
+
+    #[test]
+    fn no_custom_enemy_reads_an_environment_variable_outside_tests() {
+        use std::fs;
+        use std::path::{Path as P, PathBuf as PB};
+
+        fn walk(dir: &P, out: &mut Vec<PB>) {
+            for e in fs::read_dir(dir).unwrap() {
+                let p: PB = e.unwrap().path();
+                if p.is_dir() {
+                    walk(&p, out);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    out.push(p);
+                }
+            }
+        }
+
+        let dir: PB = P::new(env!("CARGO_MANIFEST_DIR")).join("src/custom_enemies");
+        let mut files: Vec<PB> = Vec::new();
+        walk(&dir, &mut files);
+        assert!(files.len() >= 20, "{}", files.len());
+        let needle: String = ["env", "::var"].concat();
+        for f in &files {
+            let text: String = fs::read_to_string(f).unwrap();
+            let shipped: &str = text.split("#[cfg(test)]").next().unwrap();
+            assert!(!shipped.contains(&needle), "{} reads an environment variable outside its tests", f.display());
+        }
     }
 }

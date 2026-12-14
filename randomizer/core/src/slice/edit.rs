@@ -658,9 +658,10 @@ pub(crate) fn build_data_colored(d: Data, seed: &SeedFile, romfs: &P, load: &P, 
     if p.chu_drops {
         crate::chu_drops::stage(&mut rf, &mut late, &work)?;
     }
+    crate::dungeon_fixes::stage(&mut rf, &mut late, &work)?;
     // Bugs drop without the empty-bottle lock: a filled first bottle never unlocks them.
     crate::difficulty::lottery::stage_free_bugs(&mut rf, &mut late, &work)?;
-    let (difficulty_notes, swapped_leevers): (Vec<String>, bool) = crate::difficulty::worked(&mut rf, &pk, &p.difficulty, &seed.seed, &crate::enemy_rando::swap_plando::parse_all(&seed.enemies)?, &mut late)?;
+    let (difficulty_notes, swapped_leevers): (Vec<String>, bool) = crate::difficulty::worked_mode(&mut rf, &pk, &p.difficulty, &seed.seed, &crate::enemy_rando::swap_plando::parse_all(&seed.enemies)?, p.enemy_souls_mode, &mut late)?;
     crate::merchant_prices::stage_bean(&mut rf, seed, p.rewards.merchant_prices, p.rewards.bean_sale, &mut late)?;
     // Scenes that are dropped: Link runs the item get with what their check holds.
     let marks: BM<String, String> = crate::slice::data::away().marks;
@@ -719,9 +720,8 @@ pub(crate) fn build_data_colored(d: Data, seed: &SeedFile, romfs: &P, load: &P, 
     if p.shops.on() {
         late.push(crate::shops::door::worked(&mut rf, &pk)?);
     }
-    if p.rainbow.is_some() {
-        crate::story_skip::stage_late(&mut rf, &mut late, &work, "AllSage", crate::rainbow_bridge::patch_lacs_step)?;
-    }
+    crate::story_skip::stage_late(&mut rf, &mut late, &work, "AllSage", crate::rainbow_bridge::patch_lacs_step)?;
+    crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::medal_gate::WARP_FLOW, crate::medal_gate::patch_warp)?;
     if p.qol.any_fish {
         crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::qol::fishing::FLOW, crate::qol::fishing::patch)?;
     }
@@ -801,8 +801,6 @@ pub(crate) fn build_data_colored(d: Data, seed: &SeedFile, romfs: &P, load: &P, 
     if let Some(t) = ts.iter().find(|t| t.hash == crate::slice::treasure::FIRST && t.key.is_none() && crate::progressive::guarded(&t.new_actor, p.bag)) {
         crate::slice::treasure::stage_guard(&mut rf, &mut late, &work, &t.new_actor, p.bag)?;
     }
-    // Rooms that could lock Link in once their item is shuffled away (crate::dungeon_fixes).
-    crate::dungeon_fixes::stage(&mut rf, &mut late, &work)?;
     // The dungeons start past their story scenes (the new game half is in stages::start_defaults).
     crate::dungeon_scenes::stage(&mut rf, &mut late, &work)?;
     if p.short {
