@@ -145,6 +145,7 @@ function loadEditor(extra) {
     ["le-preview", "span"],
     ["le-pat", "input"],
     ["le-start", "input"],
+    ["le-apply-name", "button"],
     ["le-batch-area", "input"],
     ["le-apply-area", "button"],
     ["le-rename-area-btn", "button"],
@@ -524,4 +525,52 @@ test("Batch Set Area, Rename Area Everywhere, and Dangling Rename banner", async
     url: "/api/editor/rename-area",
     body: { from: "Zoras River", to: "Zora's River" }
   });
+});
+
+test("Batch Rename sends cascade:true and shows Archipelago note in banner", async () => {
+  const calls = [];
+  const initialRows = [
+    { file: "pots_remake.json", idx: 0, name: "KF Remake Pot 1", area: "Kokiri Forest", kind: "pot", hashes: ["1"], verified: false, status: "unverified" }
+  ];
+  const { dom, LE } = loadEditor({
+    fetch: async (url, opts) => {
+      calls.push({ url, body: opts && opts.body ? JSON.parse(opts.body) : null });
+      if (url === "/api/editor/apply") {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            updated: 1,
+            files: ["pots_remake.json", "pots_remake_scan.json"],
+            dangling_refs: [],
+            ap_notice: "Renamed 1 location: Archipelago derives location IDs from names (stable_id), so rebuild ootrr.apworld and update any AP trackers or plando YAMLs using the old name."
+          })
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({ rows: initialRows, files: ["pots_remake.json"] }) };
+    }
+  });
+
+  LE._state.E.rows = initialRows;
+  LE._state.E.loaded = true;
+  LE._state.E.selected.add("pots_remake.json#0");
+
+  dom.els.get("le-pat").value = "KF House Remake Pot";
+  dom.els.get("le-start").value = "1";
+  dom.els.get("le-apply-name").dispatch("click");
+  await new Promise(r => setTimeout(r, 0));
+
+  assert.deepEqual(calls[0], {
+    url: "/api/editor/apply",
+    body: {
+      edits: [{ file: "pots_remake.json", idx: 0, name: "KF House Remake Pot 1" }],
+      cascade: true
+    }
+  });
+
+  const banner = dom.els.get("le-dangling-banner");
+  assert.equal(banner.style.display, "flex");
+  const bannerText = banner.children.map(c => c.textContent).join(" ");
+  assert.ok(bannerText.includes("Archipelago note:"));
+  assert.ok(bannerText.includes("stable_id"));
 });

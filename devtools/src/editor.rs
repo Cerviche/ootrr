@@ -1012,6 +1012,23 @@ fn rel_slash(base: &P, p: &P) -> String {
     rel.to_string_lossy().replace('\\', "/")
 }
 
+const SCAN_FILES: [&str; 3] = [
+    "pots_remake_scan.json",
+    "pots_scan.json",
+    "rocks_scan.json",
+];
+
+fn ap_rename_notice(renames: &[(String, String)]) -> Option<String> {
+    let n: usize = renames.len();
+    if n == 0 {
+        return None;
+    }
+    let noun: &str = if n == 1 { "location" } else { "locations" };
+    Some(format!(
+        "Renamed {n} {noun}: Archipelago derives location IDs from names (stable_id), so rebuild ootrr.apworld and update any AP trackers or plando YAMLs using the old name."
+    ))
+}
+
 fn prepare_cascade_writes(
     dir: &P,
     renames: &[(String, String)],
@@ -1072,6 +1089,41 @@ fn prepare_cascade_writes(
             out.push('\n');
             writes.push((rv_p, out));
             touched.push("remake_vanilla.json".to_string());
+        }
+    }
+
+    for scan_name in SCAN_FILES {
+        let scan_p: PB = dir.join(scan_name);
+        if !scan_p.is_file() {
+            continue;
+        }
+        let text: String = fs::read_to_string(&scan_p)?;
+        let mut doc: Json = json::parse(&text)?;
+        let mut changed: bool = false;
+        if let Json::Obj(top) = &mut doc
+            && let Some((_, Json::Arr(locs))) = top.iter_mut().find(|(k, _)| k == "locations")
+        {
+            for row in locs.iter_mut() {
+                if let Some(cur) = row.get("name").and_then(Json::as_str)
+                    && let Some(&next) = rename_map.get(cur)
+                {
+                    row.put("name", next.into());
+                    changed = true;
+                }
+            }
+            if changed {
+                locs.sort_by(|a, b| {
+                    let ka: &str = a.get("name").and_then(Json::as_str).unwrap_or("");
+                    let kb: &str = b.get("name").and_then(Json::as_str).unwrap_or("");
+                    ka.cmp(kb)
+                });
+            }
+        }
+        if changed {
+            let mut out: String = doc.pretty();
+            out.push('\n');
+            writes.push((scan_p, out));
+            touched.push(scan_name.to_string());
         }
     }
 
@@ -1137,6 +1189,22 @@ fn scan_dangling_refs(dir: &P, renames: &[(String, String)]) -> Vec<Json> {
             .count() as i64;
         if count > 0 {
             hits.insert("tracker_targets.json".to_string(), count);
+        }
+    }
+
+    for scan_name in SCAN_FILES {
+        let scan_p: PB = dir.join(scan_name);
+        if let Ok(text) = fs::read_to_string(&scan_p)
+            && let Ok(doc) = json::parse(&text)
+            && let Some(locs) = doc.get("locations").and_then(Json::as_arr)
+        {
+            let count: i64 = locs
+                .iter()
+                .filter(|r| r.get("name").and_then(Json::as_str).is_some_and(|s| old_names.contains(s)))
+                .count() as i64;
+            if count > 0 {
+                hits.insert(scan_name.to_string(), count);
+            }
         }
     }
 
@@ -1250,18 +1318,19 @@ pub fn update_vanilla(override_dir: Option<&P>, body: &Json) -> Res<Json> {
     commit_files(&writes)?;
     let dangling: Vec<Json> = scan_dangling_refs(&dir, &renames);
 
-    Ok(Json::obj()
+    let mut res: Json = Json::obj()
         .with("files", Json::strs(touched.iter().map(String::as_str)))
-        .with("dangling_refs", Json::Arr(dangling)))
+        .with("dangling_refs", Json::Arr(dangling));
+    if let Some(note) = ap_rename_notice(&renames) {
+        res.put("ap_notice", note.into());
+    }
+    Ok(res)
 }
 
 fn check_rename(dir: &P, fname: &str, locs: &[Json], idx: usize, new_name: &str) -> Res<()> {
     let old_name: &str = locs.get(idx).and_then(|r| r.get("name")).and_then(Json::as_str).unwrap_or("");
     if old_name == new_name {
         return Ok(());
-    }
-    if matches!(fname, "pots_remake.json" | "free_remake.json") {
-        return Err(Error::Msg(format!("refused to rename row in {fname}: Archipelago requires fixed names")));
     }
     if locs.iter().enumerate().any(|(i, r)| i != idx && r.get("name").and_then(Json::as_str) == Some(new_name)) {
         return Err(Error::Msg(format!("{fname} already has a location named '{new_name}'")));
@@ -1380,10 +1449,14 @@ pub fn apply_edits(override_dir: Option<&P>, body: &Json) -> Res<Json> {
     commit_files(&writes)?;
     let dangling: Vec<Json> = scan_dangling_refs(&dir, &renames);
 
-    Ok(Json::obj()
+    let mut res: Json = Json::obj()
         .with("updated", Json::Int(updated))
         .with("files", Json::strs(touched.iter().map(String::as_str)))
-        .with("dangling_refs", Json::Arr(dangling)))
+        .with("dangling_refs", Json::Arr(dangling));
+    if let Some(note) = ap_rename_notice(&renames) {
+        res.put("ap_notice", note.into());
+    }
+    Ok(res)
 }
 
 #[cfg(test)]
@@ -1548,7 +1621,7 @@ mod tests {
     }
 
     #[test]
-    fn rename_guards_against_duplicates_remake_and_retired() {
+    fn rename_guards_against_duplicates_and_retired_while_allowing_remake() {
         let dir: PB = std::env::temp_dir().join(format!("ootrr-editor-rename-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
@@ -1563,6 +1636,11 @@ mod tests {
             "{\"format\":1,\"locations\":[{\"name\":\"Remake Pot 1\",\"area\":\"Kokiri Forest\",\"kind\":\"pot\",\"region\":\"KF\",\"rule\":\"True\",\"refs\":[{\"hash\":\"200\",\"files\":[\"a.zs\"]}]}]}\n",
         )
         .unwrap();
+        fs::write(
+            dir.join("pots_remake_scan.json"),
+            "{\n  \"format\": 1,\n  \"game\": \"oot-remake:test\",\n  \"files\": [\"a.zs\"],\n  \"locations\": [\n    {\"name\": \"Alpha Remake Pot\", \"state\": \"eligible\"},\n    {\"name\": \"Remake Pot 1\", \"state\": \"eligible\"}\n  ]\n}\n",
+        )
+        .unwrap();
 
         let dup: Json = json::parse(r#"{"edits":[{"file":"locations.json","idx":0,"name":"Pot B"}]}"#).unwrap();
         assert!(apply_edits(Some(&dir), &dup).is_err());
@@ -1570,14 +1648,32 @@ mod tests {
         let ret: Json = json::parse(r#"{"edits":[{"file":"locations.json","idx":1,"name":"Pot C"}]}"#).unwrap();
         assert!(apply_edits(Some(&dir), &ret).is_err());
 
-        let rem: Json = json::parse(r#"{"edits":[{"file":"pots_remake.json","idx":0,"name":"Remake Pot Renamed"}]}"#).unwrap();
-        assert!(apply_edits(Some(&dir), &rem).is_err());
+        let rem: Json = json::parse(r#"{"edits":[{"file":"pots_remake.json","idx":0,"name":"AAA Remake Pot Renamed"}],"cascade":true}"#).unwrap();
+        let rem_res: Json = apply_edits(Some(&dir), &rem).unwrap();
+        let rem_files: Vec<&str> = rem_res.get("files").and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_str).collect();
+        assert!(rem_files.contains(&"pots_remake.json"), "{rem_files:?}");
+        assert!(rem_files.contains(&"pots_remake_scan.json"), "{rem_files:?}");
+        assert!(rem_res.get("ap_notice").and_then(Json::as_str).is_some_and(|s| s.contains("Archipelago")));
+        let scan_doc: Json = json::parse(&fs::read_to_string(dir.join("pots_remake_scan.json")).unwrap()).unwrap();
+        let scan_names: Vec<&str> = scan_doc
+            .get("locations")
+            .and_then(Json::as_arr)
+            .unwrap()
+            .iter()
+            .filter_map(|r| r.get("name").and_then(Json::as_str))
+            .collect();
+        assert_eq!(scan_names, vec!["AAA Remake Pot Renamed", "Alpha Remake Pot"]);
 
         let dup_v: Json = json::parse(r#"{"catalog":{"file":"locations.json","idx":0,"name":"Pot B"}}"#).unwrap();
         assert!(update_vanilla(Some(&dir), &dup_v).is_err());
 
         let ok_ed: Json = json::parse(r#"{"edits":[{"file":"locations.json","idx":0,"name":"Pot A2"}]}"#).unwrap();
-        assert!(apply_edits(Some(&dir), &ok_ed).is_ok());
+        let ok_res: Json = apply_edits(Some(&dir), &ok_ed).unwrap();
+        assert!(ok_res.get("ap_notice").and_then(Json::as_str).is_some_and(|s| s.contains("Renamed 1 location")));
+
+        let no_ren: Json = json::parse(r#"{"edits":[{"file":"locations.json","idx":0,"area":"Lost Woods"}]}"#).unwrap();
+        let no_ren_res: Json = apply_edits(Some(&dir), &no_ren).unwrap();
+        assert!(no_ren_res.get("ap_notice").is_none());
 
         let _ = fs::remove_dir_all(&dir);
     }
@@ -1685,7 +1781,7 @@ mod tests {
     }
 
     #[test]
-    fn dangling_refs_detected_and_cascaded_while_ap_locked_refused() {
+    fn dangling_refs_detected_and_cascaded_across_scans_and_remake() {
         let dir: PB = std::env::temp_dir().join(format!("ootrr-editor-dangling-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("logic").join("World").join("Overworld")).unwrap();
@@ -1696,7 +1792,22 @@ mod tests {
         .unwrap();
         fs::write(
             dir.join("free_remake.json"),
-            "{\"format\":1,\"locations\":[{\"name\":\"AP Locked Free\",\"area\":\"Kokiri Forest\",\"kind\":\"freestanding\",\"via\":\"actor\",\"region\":\"KF\",\"rule\":\"True\",\"refs\":[{\"hash\":\"300\",\"files\":[\"a.zs\"]}]}]}\n",
+            "{\"format\":1,\"locations\":[{\"name\":\"Old Remake Free\",\"area\":\"Kokiri Forest\",\"kind\":\"freestanding\",\"via\":\"actor\",\"region\":\"KF\",\"rule\":\"True\",\"refs\":[{\"hash\":\"300\",\"files\":[\"a.zs\"]}]}]}\n",
+        )
+        .unwrap();
+        fs::write(
+            dir.join("pots_remake.json"),
+            "{\"format\":1,\"locations\":[{\"name\":\"Old Remake Pot 1\",\"area\":\"Kokiri Forest\",\"kind\":\"pot\",\"region\":\"KF\",\"rule\":\"True\",\"refs\":[{\"hash\":\"301\",\"files\":[\"a.zs\"]}]}]}\n",
+        )
+        .unwrap();
+        fs::write(
+            dir.join("pots_remake_scan.json"),
+            "{\"format\":1,\"game\":\"oot-remake:test\",\"files\":[\"a.zs\"],\"locations\":[{\"name\":\"Old Remake Pot 1\",\"state\":\"eligible\"}]}\n",
+        )
+        .unwrap();
+        fs::write(
+            dir.join("pots_scan.json"),
+            "{\"format\":1,\"game\":\"oot-remake:test\",\"files\":[\"a.zs\"],\"locations\":[{\"name\":\"Old Spot\",\"state\":\"eligible\"},{\"name\":\"Old Spot 2\",\"state\":\"eligible\"}]}\n",
         )
         .unwrap();
         fs::write(
@@ -1711,7 +1822,7 @@ mod tests {
         .unwrap();
         fs::write(
             dir.join("tracker_targets.json"),
-            "{\"format\":1,\"targets\":[{\"id\":\"chest:100\",\"ootr\":\"Old Spot\"},{\"id\":\"chest:101\",\"ootr\":\"Old Spot 2\"}]}\n",
+            "{\"format\":1,\"targets\":[{\"id\":\"chest:100\",\"ootr\":\"Old Spot\"},{\"id\":\"chest:101\",\"ootr\":\"Old Spot 2\"},{\"id\":\"rupee:300\",\"ootr\":\"Old Remake Free\"}]}\n",
         )
         .unwrap();
         fs::write(
@@ -1720,8 +1831,22 @@ mod tests {
         )
         .unwrap();
 
-        let ap_err: Json = json::parse(r#"{"edits":[{"file":"free_remake.json","idx":0,"name":"Renamed Free"}]}"#).unwrap();
-        assert!(apply_edits(Some(&dir), &ap_err).is_err());
+        let rem_free: Json = json::parse(r#"{"edits":[{"file":"free_remake.json","idx":0,"name":"New Remake Free"}],"cascade":true}"#).unwrap();
+        let res_free: Json = apply_edits(Some(&dir), &rem_free).unwrap();
+        assert!(res_free.get("ap_notice").and_then(Json::as_str).is_some_and(|s| s.contains("Archipelago")));
+        let tt_free: Json = json::parse(&fs::read_to_string(dir.join("tracker_targets.json")).unwrap()).unwrap();
+        assert_eq!(tt_free.get("targets").and_then(Json::as_arr).unwrap()[2].get("ootr").and_then(Json::as_str), Some("New Remake Free"));
+
+        let rem_pot_nocasc: Json = json::parse(r#"{"edits":[{"file":"pots_remake.json","idx":0,"name":"New Remake Pot 1"}]}"#).unwrap();
+        let res_pot: Json = apply_edits(Some(&dir), &rem_pot_nocasc).unwrap();
+        let d_pot: Vec<(&str, i64)> = res_pot
+            .get("dangling_refs")
+            .and_then(Json::as_arr)
+            .unwrap()
+            .iter()
+            .map(|x| (x.get("file").and_then(Json::as_str).unwrap(), x.get("count").and_then(Json::as_i64).unwrap()))
+            .collect();
+        assert!(d_pot.contains(&("pots_remake_scan.json", 1)), "{d_pot:?}");
 
         let rename_only: Json = json::parse(r#"{"edits":[{"file":"locations.json","idx":0,"name":"New Spot"}]}"#).unwrap();
         let res1: Json = apply_edits(Some(&dir), &rename_only).unwrap();
@@ -1735,6 +1860,7 @@ mod tests {
         assert!(d1.contains(&("logic/vanilla.json", 1)), "{d1:?}");
         assert!(d1.contains(&("remake_vanilla.json", 1)), "{d1:?}");
         assert!(d1.contains(&("tracker_targets.json", 1)), "{d1:?}");
+        assert!(d1.contains(&("pots_scan.json", 1)), "{d1:?}");
         assert!(d1.contains(&("logic/World/Overworld/Kokiri Forest.json", 1)), "{d1:?}");
 
         let cascade_req: Json = json::parse(r#"{"edits":[{"file":"locations.json","idx":1,"name":"New Spot 2"}],"cascade":true}"#).unwrap();
@@ -1748,12 +1874,16 @@ mod tests {
             .collect();
         assert!(!d2.contains(&"tracker_targets.json"), "{d2:?}");
         assert!(!d2.contains(&"remake_vanilla.json"), "{d2:?}");
+        assert!(!d2.contains(&"pots_scan.json"), "{d2:?}");
         assert!(d2.contains(&"logic/World/Overworld/Kokiri Forest.json"), "{d2:?}");
 
         let tt: Json = json::parse(&fs::read_to_string(dir.join("tracker_targets.json")).unwrap()).unwrap();
         assert_eq!(tt.get("targets").and_then(Json::as_arr).unwrap()[1].get("ootr").and_then(Json::as_str), Some("New Spot 2"));
         let rv: Json = json::parse(&fs::read_to_string(dir.join("remake_vanilla.json")).unwrap()).unwrap();
         assert_eq!(rv.get("locations").and_then(|l| l.get("New Spot 2")).and_then(Json::as_str), Some("Rupees (20)"));
+        let ps: Json = json::parse(&fs::read_to_string(dir.join("pots_scan.json")).unwrap()).unwrap();
+        let ps_names: Vec<&str> = ps.get("locations").and_then(Json::as_arr).unwrap().iter().filter_map(|r| r.get("name").and_then(Json::as_str)).collect();
+        assert!(ps_names.contains(&"New Spot 2"), "{ps_names:?}");
 
         let _ = fs::remove_dir_all(&dir);
     }

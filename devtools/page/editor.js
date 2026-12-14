@@ -82,11 +82,12 @@
     if (dl) { dl.replaceChildren(...sortedAreas.map(a => mk("option", { value: a }))); }
   }
 
-  function showDanglingBanner(danglingRefs) {
+  function showDanglingBanner(danglingRefs, apNotice) {
     const box = byId("le-dangling-banner");
     if (!box) return;
     const list = Array.isArray(danglingRefs) ? danglingRefs.filter(d => d && d.file && d.count > 0) : [];
-    if (!list.length) {
+    const note = typeof apNotice === "string" ? apNotice.trim() : "";
+    if (!list.length && !note) {
       box.style.display = "none";
       box.replaceChildren();
       return;
@@ -96,13 +97,19 @@
       box.style.display = "none";
       box.replaceChildren();
     });
-    const summary = list.map(d => d.file + " (" + d.count + ")").join(", ");
+    const parts = [];
+    if (list.length) {
+      const summary = list.map(d => d.file + " (" + d.count + ")").join(", ");
+      parts.push(mk("b", { textContent: "Dangling references after rename:" }));
+      parts.push(mk("span", { className: "le-dang-list", textContent: summary }));
+    }
+    if (note) {
+      parts.push(mk("b", { textContent: "Archipelago note:" }));
+      parts.push(mk("span", { className: "le-ap-note", textContent: note }));
+    }
+    parts.push(dismiss);
     box.style.display = "flex";
-    box.replaceChildren(
-      mk("b", { textContent: "Dangling references after rename:" }),
-      mk("span", { className: "le-dang-list", textContent: summary }),
-      dismiss
-    );
+    box.replaceChildren(...parts);
   }
 
   function buildBatchAreaEdits(rows, areaText) {
@@ -287,7 +294,9 @@
 
   async function postEdits(edits, msg) {
     const snapEdits = JSON.parse(JSON.stringify(edits || []));
-    const bodyStr = JSON.stringify({ edits: snapEdits });
+    const hasName = snapEdits.some(e => e && typeof e.name === "string" && e.name.trim());
+    const payload = hasName ? { edits: snapEdits, cascade: true } : { edits: snapEdits };
+    const bodyStr = JSON.stringify(payload);
     const st = byId("le-status");
     if (st) st.textContent = "Saving " + snapEdits.length + " edit(s) to repo data/...";
     try {
@@ -299,7 +308,7 @@
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
       if (st) st.textContent = (msg || "Saved") + " (" + j.updated + " row(s) in " + (j.files || []).join(", ") + ")";
-      if (j.dangling_refs && j.dangling_refs.length) showDanglingBanner(j.dangling_refs);
+      if ((j.dangling_refs && j.dangling_refs.length) || j.ap_notice) showDanglingBanner(j.dangling_refs, j.ap_notice);
       C.loaded = false;
       V.loaded = false;
       await ensureLoaded(true);
@@ -1014,7 +1023,7 @@
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
       applyVerifiedSnapshot(snap);
-      if (j.dangling_refs && j.dangling_refs.length) showDanglingBanner(j.dangling_refs);
+      if ((j.dangling_refs && j.dangling_refs.length) || j.ap_notice) showDanglingBanner(j.dangling_refs, j.ap_notice);
       C.loaded = false;
       V.loaded = false;
       updateMapVerifiedCounter();
@@ -1939,7 +1948,7 @@
         if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
         stLine.className = "dt-pill ok";
         stLine.textContent = "Saved to " + (j.files || []).join(", ");
-        if (j.dangling_refs && j.dangling_refs.length) showDanglingBanner(j.dangling_refs);
+        if ((j.dangling_refs && j.dangling_refs.length) || j.ap_notice) showDanglingBanner(j.dangling_refs, j.ap_notice);
         E.loaded = false;
         C.loaded = false;
         V.loaded = false;
@@ -2067,13 +2076,13 @@
         const r = await fetch("/api/editor/apply", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ edits: [edit] })
+          body: JSON.stringify({ edits: [edit], cascade: true })
         });
         const j = await r.json();
         if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
         stLine.className = "dt-pill ok";
         stLine.textContent = "Renamed in " + (j.files || []).join(", ");
-        if (j.dangling_refs && j.dangling_refs.length) showDanglingBanner(j.dangling_refs);
+        if ((j.dangling_refs && j.dangling_refs.length) || j.ap_notice) showDanglingBanner(j.dangling_refs, j.ap_notice);
         E.loaded = false;
         C.loaded = false;
         V.loaded = false;
