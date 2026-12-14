@@ -1,9 +1,10 @@
+use std::collections::BTreeSet as BS;
 use std::fmt::Write as W;
 use std::fs;
 use std::path::{Path as P, PathBuf as PB};
 
 use crate::TITLE_ID;
-use crate::error::Res;
+use crate::error::{Error, Res};
 use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
 use crate::romfs::Romfs;
@@ -26,6 +27,16 @@ pub struct Committed {
     pub report: String,
     pub files: usize,
     pub grown: usize,
+}
+
+pub fn once<'a>(batch: &str, paths: impl Iterator<Item = &'a str>) -> Res<()> {
+    let mut seen: BS<&str> = BS::new();
+    for p in paths {
+        if !seen.insert(p) {
+            return Err(Error::Msg(format!("build: {p} is edited twice in the {batch} files, and the later edit would drop the earlier one")));
+        }
+    }
+    Ok(())
 }
 
 pub fn banc_raw(rf: &mut Romfs, f: &str, from: Option<&PB>) -> Res<Vec<u8>> {
@@ -162,4 +173,17 @@ pub fn commit(rf: &mut Romfs, load: &P, name: &str, outs: &[Out], rst_from: Opti
     }
     pk.write_romfs(rsizetable::TABLE_PATH, &rst.to_zs()?)?;
     Ok(Committed { report, files: outs.len() + 1, grown })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_batch_that_names_one_file_twice_is_refused_and_names_the_file() {
+        once("late", ["A/x.zs", "B/x.zs"].into_iter()).unwrap();
+        once("late", std::iter::empty()).unwrap();
+        let e: String = once("staged", ["A/x.zs", "B/y.zs", "A/x.zs"].into_iter()).unwrap_err().to_string();
+        assert_eq!(e, "build: A/x.zs is edited twice in the staged files, and the later edit would drop the earlier one");
+    }
 }
