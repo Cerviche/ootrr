@@ -1140,14 +1140,29 @@ pub struct Put {
     pub hashes: Vec<u64>,
 }
 
+fn needs_wake(kind: &str) -> bool {
+    kind == hd::wake_kind() || cp::base_of(kind) == Some(hd::wake_kind()) || cp::knuckles::base_of(kind).is_some()
+}
+
 pub fn write_extras(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<Vec<Ot>> {
     Ok(write_extras_put(rf, have, adds)?.0)
 }
 
+pub fn write_extras_with_notes(rf: &mut Rf, have: Hv, adds: &[Ad], notes: &mut Vec<String>) -> Res<(Vec<Ot>, usize)> {
+    let (outs, _, placed): (Vec<Ot>, Vec<Put>, usize) = write_extras_put_with_notes(rf, have, adds, notes)?;
+    Ok((outs, placed))
+}
+
 pub fn write_extras_put(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<(Vec<Ot>, Vec<Put>)> {
+    let mut notes: Vec<String> = Vec::new();
+    let (outs, puts, _): (Vec<Ot>, Vec<Put>, usize) = write_extras_put_with_notes(rf, have, adds, &mut notes)?;
+    Ok((outs, puts))
+}
+
+pub fn write_extras_put_with_notes(rf: &mut Rf, have: Hv, adds: &[Ad], notes: &mut Vec<String>) -> Res<(Vec<Ot>, Vec<Put>, usize)> {
     let mut puts: Vec<Put> = Vec::new();
     if adds.is_empty() {
-        return Ok((Vec::new(), puts));
+        return Ok((Vec::new(), puts, 0));
     }
     let mut outs: Vec<Ot> = Vec::new();
     let has_ambush: bool = adds.iter().any(|a| a.behavior.as_deref() == Some("zora_ambush"));
@@ -1156,7 +1171,7 @@ pub fn write_extras_put(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<(Vec<Ot>, Vec
     }
     let live: Vec<&Ad> = adds.iter().filter(|a| a.behavior.as_deref() != Some("zora_ambush")).collect();
     if live.is_empty() {
-        return Ok((outs, puts));
+        return Ok((outs, puts, adds.len()));
     }
     let kinds: Vec<&str> = live.iter().map(|a| a.kind.as_str()).collect();
     let s: Scan = scan(rf, have, &kinds)?;
@@ -1177,6 +1192,7 @@ pub fn write_extras_put(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<(Vec<Ot>, Vec
     let all_files: Vec<String> = files(rf)?;
     let mut rng: Rng = Rng::from_text("enemy-write-extras");
     let mut grounds: Map<String, Option<Gr>> = Map::new();
+    let mut total_skipped: usize = 0;
     for (map, xs) in by {
         let dir: String = format!("{BANC}{map}/");
         let statics: Vec<&String> = all_files.iter().filter(|f| f.starts_with(&dir) && f.ends_with(&format!("_Static{EXT}"))).collect();
@@ -1195,10 +1211,12 @@ pub fn write_extras_put(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<(Vec<Ot>, Vec
             }
             let mut added_rails: Vec<Nd> = Vec::new();
             let mut slots: usize = y.root.get("Actors").and_then(|l| l.as_arr()).map_or(0, |a| a.len());
+            let mut skipped: usize = 0;
             for a in here {
                 let beh: Option<&str> = a.behavior.as_deref();
                 let cost: usize = spawn_slots(&a.kind) + usize::from(beh == Some("mad_scrub_leaf") && a.kind != msf::KIND);
                 if slots.saturating_add(cost) > MAX_BANC_ACTORS {
+                    skipped += 1;
                     continue;
                 }
                 slots += cost;
@@ -1225,7 +1243,7 @@ pub fn write_extras_put(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<(Vec<Ot>, Vec
                 if let Some(rm) = a.room {
                     dyn_m.push((ROOM.to_string(), Nd::I32(rm as i32)));
                 }
-                if a.kind == hd::wake_kind() && !dyn_m.iter().any(|e| e.0 == wk::KEY) {
+                if needs_wake(&a.kind) && !dyn_m.iter().any(|e| e.0 == wk::KEY) {
                     dyn_m.push((wk::KEY.to_string(), Nd::Bool(true)));
                 }
                 if !dyn_m.is_empty() {
@@ -1261,6 +1279,11 @@ pub fn write_extras_put(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<(Vec<Ot>, Vec
                     am::list(&mut y, "Actors")?.push(msf::leaf_node(h, lh, at, am::euler(0.0, yaw), sc));
                 }
             }
+            if skipped > 0 {
+                total_skipped += skipped;
+                let word: &str = if skipped == 1 { "extra" } else { "extras" };
+                notes.push(format!("More enemies: {skipped} {word} skipped in {stem} due to the actor limit."));
+            }
             if !added_rails.is_empty() {
                 rl::add(&mut y.root, added_rails);
             }
@@ -1273,14 +1296,14 @@ pub fn write_extras_put(rf: &mut Rf, have: Hv, adds: &[Ad]) -> Res<(Vec<Ot>, Vec
             }
         }
     }
-    let woke: bool = live.iter().any(|a| a.kind == hd::wake_kind());
+    let woke: bool = live.iter().any(|a| needs_wake(&a.kind));
     if woke && !outs.iter().any(|o| o.path == wk::PACK) && !wk::done(rf, have)? {
         outs.extend(wk::stage(rf, have)?);
     }
     anf::attach_banc_extras(rf, &live, &mut outs)?;
     fdf::attach_banc_extras(rf, &live, &mut outs)?;
     mlf::attach_banc_extras(rf, &live, &mut outs)?;
-    Ok((outs, puts))
+    Ok((outs, puts, adds.len().saturating_sub(total_skipped)))
 }
 
 pub fn drown_packs() -> Vec<String> {
@@ -2738,5 +2761,95 @@ mod tests {
             }
             assert!(checked >= 1);
         }
+    }
+
+    #[test]
+    fn needs_wake_matches_vanilla_and_custom_knuckle_clones() {
+        assert!(needs_wake(hd::wake_kind()));
+        assert!(needs_wake("Enemy_C_KnuckleSilver"));
+        assert!(needs_wake("Enemy_C_KnuckleBlack"));
+        assert!(needs_wake("Enemy_C_KnuckleWhite"));
+        assert!(!needs_wake("Enemy_Stalfos"));
+        assert!(!needs_wake("Enemy_C_BeamosLongRange"));
+    }
+
+    #[test]
+    fn write_extras_with_notes_reports_actor_cap_skips_and_stages_wake_for_custom_knuckle() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let knuckle: Ad = Ad {
+            id: "test/custom_knuckle".to_string(),
+            map: "HyruleField".to_string(),
+            age: Age::Adult,
+            room: None,
+            kind: "Enemy_C_KnuckleSilver".to_string(),
+            pos: [134.0, 157.7, 168.5],
+            rot_y: 0.0,
+            scale: None,
+            behavior: None,
+        };
+        let mut wake_notes: Vec<String> = Vec::new();
+        let (wake_outs, wake_placed): (Vec<Ot>, usize) = write_extras_with_notes(&mut rf, &none, &[knuckle], &mut wake_notes).unwrap();
+        assert_eq!(wake_placed, 1);
+        assert!(wake_notes.is_empty(), "{wake_notes:?}");
+        for p in wk::PACKS {
+            assert!(wake_outs.iter().any(|o| o.path == p), "missing wake pack {p}");
+        }
+        let target: &str = "Banc/DeathMountainTrail/DeathMountainTrail_Child_Static.bcett.byml.zs";
+        let (raw_b, id): (Vec<u8>, Option<u32>) = raw(&mut rf, &none, target).unwrap();
+        let mut y: By = By::parse(&raw_b).unwrap();
+        let acts: &mut Vec<Nd> = am::list(&mut y, "Actors").unwrap();
+        let mut next_h: u64 = 0x9000_0000_0000_0001;
+        while acts.len() < MAX_BANC_ACTORS - 2 {
+            acts.push(am::actor("Enemy_Keese", next_h, [0.0; 3], [0.0; 3]));
+            next_h += 1;
+        }
+        let filled_z: Vec<u8> = zp::compress_raw(&y.write().unwrap(), Some(id.unwrap_or(BANC_DICT))).unwrap();
+        let filled_have = |p: &str| -> Option<Vec<u8>> { if p == target { Some(filled_z.clone()) } else { None } };
+        let keese: Ad = Ad {
+            id: "test/cap_keese".to_string(),
+            map: "DeathMountainTrail".to_string(),
+            age: Age::Child,
+            room: None,
+            kind: "Enemy_Keese".to_string(),
+            pos: [0.0, 0.0, 0.0],
+            rot_y: 0.0,
+            scale: None,
+            behavior: None,
+        };
+        let dead_hand: Ad = Ad {
+            id: "test/cap_dead_hand".to_string(),
+            map: "DeathMountainTrail".to_string(),
+            age: Age::Child,
+            room: None,
+            kind: enc::HAND.to_string(),
+            pos: [-5.0, 58.17, -38.5],
+            rot_y: 0.0,
+            scale: None,
+            behavior: Some("dead_hand_hands".to_string()),
+        };
+        let scrub: Ad = Ad {
+            id: "test/cap_scrub".to_string(),
+            map: "DeathMountainTrail".to_string(),
+            age: Age::Child,
+            room: None,
+            kind: "Enemy_Scrub_Mad".to_string(),
+            pos: [1.0, 0.0, 1.0],
+            rot_y: 0.0,
+            scale: None,
+            behavior: Some("mad_scrub_leaf".to_string()),
+        };
+        let mut notes_one: Vec<String> = Vec::new();
+        let (_, placed_one): (Vec<Ot>, usize) = write_extras_with_notes(&mut rf, &filled_have, &[keese.clone(), dead_hand.clone()], &mut notes_one).unwrap();
+        assert_eq!(placed_one, 1);
+        assert_eq!(notes_one, vec!["More enemies: 1 extra skipped in DeathMountainTrail_Child due to the actor limit.".to_string()]);
+        let mut notes_two: Vec<String> = Vec::new();
+        let (outs_two, placed_two): (Vec<Ot>, usize) = write_extras_with_notes(&mut rf, &filled_have, &[keese.clone(), dead_hand.clone(), scrub.clone()], &mut notes_two).unwrap();
+        assert_eq!(placed_two, 1);
+        assert_eq!(notes_two, vec!["More enemies: 2 extras skipped in DeathMountainTrail_Child due to the actor limit.".to_string()]);
+        assert!(!notes_two[0].contains(';') && !notes_two[0].contains('\u{2014}'));
+        let outs_plain: Vec<Ot> = write_extras(&mut rf, &filled_have, &[keese, dead_hand, scrub]).unwrap();
+        assert_eq!(outs_plain.len(), outs_two.len());
     }
 }

@@ -1018,6 +1018,11 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
             grown += crate::staging::grow_out(&mut rf, t, &o)?;
         }
     }
+    if p.difficulty.no_hearts {
+        let mut skip: BS<u64> = twins.legacy_rows().into_iter().collect();
+        skip.extend(ts.iter().filter(|t| t.new_actor == crate::difficulty::drops::HEART_ACTOR).map(|t| t.hash));
+        crate::difficulty::drops::cut_banc_hearts(&mut rf, &work, &mut rst, &skip)?;
+    }
     let mut unmarked: Vec<String> = Vec::new();
     if !marks.is_empty() {
         let mut tail: Vec<crate::staging::Out> = Vec::new();
@@ -1319,6 +1324,39 @@ mod tests {
         let _ = std::fs::remove_dir_all(&load);
         let b: Built = r.unwrap();
         assert!(b.counts.placed > 0, "{:?}", b.counts);
+    }
+
+    #[test]
+    fn a_full_build_with_the_difficulty_settings_keeps_three_mega_like_likes_in_each_forest_map() {
+        let Some(root) = real() else {
+            return;
+        };
+        let d: Data = Data::load().unwrap();
+        let j: crate::json::Json = crate::json::parse(r#"{"mega_like_likes": true, "enemy_regen": true, "fairy_helps_enemies": true, "enemy_backup": true, "enemies_respawn_sooner": true, "more_enemies": 200, "enemy_gates": true, "enemy_spawn_combo": true, "enemy_randomizer": true, "boss_minibosses": true, "boss_minions": true, "volvagia_roams": true, "random_fuses": true, "fireball_storms": true}"#).unwrap();
+        let loaded: crate::settings::Loaded = crate::settings::Settings::from_json(&j).unwrap();
+        assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
+        let s: crate::settings::Settings = loaded.settings;
+        let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &s, "mega maps", &crate::slice::generate::GenOpts::default()).unwrap();
+        let load: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../target/mega_maps");
+        let _ = std::fs::remove_dir_all(&load);
+        let b: Built = build_for(&g.seed_file, &root, &load, "ootrr-mega", Host::Longshot).unwrap();
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        for m in crate::custom_enemies::likelike_storage::maps() {
+            let z: Vec<u8> = std::fs::read(b.root.join("romfs").join(crate::custom_enemies::likelike_storage::banc(m))).unwrap();
+            let y: Byml = Byml::parse(&rf.zs.decompress(&z).unwrap()).unwrap();
+            let megas: Vec<&Node> = y.root.get("Actors").and_then(|a| a.as_arr()).unwrap().iter().filter(|a| a.get("Gyaml").and_then(|v| v.as_str()) == Some(crate::custom_enemies::likelike_storage::CLASS)).collect();
+            assert_eq!(megas.len(), 3, "{m}");
+            assert!(megas.iter().all(|a| a.get("Scale").is_none()), "{m}");
+        }
+        let mut timers = |class: &str| -> Vec<f32> {
+            let z: Vec<u8> = std::fs::read(b.root.join("romfs").join(crate::custom_enemies::likelike_storage::pack_of(class))).unwrap();
+            let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.zs.decompress(&z).unwrap()).unwrap();
+            let a: crate::ainb::Ainb = crate::ainb::Ainb::parse(&crate::sarc::get(&es, crate::custom_enemies::likelike_storage::UTILITY_GRAPH).unwrap().data).unwrap();
+            a.find_els(crate::difficulty::backup::TIMER).iter().filter_map(|&i| a.prop_f32(i, "RandomAddCountFrames").filter(|r| *r == crate::difficulty::backup::RANDOM_FRAMES).and_then(|_| a.prop_f32(i, "CountFrames"))).collect()
+        };
+        assert_eq!(timers(crate::custom_enemies::likelike_storage::BASE), vec![crate::difficulty::backup::FRAMES]);
+        assert_eq!(timers(crate::custom_enemies::likelike_storage::CLASS), vec![crate::custom_enemies::likelike_storage::NEVER]);
+        let _ = std::fs::remove_dir_all(&load);
     }
 
     fn actor(hash: u64, drop: &str) -> Node {
@@ -2028,5 +2066,68 @@ mod tests {
         }
         let parent: &Node = rows.iter().find(|r| id(r) == special::MORE[0].parent).unwrap();
         assert!(parent.get("ChildEventList").and_then(|c| c.as_arr()).unwrap().iter().any(|c| c.as_str() == Some(special::SMALL_BASE)));
+    }
+
+    #[test]
+    fn a_pot_shuffle_and_no_heart_drops_build_spares_legacy_pots_while_cut_banc_hearts_runs() {
+        let Some(root) = real() else {
+            return;
+        };
+        let d: Data = Data::load().unwrap();
+        let mut s: crate::settings::Settings = crate::settings::Settings::default();
+        s.set("shuffle_pots", crate::settings::Value::Str("all".to_string())).unwrap();
+        s.set("no_heart_drops", crate::settings::Value::Bool(true)).unwrap();
+        let opts: crate::slice::generate::GenOpts = crate::slice::generate::GenOpts {
+            plando: vec![
+                crate::slice::plando::parse("GC Near Bed Pot 2=Recovery Heart").unwrap(),
+                crate::slice::plando::parse("Jabu Jabus Belly Barinade Pot 1=Recovery Heart").unwrap(),
+            ],
+            ..crate::slice::generate::GenOpts::default()
+        };
+        let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &s, "cut banc test", &opts).unwrap();
+        let load: PB = std::env::temp_dir().join(format!("ootrr-cut-banc-build-{}", std::process::id()));
+        if load.exists() {
+            std::fs::remove_dir_all(&load).unwrap();
+        }
+        let b: Built = build_for(&g.seed_file, &root, &load, "ootrr-cut-banc", Host::Longshot).unwrap();
+        let built_romfs: PB = b.root.join("romfs");
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let read_actors = |rf: &mut Romfs, banc: &str| -> Vec<Node> {
+            let p: PB = built_romfs.join(crate::modpack::rel(banc).unwrap());
+            let raw: Vec<u8> = rf.zs.decompress(&std::fs::read(&p).unwrap()).unwrap();
+            let y: crate::byml::Byml = crate::byml::Byml::parse(&raw).unwrap();
+            y.root.get("Actors").unwrap().as_arr().unwrap().to_vec()
+        };
+        let gc_actors: Vec<Node> = read_actors(&mut rf, "Banc/GoronCity/GoronCity_Child_Static.bcett.byml.zs");
+        let legacy: &Node = gc_actors.iter().find(|a| crate::placement::hash_of(a) == Some(16954699510563627060)).unwrap();
+        assert_eq!(
+            legacy.get("Dynamic").and_then(|x| x.get(crate::difficulty::drops::DROP_ACTOR)).and_then(|x| x.as_str()),
+            Some(crate::difficulty::drops::HEART_ACTOR)
+        );
+        let jabu_actors: Vec<Node> = read_actors(&mut rf, "Banc/InsideJabuJabuBelly/InsideJabuJabuBelly_Static.bcett.byml.zs");
+        let barinade: [u64; 6] = [13226303525664955816, 17008314122241535243, 4451366174329825617, 5637390904733861408, 7236701055993128778, 8321479553829035058];
+        for h in barinade {
+            for target in [h, crate::pot_slice::twin::twin_hash(h)] {
+                let a: &Node = jabu_actors.iter().find(|a| crate::placement::hash_of(a) == Some(target)).unwrap();
+                assert_eq!(
+                    a.get("Dynamic").and_then(|x| x.get(crate::difficulty::drops::DROP_ACTOR)).and_then(|x| x.as_str()),
+                    Some(crate::difficulty::drops::RUPEE_ACTOR),
+                    "barinade target {target} kept Obj_Heart"
+                );
+            }
+        }
+        let pick1: &Node = jabu_actors.iter().find(|a| crate::placement::hash_of(a) == Some(crate::pot_slice::twin::pick_hash(barinade[0]))).unwrap();
+        assert_eq!(pick1.get("Gyaml").and_then(|x| x.as_str()), Some(crate::difficulty::drops::HEART_ACTOR));
+        for banc in ["Banc/DreamWorld/GohmaStage_Static.bcett.byml.zs", "Banc/InsideTheDekuTree/InsideTheDekuTree_Static.bcett.byml.zs"] {
+            let actors: Vec<Node> = read_actors(&mut rf, banc);
+            let left: Vec<u64> = actors
+                .iter()
+                .filter(|a| !a.get("Gyaml").and_then(|x| x.as_str()).is_some_and(|g| g.contains("TreasureBox") || g.contains("TBox")))
+                .filter(|a| a.get("Dynamic").and_then(|x| x.get(crate::difficulty::drops::DROP_ACTOR)).and_then(|x| x.as_str()) == Some(crate::difficulty::drops::HEART_ACTOR))
+                .filter_map(crate::placement::hash_of)
+                .collect();
+            assert!(left.is_empty(), "{banc} kept Obj_Heart on {left:?}");
+        }
+        std::fs::remove_dir_all(&load).unwrap();
     }
 }
