@@ -1215,7 +1215,7 @@ mod tests {
             assert!(seen_kinds.contains(k), "missing kind {k}");
         }
         let eh: &Json = rows.iter().find(|r| r.get("id").and_then(Json::as_str) == Some("enemy_health")).unwrap();
-        assert_eq!(eh.get("min_label").and_then(Json::as_str), Some("Insta-kill"));
+        assert_eq!(eh.get("min_label").and_then(Json::as_str), Some("Insta-Kill"));
         assert_eq!(eh.get("has_view"), Some(&Json::Bool(false)));
         let scrub_b: &Json = rows.iter().find(|r| r.get("id").and_then(Json::as_str) == Some("shuffle_scrubs_b")).unwrap();
         assert_eq!(scrub_b.get("hidden"), Some(&Json::Bool(true)));
