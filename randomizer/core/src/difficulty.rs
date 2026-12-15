@@ -33,7 +33,10 @@ pub mod respawn;
 pub mod spawn;
 pub mod stats;
 pub mod surprises;
-pub mod sizes;
+pub mod size_data;
+pub mod size_clone;
+pub mod size_place;
+pub mod size_shapes;
 pub mod target;
 pub mod timers;
 pub mod wake;
@@ -87,6 +90,8 @@ pub const GROUPS: &str = "enemy_groups";
 pub const MINIBOSSES_ANYWHERE: &str = "minibosses_anywhere";
 pub const SIZES: &str = "enemy_sizes";
 pub const SIZES_HEALTH: &str = "enemy_sizes_health";
+pub const RANDOM_SIZES: &str = "random_enemy_sizes";
+pub const SIZES_NOTE: &str = "Enemies come in five sizes from tiny to giant: smaller ones are faster and weaker, bigger ones slower and tougher, and each size only appears where it has room.";
 pub const ONE_HIT: &str = "one_hit_bosses";
 
 pub const HEALTH_NUM: u16 = 110;
@@ -124,6 +129,7 @@ pub const GROUPS_NUM: u16 = 761;
 pub const MINIBOSSES_ANYWHERE_NUM: u16 = 762;
 pub const SIZES_NUM: u16 = 145;
 pub const SIZES_HEALTH_NUM: u16 = 146;
+pub const RANDOM_SIZES_NUM: u16 = 621;
 pub const ONE_HIT_NUM: u16 = 214;
 
 pub const NORMAL: i64 = 100;
@@ -169,8 +175,7 @@ pub struct Opts {
     pub mix: swap_mix::Mix,
     pub groups: Option<Vec<String>>,
     pub minibosses_anywhere: bool,
-    pub sizes: sizes::Range,
-    pub sized_health: bool,
+    pub random_sizes: bool,
     pub one_hit: bool,
     pub forest_open: bool,
     pub shops: bool,
@@ -182,7 +187,7 @@ pub struct Opts {
 
 impl Default for Opts {
     fn default() -> Opts {
-        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: false, sizes: sizes::Range::Off, sized_health: false, one_hit: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off }
+        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: false, random_sizes: false, one_hit: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off }
     }
 }
 
@@ -212,7 +217,18 @@ impl Opts {
     }
 
     pub fn any(&self) -> bool {
-        self.packs() || self.no_fairies || self.lose_heart || self.no_bottles || self.no_dupes || self.extra > 0 || self.respawn || self.minibosses || self.regen || self.minions || self.fairy_helps || self.backup || self.encounters || self.cucco || self.bowling || self.talon || self.fireballs || self.spawn_combo || self.mix.on() || self.sizes.on() || self.fuses || self.mega_like || self.volvagia || self.timers != NORMAL || self.gates()
+        self.packs() || self.no_fairies || self.lose_heart || self.no_bottles || self.no_dupes || self.extra > 0 || self.respawn || self.minibosses || self.regen || self.minions || self.fairy_helps || self.backup || self.encounters || self.cucco || self.bowling || self.talon || self.fireballs || self.spawn_combo || self.mix.on() || self.fuses || self.mega_like || self.volvagia || self.timers != NORMAL || self.gates() || self.random_sizes
+    }
+
+    pub fn sizes(&self) -> Res<Option<&'static size_data::SizeTable>> {
+        if !self.random_sizes {
+            return Ok(None);
+        }
+        Ok(Some(size_data::table()?))
+    }
+
+    pub fn pin_life(&self) -> bool {
+        self.health == stats::INSTA_KILL
     }
 
     pub fn notes(&self) -> Vec<String> {
@@ -321,14 +337,11 @@ impl Opts {
                 out.push("Minibosses can appear in ordinary enemy spots, and miniboss rooms can hold ordinary enemies.".to_string());
             }
         }
-        if self.sizes.on() {
-            out.push(sizes::NOTE.to_string());
-            if self.sized_health {
-                out.push(sizes::NOTE_HEALTH.to_string());
-            }
-        }
         if self.fairy_helps {
             out.push("When you use a bottled fairy, or one revives you, every enemy and boss that is awake heals to full health too.".to_string());
+        }
+        if self.random_sizes {
+            out.push(SIZES_NOTE.to_string());
         }
         if self.gates {
             let names: Vec<&str> = self.gate_list().iter().map(|g| g.name).collect();
@@ -383,7 +396,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             false
         })
     };
-    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), sizes: sizes::Range::Off, sized_health: false, one_hit: flag(ONE_HIT), fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off };
+    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), random_sizes: flag(RANDOM_SIZES), one_hit: flag(ONE_HIT), fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off };
     let forest_open: bool = chosen(s.text(FOREST), bad).map(|t| t == "open").unwrap_or(true);
     let entrances: gates::Shuffle = chosen(s.text(ENTRANCES), bad).map(|t| gates::Shuffle::from_setting(t)).unwrap_or(gates::Shuffle::Wide);
     let shops: bool = chosen(s.text(crate::shops::plan::SETTING), bad).map(|t| t != "off").unwrap_or(false);
@@ -537,7 +550,11 @@ pub fn stage_flagged(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, notes: &m
 
 pub fn picks(o: &Opts, seed: &str, plando: &[swap_plando::Entry]) -> Res<Vec<enemy_plan::Pick>> {
     let ed: &enemy_data::Data = enemy_data::data()?;
-    Ok(enemy_plan::planned(seed, o.mix, ed, &enemy_plan::fits_for_with(ed, o.minibosses_anywhere, o.groups.as_deref(), o.insanity != crate::slice::support::Mode::Off), plando)?.picks)
+    Ok(enemy_plan::planned(seed, o.mix, ed, &fits(ed, o)?, plando)?.picks)
+}
+
+pub fn fits<'a>(ed: &'a enemy_data::Data, o: &Opts) -> Res<enemy_plan::Fits<'a>> {
+    Ok(enemy_plan::holding(ed, enemy_plan::fits_of_sized(ed, o.minibosses_anywhere, o.groups.as_deref(), o.sizes()?), o.insanity != crate::slice::support::Mode::Off))
 }
 
 pub fn gate_picks(o: &Opts, seed: &str, base: &[enemy_plan::Pick]) -> Res<Vec<enemy_plan::Pick>> {
@@ -646,7 +663,7 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     let gl: Vec<gates::Gate> = o.gate_list();
     let planned: Option<enemy_plan::Plan> = if o.mix.on() || !plando.is_empty() {
         let ed: &enemy_data::Data = enemy_data::data()?;
-        Some(enemy_plan::planned(seed, o.mix, ed, &enemy_plan::fits_for_with(ed, o.minibosses_anywhere, o.groups.as_deref(), o.insanity != crate::slice::support::Mode::Off), plando)?)
+        Some(enemy_plan::planned(seed, o.mix, ed, &fits(ed, o)?, plando)?)
     } else {
         None
     };
@@ -698,8 +715,10 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
         step(rf, &mut outs, have, fast_redead::stage)?;
         notes.push(fast_redead::NOTE.to_string());
     }
-    if o.sizes.on() {
-        step(rf, &mut outs, have, |rf, have| sizes::stage(rf, have, seed, o.sizes, o.sized_health, notes))?;
+    let mut size_puts: Vec<enemy_write::Put> = Vec::new();
+    if o.random_sizes {
+        size_puts.extend(puts.iter().cloned());
+        size_puts.extend(gput.iter().cloned());
     }
     if soul_mode.on() {
         let ed: &enemy_data::Data = enemy_data::data()?;
@@ -725,6 +744,18 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
         let mut c: enemy_bound::Counts = enemy_bound::counts(&rows);
         c.multi = enemy_bound::multi(ed, &rows);
         notes.push(enemy_presence::note(&c, &t));
+    }
+    if let Some(st) = o.sizes()? {
+        let ed: &enemy_data::Data = enemy_data::data()?;
+        let wrote: Vec<enemy_plan::Pick> = gate.iter().filter(|p| size_puts.iter().any(|x| x.id == p.id)).cloned().collect();
+        let rs: Vec<size_place::Resize> = size_place::roll(seed, ed, st, &size_place::kinds_placed(ed, &picked, &wrote, &adds));
+        let mut tl: size_place::Tally = size_place::Tally::default();
+        step(rf, &mut outs, have, |rf, have| {
+            let (x, n): (Vec<Out>, size_place::Tally) = size_place::stage(rf, have, ed, &rs, &size_puts)?;
+            tl = n;
+            Ok(x)
+        })?;
+        notes.push(size_place::note(&tl));
     }
     Ok(outs)
 }
@@ -1024,27 +1055,60 @@ mod tests {
     }
 
     #[test]
-    fn the_size_settings_are_read_and_default_off() {
+    fn random_enemy_sizes_is_read_and_defaults_off() {
         let mut bad: Vec<String> = Vec::new();
         let o: Opts = read(&Settings::default(), &mut bad);
-        assert!(bad.is_empty() && o.sizes == sizes::Range::Off && !o.sized_health && !o.any());
+        assert!(bad.is_empty() && !o.random_sizes && !o.any());
+        assert_eq!(o, Opts::default());
         let sch: &crate::settings::Schema = crate::settings::schema();
-        for (n, id) in [(SIZES_NUM, SIZES), (SIZES_HEALTH_NUM, SIZES_HEALTH)] {
-            assert!(sch.by_num(n).is_none() && sch.get(id).is_none());
-            assert_eq!(crate::settings::list::retired_num(n), Some(id));
-            assert!(crate::settings::list::retired_id(id));
+        let set: &crate::settings::Setting = sch.get(RANDOM_SIZES).unwrap();
+        assert_eq!((set.num, set.default.clone()), (RANDOM_SIZES_NUM, Value::Bool(false)));
+        assert!(RANDOM_SIZES_NUM >= 600, "fork-only settings take numbers from 600 up");
+        assert_eq!(sch.settings.iter().filter(|x| x.num == RANDOM_SIZES_NUM).count(), 1);
+        assert!(crate::settings::list::retired_num(RANDOM_SIZES_NUM).is_none() && !crate::settings::list::retired_id(RANDOM_SIZES));
+        let nums: std::collections::BTreeSet<u16> = sch.settings.iter().map(|x| x.num).collect();
+        assert_eq!(nums.len(), sch.settings.len(), "two settings share a number");
+        let mut s: Settings = Settings::default();
+        s.set(RANDOM_SIZES, Value::Bool(true)).unwrap();
+        let o: Opts = read(&s, &mut bad);
+        assert!(bad.is_empty() && o.random_sizes);
+        assert!(o.any() && !o.packs() && !o.pin_life());
+        assert_eq!(o.notes(), vec![SIZES_NOTE.to_string()]);
+        assert!(o.sizes().unwrap().is_some() && Opts::default().sizes().unwrap().is_none());
+        assert!(Opts { health: stats::INSTA_KILL, ..o.clone() }.pin_life());
+    }
+
+    #[test]
+    fn the_size_setting_leaves_the_enemy_plan_alone_when_off_and_only_widens_it_when_on() {
+        let off: Opts = Opts { mix: swap_mix::Mix::PureRandom, ..Opts::default() };
+        let on: Opts = Opts { random_sizes: true, ..off.clone() };
+        let ed: &enemy_data::Data = enemy_data::data().unwrap();
+        let old: Vec<enemy_plan::Pick> = enemy_plan::plan_with("p", off.mix, ed, &[], off.minibosses_anywhere, None).unwrap();
+        assert_eq!(picks(&off, "p", &[]).unwrap(), old);
+        let wide: Vec<enemy_plan::Pick> = picks(&on, "p", &[]).unwrap();
+        assert_eq!(wide, picks(&on, "p", &[]).unwrap());
+        let f: enemy_plan::Fits = fits(ed, &on).unwrap();
+        for k in &wide {
+            let i: usize = ed.placements.iter().position(|p| p.id == k.id).unwrap();
+            assert!(f.at[i].iter().any(|x| x.id == k.to), "{} {}", k.id, k.to);
         }
-        let j: crate::json::Json = crate::json::Json::obj()
-            .with(SIZES, crate::json::Json::Str("wild".to_string()))
-            .with(SIZES_HEALTH, crate::json::Json::Bool(true));
+    }
+
+    #[test]
+    fn the_old_size_settings_are_retired_and_still_import() {
+        let real: &crate::settings::Schema = crate::settings::schema();
+        for (n, id) in [(SIZES_NUM, SIZES), (SIZES_HEALTH_NUM, SIZES_HEALTH)] {
+            assert!(real.by_num(n).is_none() && real.get(id).is_none(), "{id}");
+            assert_eq!(crate::settings::list::retired_num(n), Some(id));
+        }
+        let j: crate::json::Json = crate::json::parse("{\"enemy_sizes\": \"wild\", \"enemy_sizes_health\": true}").unwrap();
         let l: crate::settings::Loaded = Settings::from_json(&j).unwrap();
-        assert_eq!(l.warnings.len(), 2, "{:?}", l.warnings);
-        assert!(l.warnings.iter().any(|w| w.contains(SIZES) && w.contains("removed")));
-        assert!(l.warnings.iter().any(|w| w.contains(SIZES_HEALTH) && w.contains("removed")));
         assert_eq!(l.settings.encode().unwrap(), Settings::default().encode().unwrap());
-        let o: Opts = read(&l.settings, &mut bad);
-        assert!(bad.is_empty() && o.sizes == sizes::Range::Off && !o.sized_health && !o.any());
-        let mut old: crate::settings::Schema = sch.clone();
+        assert_eq!(l.warnings, vec!["setting enemy_sizes was removed, its value is ignored".to_string(), "setting enemy_sizes_health was removed, its value is ignored".to_string()]);
+        let mut bad: Vec<String> = Vec::new();
+        assert!(!read(&l.settings, &mut bad).random_sizes && bad.is_empty());
+        assert!(crate::settings::list::retired_id(SIZES) && crate::settings::list::retired_id(SIZES_HEALTH));
+        let mut old: crate::settings::Schema = real.clone();
         old.settings.push(
             crate::settings::Setting::choice(SIZES_NUM, SIZES, "difficulty", "Sizes", "off")
                 .opt("off", "Off", "")
@@ -1061,7 +1125,7 @@ mod tests {
         assert!(l.warnings.iter().any(|w| w.contains(SIZES) && w.contains("removed")));
         assert!(l.warnings.iter().any(|w| w.contains(SIZES_HEALTH) && w.contains("removed")));
         let o: Opts = read(&l.settings, &mut bad);
-        assert!(bad.is_empty() && o.sizes == sizes::Range::Off && !o.sized_health && !o.any());
+        assert!(bad.is_empty() && !o.random_sizes && !o.any());
     }
 
     #[test]

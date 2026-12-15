@@ -871,6 +871,10 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     }
     let giant: bool = p.difficulty.gate_list().iter().any(|g| g.new_kind == crate::difficulty::gates::LEEVER_GIANT);
     let custom_placed: crate::custom_enemies::Placed = crate::custom_enemies::scan_placed(&mut rf, &late, giant, swapped_leevers)?;
+    let sized_placed: Vec<(String, crate::difficulty::size_data::Tier)> = match p.difficulty.sizes()? {
+        Some(t) => crate::difficulty::size_place::placed(&mut rf, &late, t)?,
+        None => Vec::new(),
+    };
     let mut debug_missed: Vec<String> = Vec::new();
     crate::staging::once("late", late.iter().map(|o| o.path.as_str()))?;
     for o in late {
@@ -952,13 +956,9 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     } else {
         Vec::new()
     };
-    let size_lines: Vec<String> = if p.difficulty.sizes.on() && p.difficulty.sized_health {
-        let (n, l): (usize, Vec<String>) = crate::difficulty::sizes::write(&mut rf, &pk, &mut rst)?;
-        extra += n;
-        l
-    } else {
-        Vec::new()
-    };
+    if let Some(t) = p.difficulty.sizes()? {
+        extra += crate::difficulty::size_place::write(&mut rf, &pk, &mut rst, &sized_placed, t, p.difficulty.pin_life())?;
+    }
     if p.open.epona {
         extra += crate::open_world::write_epona_event(&mut rf, &pk, &mut rst)?;
     }
@@ -1202,10 +1202,6 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     if !mega_lines.is_empty() {
         notes.push("Mega Like Likes, files made:".to_string());
         notes.extend(mega_lines.iter().map(|l| format!("  {l}")));
-    }
-    if !size_lines.is_empty() {
-        notes.push("Random enemy sizes, files made:".to_string());
-        notes.extend(size_lines.iter().map(|l| format!("  {l}")));
     }
     if let Some((_, a)) = &loads {
         notes.push(format!("{} events now load the flows their edited events call:", a.len()));
