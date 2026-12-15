@@ -29,6 +29,14 @@ use crate::words::Words;
 
 pub const HOSTS: [&str; 2] = ["127.0.0.1", "localhost"];
 const MAX_TILES: usize = 64;
+const SIZES_MARKS: [&str; 4] = ["enemy_sizes.json", "enemy_kinds.json", "enemy_placements.json", "gates.json"];
+
+fn same_dir(a: &P, b: &P) -> bool {
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(x), Ok(y)) => x == y,
+        _ => a == b,
+    }
+}
 
 pub struct Answer {
     pub status: u16,
@@ -253,12 +261,19 @@ impl Api {
     }
 
     fn enemy_repo_root(&self) -> Option<PB> {
-        let mk: &P = self.longshot_mod.as_deref()?;
-        let mk_data: PB = mk.join("data");
-        if mk_data.join("enemy_placements.json").is_file() || mk_data.join("gates.json").is_file() {
-            return Some(mk.to_path_buf());
+        if let Some(mk) = self.longshot_mod.as_deref() {
+            let mk_data: PB = mk.join("data");
+            if mk_data.join("enemy_placements.json").is_file() || mk_data.join("gates.json").is_file() {
+                return Some(mk.to_path_buf());
+            }
         }
-        if let Ok(t) = crate::export::default_target(mk)
+        if let Some(dd) = self.current_data_dir()
+            && (dd.join("enemy_placements.json").is_file() || dd.join("gates.json").is_file())
+        {
+            return dd.parent().map(P::to_path_buf);
+        }
+        if let Some(mk) = self.longshot_mod.as_deref()
+            && let Ok(t) = crate::export::default_target(mk)
             && t.join("data").join("enemy_placements.json").is_file()
         {
             return Some(t);
@@ -272,6 +287,20 @@ impl Api {
     }
 
     fn tables_data_dir(&self) -> Option<PB> {
+        if let Some(mk) = self.longshot_mod.as_deref() {
+            let mk_data: PB = mk.join("data");
+            if mk_data.join("enemy_placements.json").is_file() || mk_data.join("gates.json").is_file() {
+                return Some(mk_data);
+            }
+        }
+        if let Some(dd) = self.current_data_dir()
+            && (dd.join("enemy_placements.json").is_file()
+                || dd.join("enemy_kinds.json").is_file()
+                || dd.join("gates.json").is_file())
+        {
+            return Some(dd);
+        }
+        self.longshot_mod.as_deref()?;
         self.enemy_repo_root().map(|r| r.join("data"))
     }
 
@@ -284,16 +313,43 @@ impl Api {
         crate::editor::data_dir(ov.as_deref())
     }
 
+    fn sizes_dir(&self) -> Option<PB> {
+        let mk_data: Option<PB> = self.longshot_mod.as_deref().map(|m| m.join("data"));
+        let own = |d: &PB| mk_data.as_deref().is_none_or(|m| !same_dir(m, d));
+        let holds = |d: &PB| SIZES_MARKS.iter().any(|f| d.join(f).is_file());
+        if let Some(dd) = self.current_data_dir()
+            && own(&dd)
+            && holds(&dd)
+        {
+            return Some(dd);
+        }
+        if let Some(mk) = self.longshot_mod.as_deref()
+            && let Ok(t) = crate::export::default_target(mk)
+        {
+            let d: PB = t.join("data");
+            if own(&d) && holds(&d) {
+                return Some(d);
+            }
+        }
+        self.remake_dir().filter(own)
+    }
+
     fn difficulty_dir(&self) -> Option<(PB, bool, &'static str)> {
-        if let Some(mk) = self.longshot_mod.as_deref() {
-            if mk.join("data").join("enemy_placements.json").is_file() {
-                return Some((mk.join("data"), true, "modkit"));
-            }
-            if let Ok(t) = crate::export::default_target(mk)
-                && t.join("data").join("enemy_placements.json").is_file()
-            {
-                return Some((t.join("data"), false, "repo"));
-            }
+        if let Some(mk) = self.longshot_mod.as_deref()
+            && mk.join("data").join("enemy_placements.json").is_file()
+        {
+            return Some((mk.join("data"), true, "modkit"));
+        }
+        if let Some(dd) = self.current_data_dir()
+            && dd.join("enemy_placements.json").is_file()
+        {
+            return Some((dd, false, "data_dir"));
+        }
+        if let Some(mk) = self.longshot_mod.as_deref()
+            && let Ok(t) = crate::export::default_target(mk)
+            && t.join("data").join("enemy_placements.json").is_file()
+        {
+            return Some((t.join("data"), false, "repo"));
         }
         self.remake_dir().map(|d| (d, false, "data_dir"))
     }
@@ -604,7 +660,7 @@ impl Api {
     }
 
     pub fn with_data_dir(self, data_dir: Option<PB>) -> Api {
-        *lock(&self.data_dir) = data_dir.filter(|p| p.is_dir());
+        *lock(&self.data_dir) = data_dir.map(|p| normalize_data_dir(&p)).filter(|p| p.is_dir());
         self.invalidate_names();
         self
     }
@@ -1041,6 +1097,10 @@ impl Api {
                 };
                 Answer::json(&crate::difficulty::load_dir_with_goal(dir, goal_d.as_deref(), can_export, src)?)
             }
+            "/api/enemies/sizes" => {
+                let dir: Option<PB> = self.sizes_dir();
+                Answer::json(&crate::sizes::load(dir.as_deref())?)
+            }
             "/api/enemies/fills" => {
                 let mk: &P = self.require_longshot_mod()?;
                 Answer::json(&self.fills.summary(Some(mk))?)
@@ -1227,7 +1287,7 @@ impl Api {
                 };
                 if let Some(dd) = data_opt {
                     let t: &str = dd.trim();
-                    *lock(&self.data_dir) = (!t.is_empty()).then(|| PB::from(t));
+                    *lock(&self.data_dir) = (!t.is_empty()).then(|| normalize_data_dir(P::new(t)));
                     self.invalidate_names();
                 }
                 Answer::json(&Json::obj().with("maps", Json::Int(n as i64)).with("info", self.info()))
@@ -1251,7 +1311,7 @@ impl Api {
                             return Err(Fail::bad(v.get("error").and_then(Json::as_str).unwrap_or("invalid ootrr_data_dir")));
                         }
                     }
-                    *lock(&self.data_dir) = (!t.is_empty()).then(|| PB::from(t));
+                    *lock(&self.data_dir) = (!t.is_empty()).then(|| normalize_data_dir(P::new(t)));
                     self.invalidate_names();
                 }
                 Answer::json(&self.info())
@@ -1380,6 +1440,14 @@ impl Api {
                 let _g: MutexGuard<()> = lock(&self.placing);
                 Answer::json(&crate::difficulty::save_dir(diff.as_ref().map(|(p, _, _)| p.as_path()), &j)?)
             }
+            "/api/enemies/sizes" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("enemy size edits are accepted from this program's own page only"));
+                }
+                let dir: Option<PB> = self.sizes_dir();
+                let _g: MutexGuard<()> = lock(&self.placing);
+                Answer::json(&crate::sizes::save(dir.as_deref(), &j)?)
+            }
             "/api/gates/edit" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
                     return Err(Fail::deny("gate edits are accepted from this program's own page only"));
@@ -1474,6 +1542,15 @@ fn val_res(field: &str, ok: bool, empty: bool, detail: &str, error: &str) -> Jso
         .with("error", error.into())
 }
 
+fn normalize_data_dir(p: &P) -> PB {
+    let sub: PB = p.join("data");
+    if sub.is_dir() {
+        sub
+    } else {
+        p.to_path_buf()
+    }
+}
+
 pub fn validate_path_field(field: &str, value: &str, game_ctx: &str, update_ctx: &str) -> Json {
     match field {
         "game" => {
@@ -1534,15 +1611,26 @@ pub fn validate_path_field(field: &str, value: &str, game_ctx: &str, update_ctx:
             if value.is_empty() {
                 return match crate::editor::data_dir(None) {
                     Some(d) => val_res(field, true, true, &format!("Using default data/ folder: {}", d.display()), ""),
-                    None => val_res(field, true, true, "Optional: no default data/ folder found. Browse to select data/ for Logic Editor writes.", ""),
+                    None => val_res(field, true, true, "Optional: no default data/ folder found. Browse to select a worktree or data/ folder.", ""),
                 };
             }
-            let p: &P = P::new(value);
-            if !p.is_dir() {
+            let raw: &P = P::new(value);
+            if !raw.is_dir() {
                 return val_res(field, false, false, "", &format!("Data folder does not exist or is not a directory: {value}"));
             }
+            let p: PB = normalize_data_dir(raw);
             let mut found: Vec<&str> = Vec::new();
-            for f in crate::editor::CATALOG_FILES {
+            let check_files: [&str; 8] = [
+                "locations.json",
+                "pots_catalog.json",
+                "pots_remake.json",
+                "free_remake.json",
+                "rocks_catalog.json",
+                "enemy_placements.json",
+                "enemy_kinds.json",
+                "gates.json",
+            ];
+            for f in check_files {
                 let fp: PB = p.join(f);
                 if fp.is_file() {
                     match std::fs::read_to_string(&fp).and_then(|s| ootrr_core::json::parse(&s).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string()))) {
@@ -1552,9 +1640,9 @@ pub fn validate_path_field(field: &str, value: &str, game_ctx: &str, update_ctx:
                 }
             }
             if found.is_empty() {
-                return val_res(field, false, false, "", "Folder does not contain any OOTRR catalog JSONs (expected locations.json, pots_catalog.json, pots_remake.json, free_remake.json, or rocks_catalog.json).");
+                return val_res(field, false, false, "", "Folder does not contain any OOTRR data JSONs (expected enemy_placements.json, locations.json, etc.).");
             }
-            val_res(field, true, false, &format!("Found {}/{} catalog file(s): {}", found.len(), crate::editor::CATALOG_FILES.len(), found.join(", ")), "")
+            val_res(field, true, false, &format!("Found {} data file(s) in {}: {}", found.len(), p.display(), found.join(", ")), "")
         }
         _ => val_res(field, false, false, "", &format!("Unknown path field '{field}'")),
     }
@@ -2343,6 +2431,178 @@ mod tests {
     }
 
     #[test]
+    fn enemy_sizes_reports_a_missing_file_then_gates_validates_and_round_trips() {
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let json_ct: (&str, &str) = ("content-type", "application/json");
+        let path: &str = "/api/enemies/sizes";
+        let dd: PB = tools_dir("enemy-sizes");
+        let api: Api = Api::new(false, false).with_data_dir(Some(dd.clone()));
+        assert!(!api.longshot_mod_on());
+
+        let missing: Answer = api.answer(&rq("GET", path, &[], ""));
+        assert_eq!(missing.status, 200);
+        let missing_j: Json = ootrr_core::json::parse(&String::from_utf8(missing.body).unwrap()).unwrap();
+        assert_eq!(missing_j.get("found"), Some(&Json::Bool(false)));
+        assert_eq!(missing_j.get("path").and_then(Json::as_str), Some(gs::shown(&dd.join("enemy_sizes.json")).as_str()));
+        let good: &str = r#"{"kind":"Enemy_Amos","tiers":{"XS":{"scale":0.35},"XL":{"scale":3.333}}}"#;
+        assert_eq!(api.answer(&rq("POST", path, &[json_ct, own], good)).status, 404);
+
+        let entry = |actor: &str, scale: &str| format!(r#"{{"actor":"{actor}","scale":{scale},"hp_mult":9.0,"damage_mult":9.0,"speed_mult":9.0,"turn_speed_mult":9.0,"attack_interval_mult":9.0,"sight_mult":9.0,"overrides":{{"color_frame":2,"hp":null,"damage":7,"pins":{{"Speed":1.5}}}}}}"#);
+        let sizes: String = format!(
+            r#"{{"version":1,"weights":{{"XS":1,"S":2,"M":3,"L":4,"XL":5}},"kinds":{{"Enemy_Amos":{{"XS":{},"S":{},"L":{},"XL":{}}},"Enemy_Keese":{{"L":{},"XL":{}}}}}}}"#,
+            entry("Enemy_C_XS_Amos", "0.4"),
+            entry("Enemy_C_S_Amos", "0.632"),
+            entry("Enemy_C_L_Amos", "1.581"),
+            entry("Enemy_C_XL_Amos", "2.5"),
+            entry("Enemy_C_L_Keese", "1.581"),
+            entry("Enemy_C_XL_Keese", "2.5"),
+        );
+        std::fs::write(dd.join("enemy_sizes.json"), &sizes).unwrap();
+        std::fs::write(dd.join("enemy_kinds.json"), r#"{"Enemy_Amos":{"name":"Armos","body":{"radius":0.85,"height":1.925}},"Enemy_Keese":{"name":"Keese","body":{"radius":0.5,"height":0.4}}}"#).unwrap();
+
+        let get: Answer = api.answer(&rq("GET", path, &[], ""));
+        assert_eq!(get.status, 200, "{}", String::from_utf8_lossy(&get.body));
+        let loaded: Json = ootrr_core::json::parse(&String::from_utf8(get.body).unwrap()).unwrap();
+        assert_eq!(loaded.get("found"), Some(&Json::Bool(true)));
+        assert_eq!(loaded.get("weights").and_then(|w| w.get("XL")).and_then(Json::as_i64), Some(5));
+        let rows: &[Json] = loaded.get("kinds").and_then(Json::as_arr).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].get("kind").and_then(Json::as_str), Some("Enemy_Amos"));
+        assert_eq!(rows[0].get("name").and_then(Json::as_str), Some("Armos"));
+        assert_eq!(rows[0].get("body_size").and_then(Json::as_f64), Some(1.925));
+        assert_eq!(rows[0].get("hand_tuned"), Some(&Json::Bool(false)));
+        assert_eq!(rows[1].get("body_size").and_then(Json::as_f64), Some(1.0));
+        assert!(rows[1].get("tiers").and_then(|t| t.get("XS")).is_none());
+
+        assert_eq!(api.answer(&rq("POST", path, &[json_ct], good)).status, 403);
+        assert_eq!(api.answer(&rq("POST", path, &[json_ct, ("origin", "https://evil.example")], good)).status, 403);
+        assert_eq!(api.answer(&rq("POST", path, &[json_ct, ("origin", "http://127.0.0.1:1")], good)).status, 403);
+        assert_eq!(api.answer(&rq("POST", path, &[("content-type", "text/plain"), own], good)).status, 415);
+        for bad in [
+            r#"{}"#,
+            r#"{"kind":"Enemy_Amos","tiers":{}}"#,
+            r#"{"kind":"Enemy_Amos","tiers":{"XL":{"scale":20.5}}}"#,
+            r#"{"kind":"Enemy_Amos","tiers":{"XS":{"scale":0.01}}}"#,
+            r#"{"kind":"Enemy_Amos","tiers":{"XL":{"scale":"big"}}}"#,
+            r#"{"kind":"Enemy_Amos","tiers":{"M":{"scale":1.5}}}"#,
+        ] {
+            assert_eq!(api.answer(&rq("POST", path, &[json_ct, own], bad)).status, 400, "{bad}");
+        }
+        assert_eq!(api.answer(&rq("POST", path, &[json_ct, own], r#"{"kind":"Enemy_Nope","tiers":{"L":{"scale":1.5}}}"#)).status, 404);
+        assert_eq!(std::fs::read_to_string(dd.join("enemy_sizes.json")).unwrap(), sizes);
+
+        let post: Answer = api.answer(&rq("POST", path, &[json_ct, own], good));
+        assert_eq!(post.status, 200, "{}", String::from_utf8_lossy(&post.body));
+        let saved: Json = ootrr_core::json::parse(&String::from_utf8(post.body).unwrap()).unwrap();
+        assert_eq!(saved.get("ok"), Some(&Json::Bool(true)));
+        assert!(!dd.join("enemy_sizes.json.tmp").exists());
+        let disk: String = std::fs::read_to_string(dd.join("enemy_sizes.json")).unwrap();
+        assert!(disk.starts_with("{\n  \"version\": 1,\n  \"weights\": {\n    \"XS\": 1,") && disk.ends_with("}\n"), "{disk}");
+
+        let again: Answer = api.answer(&rq("GET", path, &[], ""));
+        let reloaded: Json = ootrr_core::json::parse(&String::from_utf8(again.body).unwrap()).unwrap();
+        assert_eq!(reloaded.get("weights"), loaded.get("weights"));
+        let amos: &Json = &reloaded.get("kinds").and_then(Json::as_arr).unwrap()[0];
+        assert_eq!(saved.get("kind"), Some(amos));
+        assert_eq!(amos.get("hand_tuned"), Some(&Json::Bool(true)));
+        let tiers: &Json = amos.get("tiers").unwrap();
+        let old_tiers: &Json = rows[0].get("tiers").unwrap();
+        let want: [(&str, f64, [f64; 6]); 2] = [("XS", 0.35, [0.35, 0.533, 1.604, 1.604, 0.623, 0.73]), ("XL", 3.333, [3.333, 2.059, 0.582, 0.582, 1.719, 1.435])];
+        for (t, scale, mults) in want {
+            let e: &Json = tiers.get(t).unwrap();
+            assert_eq!(e.get("scale").and_then(Json::as_f64), Some(scale));
+            for (k, m) in ["hp_mult", "damage_mult", "speed_mult", "turn_speed_mult", "attack_interval_mult", "sight_mult"].iter().zip(mults) {
+                assert_eq!(e.get(k).and_then(Json::as_f64), Some(m), "{t} {k}");
+            }
+            assert_eq!(e.get("hand_tuned"), Some(&Json::Bool(true)));
+            assert_eq!(e.get("actor"), old_tiers.get(t).and_then(|o| o.get("actor")));
+            assert_eq!(e.get("overrides"), old_tiers.get(t).and_then(|o| o.get("overrides")));
+            assert_eq!(e.get("overrides").and_then(|o| o.get("pins")).and_then(|p| p.get("Speed")).and_then(Json::as_f64), Some(1.5));
+        }
+        assert_eq!(tiers.get("S"), old_tiers.get("S"));
+        assert_eq!(tiers.get("L"), old_tiers.get("L"));
+        assert_eq!(reloaded.get("kinds").and_then(Json::as_arr).unwrap()[1], rows[1]);
+        let _ = std::fs::remove_dir_all(&dd);
+    }
+
+    #[test]
+    fn enemy_sizes_never_reads_the_modkit_copy() {
+        let base: PB = std::env::temp_dir().join(format!("ootrr-enemy-sizes-source-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let mk: PB = base.join("modkit");
+        let repo: PB = base.join("repos").join("ootrr");
+        std::fs::create_dir_all(mk.join("data")).unwrap();
+        std::fs::create_dir_all(repo.join("data")).unwrap();
+        std::fs::write(mk.join("data").join("enemy-tables-source.json"), r#"{"worktree": "repos/ootrr"}"#).unwrap();
+        std::fs::write(mk.join("data").join("enemy_sizes.json"), r#"{"version":1,"weights":{},"kinds":{"Enemy_Stale":{}}}"#).unwrap();
+        std::fs::write(repo.join("data").join("enemy_placements.json"), "[]").unwrap();
+        let api: Api = Api::new(false, false).with_longshot_mod(Some(mk.clone()));
+        let res: Answer = api.answer(&rq("GET", "/api/enemies/sizes", &[], ""));
+        assert_eq!(res.status, 200);
+        let j: Json = ootrr_core::json::parse(&String::from_utf8(res.body).unwrap()).unwrap();
+        assert_eq!(j.get("found"), Some(&Json::Bool(false)));
+        assert_eq!(j.get("path").and_then(Json::as_str), Some(gs::shown(&repo.join("data").join("enemy_sizes.json")).as_str()));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn enemy_sizes_skips_the_modkit_copy_when_modkit_data_holds_gates() {
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let json_ct: (&str, &str) = ("content-type", "application/json");
+        let path: &str = "/api/enemies/sizes";
+        let base: PB = std::env::temp_dir().join(format!("ootrr-enemy-sizes-gates-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let mk: PB = base.join("modkit");
+        let repo: PB = base.join("repos").join("ootrr");
+        std::fs::create_dir_all(mk.join("data")).unwrap();
+        std::fs::create_dir_all(repo.join("data")).unwrap();
+        let stale: &str = r#"{"version":1,"weights":{},"kinds":{"Enemy_Amos":{},"Enemy_Stale":{}}}"#;
+        std::fs::write(mk.join("data").join("enemy-tables-source.json"), r#"{"worktree": "repos/ootrr"}"#).unwrap();
+        std::fs::write(mk.join("data").join("gates.json"), "{}").unwrap();
+        std::fs::write(mk.join("data").join("enemy_placements.json"), "[]").unwrap();
+        std::fs::write(mk.join("data").join("enemy_sizes.json"), stale).unwrap();
+        std::fs::write(repo.join("data").join("enemy_placements.json"), "[]").unwrap();
+        let repo_file: PB = repo.join("data").join("enemy_sizes.json");
+        let repo_shown: String = gs::shown(&repo_file);
+        let good: &str = r#"{"kind":"Enemy_Amos","tiers":{"L":{"scale":1.5}}}"#;
+        let parsed = |a: Answer| ootrr_core::json::parse(&String::from_utf8(a.body).unwrap()).unwrap();
+        let mk_copy = || std::fs::read_to_string(mk.join("data").join("enemy_sizes.json")).unwrap();
+
+        let api: Api = Api::new(false, false).with_longshot_mod(Some(mk.clone()));
+        assert_eq!(api.tables_data_dir(), Some(mk.join("data")));
+        assert_eq!(api.sizes_dir(), Some(repo.join("data")));
+        let missing: Json = parsed(api.answer(&rq("GET", path, &[], "")));
+        assert_eq!(missing.get("found"), Some(&Json::Bool(false)));
+        assert_eq!(missing.get("path").and_then(Json::as_str), Some(repo_shown.as_str()));
+        assert_eq!(api.answer(&rq("POST", path, &[json_ct, own], good)).status, 404);
+        assert_eq!(mk_copy(), stale);
+
+        std::fs::write(&repo_file, r#"{"version":1,"weights":{},"kinds":{"Enemy_Amos":{}}}"#).unwrap();
+        let got: Json = parsed(api.answer(&rq("GET", path, &[], "")));
+        assert_eq!(got.get("found"), Some(&Json::Bool(true)));
+        assert_eq!(got.get("path").and_then(Json::as_str), Some(repo_shown.as_str()));
+        assert_eq!(got.get("kinds").and_then(Json::as_arr).map(<[Json]>::len), Some(1));
+        let post: Answer = api.answer(&rq("POST", path, &[json_ct, own], good));
+        assert_eq!(post.status, 200, "{}", String::from_utf8_lossy(&post.body));
+        assert_eq!(parsed(post).get("path").and_then(Json::as_str), Some(repo_shown.as_str()));
+        assert_eq!(mk_copy(), stale);
+        assert!(!mk.join("data").join("enemy_sizes.json.tmp").exists());
+        assert!(std::fs::read_to_string(&repo_file).unwrap().contains("\"hand_tuned\": true"));
+
+        let aimed: Api = Api::new(false, false).with_longshot_mod(Some(mk.clone())).with_data_dir(Some(mk.join("data")));
+        assert_eq!(aimed.sizes_dir(), Some(repo.join("data")));
+        assert_eq!(aimed.answer(&rq("POST", path, &[json_ct, own], good)).status, 200);
+        assert_eq!(mk_copy(), stale);
+
+        std::fs::remove_file(mk.join("data").join("enemy-tables-source.json")).unwrap();
+        assert!(aimed.sizes_dir().is_none_or(|d| !same_dir(&d, &mk.join("data"))));
+        let lone: Answer = aimed.answer(&rq("POST", path, &[json_ct, own], r#"{"kind":"Enemy_Stale","tiers":{"L":{"scale":1.5}}}"#));
+        assert_ne!(lone.status, 200);
+        assert_eq!(mk_copy(), stale);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn enemies_difficulty_enforces_gates_validates_and_round_trips() {
         let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
         let json_ct: (&str, &str) = ("content-type", "application/json");
@@ -2816,5 +3076,40 @@ mod tests {
         assert_eq!(a.answer(&rq("POST", "/api/editor/game", &[ct, own], r#"{"op":"set","mode":"actor","spots":[{"kind":"gs","actor":"../bad","pos":[1,2,3]}]}"#)).status, 400);
 
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn explicit_data_dir_overrides_enemy_source_and_normalizes_worktree_root() {
+        let base: PB = std::env::temp_dir().join(format!("ootrr-data-path-override-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let mk: PB = base.join("modkit");
+        let default_repo: PB = base.join("repos").join("ootrr");
+        let wt_repo: PB = base.join("wt_repo");
+        std::fs::create_dir_all(mk.join("data")).unwrap();
+        std::fs::create_dir_all(default_repo.join("data")).unwrap();
+        std::fs::create_dir_all(wt_repo.join("data")).unwrap();
+        std::fs::write(default_repo.join("data").join("enemy_placements.json"), "[]").unwrap();
+        std::fs::write(wt_repo.join("data").join("enemy_placements.json"), "[]").unwrap();
+        std::fs::write(
+            mk.join("data").join("enemy-tables-source.json"),
+            r#"{"worktree": "repos/ootrr"}"#,
+        )
+        .unwrap();
+
+        let v_root: Json = validate_path_field("data_dir", wt_repo.to_str().unwrap(), "", "");
+        assert_eq!(v_root.get("ok"), Some(&Json::Bool(true)), "{v_root}");
+
+        let api_default: Api = Api::new(false, false).with_longshot_mod(Some(mk.clone()));
+        assert_eq!(api_default.tables_data_dir(), Some(default_repo.join("data")));
+        assert_eq!(api_default.difficulty_dir(), Some((default_repo.join("data"), false, "repo")));
+
+        let api_override: Api = Api::new(false, false)
+            .with_longshot_mod(Some(mk.clone()))
+            .with_data_dir(Some(wt_repo.clone()));
+        assert_eq!(api_override.tables_data_dir(), Some(wt_repo.join("data")));
+        assert_eq!(api_override.enemy_repo_root(), Some(wt_repo.clone()));
+        assert_eq!(api_override.difficulty_dir(), Some((wt_repo.join("data"), false, "data_dir")));
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
