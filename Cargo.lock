@@ -67,6 +67,7 @@ name = "ootrr"
 version = "0.9.0"
 dependencies = [
  "ootrr-core",
+ "ootrr-game",
  "ootrr-mem",
  "ootrr-web",
 ]
@@ -91,6 +92,15 @@ dependencies = [
  "ootrr-game",
  "opus-rs",
  "ruzstd",
+]
+
+[[package]]
+name = "ootrr-devtools"
+version = "0.9.0"
+dependencies = [
+ "ootrr-core",
+ "ootrr-mem",
+ "ootrr-web",
 ]
 
 [[package]]
