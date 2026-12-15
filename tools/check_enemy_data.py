@@ -1,6 +1,6 @@
 """Checks the enemy data files against their JSON Schemas and against each other.
 
-    python tools/check_enemy_data.py [--data DIR]
+    python tools/check_enemy_data.py [--data DIR] [--insanity]
 
 Checks data/enemy_kinds.json, data/enemy_placements.json and data/gates.json (each only if it
 exists) against data/schemas/<name>.schema.json, then the cross references: a placement's kind is
@@ -158,6 +158,61 @@ def self_fit(kinds, places):
     return out
 
 
+def world_regions(world_dir):
+    names = set()
+    for base, _dirs, files in os.walk(world_dir):
+        for fn in files:
+            if fn.endswith(".json"):
+                with open(os.path.join(base, fn), encoding="utf-8") as f:
+                    names.update(re.findall(r'^\s*"region_name"\s*:\s*"([^"]+)"', f.read(), re.M))
+    return names
+
+
+NAME_FILES = ("locations.json", "pots_catalog.json", "pots_remake.json", "rocks_catalog.json")
+
+
+def catalog_names(data_dir):
+    """Names of locations.json, pots_catalog.json, pots_remake.json and rocks_catalog.json: DATA, else the repo's data folder."""
+    repo = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data")
+    names = set()
+    for fn in NAME_FILES:
+        path = next((p for p in (os.path.join(data_dir, fn), os.path.join(repo, fn)) if os.path.exists(p)), None)
+        if path is None:
+            raise SystemExit("--insanity: %s is in neither %s nor %s" % (fn, data_dir, repo))
+        names.update(x["name"] for x in load(path)["locations"])
+    return names
+
+
+def insanity_errors(places, kinds, data_dir):
+    """Enemy Insanity names (drop.location): used by two actors, in a location, pot, crate or rock catalog, or on a placement with no
+    region (a null item_spot is a row left out, not an error), a vanilla kind with no can_kill (kinds None: an error) or a name that is not "<region> Enemy <n>". Rows that share one hash (the age pair) share one name."""
+    out = []
+    catalog = catalog_names(data_dir)
+    owner = {}
+    for p in places:
+        if not isinstance(p, dict):
+            continue
+        name = (p.get("drop") or {}).get("location")
+        if not name:
+            continue
+        i = p.get("id")
+        if name in owner and owner[name] != p.get("hash"):
+            out.append("enemy_placements.json %s: name %s is also used by hash %s" % (i, name, owner[name]))
+        owner.setdefault(name, p.get("hash"))
+        if name in catalog:
+            out.append("enemy_placements.json %s: name %s is the name of a location, pot, crate or rock" % (i, name))
+        if not p.get("region"):
+            out.append("enemy_placements.json %s: has the name %s but no region" % (i, name))
+        if kinds is None:
+            out.append("enemy_placements.json %s: has the name %s but there is no enemy_kinds.json to read can_kill from" % (i, name))
+        elif not (kinds.get(p.get("kind")) or {}).get("can_kill"):
+            out.append("enemy_placements.json %s: has the name %s but its kind %s has no can_kill" % (i, name, p.get("kind")))
+        if p.get("region") and not re.fullmatch(re.escape(p["region"]) + r" Enemy [1-9][0-9]*", name):
+            out.append("enemy_placements.json %s: name %s is not '<region> Enemy <n>' for region %s" % (i, name, p["region"]))
+    print("insanity: %d names checked, %d errors" % (len(owner), len(out)))
+    return out
+
+
 SOULS = frozenset("""Anubis Armos Beamos Biri Bubble Dark_Link Dead_Hand Deku_Baba Dinolfos Dodongo Flare_Dancer Floormaster Freezard
 Gerudo Gohma_Larvae Guay Iron_Knuckle Keese Leever Like_Like Lizalfos Moblin Octorok Peahat Poe ReDead Shabom Shell_Blade
 Skull_Kid Skulltula Spike Stalchild Stalfos Stinger Tailpasaran Tektite Torch_Slug Wallmaster Wolfos""".split())
@@ -207,6 +262,8 @@ def unbuilt(gates):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data"))
+    ap.add_argument("--world", default=None, help="the logic world folder (default: DATA/logic/World, else the repo's data/logic/World)")
+    ap.add_argument("--insanity", action="store_true", help="also check the Enemy Insanity names (drop.location) of the placements")
     ap.add_argument("--fit", action="store_true", help="list each ordinary enemy that does not fit its own kind at its own spot")
     args = ap.parse_args()
     errors = []
@@ -252,6 +309,16 @@ def main():
         print("can_be_randomly_placed: %d, can_be_hand_placed: %d of %d kinds" % (len(drawn), len(hand_ok), len(kinds)))
         errors.extend(soul_errors(kinds, places))
     ids = set()
+    regions = None
+    if places is not None and any(isinstance(p, dict) and p.get("region") for p in places):
+        cands = [args.world] if args.world else [os.path.join(args.data, "logic", "World"),
+                                                 os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "logic", "World")]
+        found_dir = next((c for c in cands if c and os.path.isdir(c)), None)
+        if found_dir is None:
+            errors.append("enemy_placements.json has regions but no logic world folder was found (use --world)")
+        else:
+            regions = world_regions(found_dir)
+            print("regions: %d logic world regions read from %s" % (len(regions), os.path.normpath(found_dir)))
     if places is not None:
         for p in places:
             if not isinstance(p, dict):
@@ -264,6 +331,8 @@ def main():
                 errors.append("enemy_placements.json %s: cannot be swapped but has no hash, so the randomizer cannot find it" % i)
             if kinds is not None and p.get("kind") not in kinds:
                 errors.append("enemy_placements.json %s: kind %s is not in enemy_kinds.json" % (i, p.get("kind")))
+            if regions is not None and p.get("region") and p["region"] not in regions:
+                errors.append("enemy_placements.json %s: region %s is not a region of the logic world" % (i, p["region"]))
             for a in p.get("attachments") or []:
                 if gates is not None and a.get("type") in ("gate", "counter") and a.get("ref") not in gates:
                     errors.append("enemy_placements.json %s: attachment names gate %s, not in gates.json" % (i, a.get("ref")))
@@ -308,6 +377,13 @@ def main():
         for m in misfits if "--fit" in sys.argv else []:
             print("MISFIT " + m)
         print("self-fit: %d ordinary enemies do not fit their own kind at their own spot (--fit lists them)" % len(misfits))
+    if args.insanity:
+        if places is None:
+            errors.append("--insanity: enemy_placements.json is not in %s" % args.data)
+        elif kinds is None:
+            errors.append("--insanity: enemy_kinds.json is not in %s, so the can_kill rule cannot be checked" % args.data)
+        else:
+            errors.extend(insanity_errors(places, kinds, args.data))
     for e in errors:
         print("ERROR " + e)
     print("check_enemy_data: %d errors" % len(errors))

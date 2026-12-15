@@ -46,7 +46,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Amos_AlwaysRespawn": {
     "name": "Armos (Respawns)",
@@ -333,7 +335,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_BabyDodongo_Dictionary": {
     "name": "Baby Dodongo",
@@ -454,7 +458,9 @@
     "can_be_hand_placed": true,
     "ground_lift": 4.5,
     "links_not_needed": "its AI reads its anchors CeilHeight and OtherHome only behind the link query's IsValid output (Enemy_Bari.utility.root, Bari.action.appear, interruptdie, interruptlightshock), so a copy with no anchor takes the no-anchor branch",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Bari_Dictionary": {
     "name": "Bari",
@@ -573,7 +579,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Beamos_Dictionary": {
     "name": "Beamos",
@@ -692,7 +700,8 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "taken out by the user: a different version of Enemy_Beamos",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "dies": "respawns_on_load"
   },
   "Enemy_Biri": {
     "name": "Biri",
@@ -740,7 +749,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "ground_lift": 2.0,
-    "soul_exempt": false
+    "soul_exempt": false,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Biri_Dictionary": {
     "name": "Biri",
@@ -863,7 +874,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "needs fixing: seen in a game hanging 1.6 m below the air spot it was placed at",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Bubble_Blue_Dictionary": {
     "name": "Bubble (Blue)",
@@ -985,7 +998,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Bubble_Green_Big": {
     "name": "Bubble (Green, Big)",
@@ -1036,7 +1051,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_BubbleGreenBig",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Bubble_Green_Big_Dictionary": {
     "name": "Bubble (Green, Big)",
@@ -1275,7 +1292,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Bubble_Red_Dictionary": {
     "name": "Bubble (Red)",
@@ -1398,7 +1417,8 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_BubbleWhite",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "dies": "respawns_on_load"
   },
   "Enemy_Bubble_White_Dictionary": {
     "name": "Bubble (White)",
@@ -1518,7 +1538,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "links_not_needed": "every vanilla Anubis in SpiritTemple_Static links Center and WayPoint DestinationAnchors and reads PointSymmetryMoving from an AiGroup, while enemy_fix_anubis synthesizes both anchors plus a HomePos sentinel in Banc and patches AI/Enemy_Anubis.root.ainb",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "holds_item": false,
+    "dies": "respawns_on_load"
   },
   "Enemy_C_BeamosLongRange": {
     "name": "Beamos (Long-Range)",
@@ -1627,7 +1649,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "links_not_needed": "big_octo.rs synthesizes a 3.5 m HomePosition offset in the unlinked fallback branch of brain.root and drops IsIntendedForEventAppear via BARE",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "holds_item": false,
+    "dies": "respawns_on_load"
   },
   "Enemy_C_BubbleBlue": {
     "name": "Custom Bubble (Blue)",
@@ -1677,7 +1701,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_C_BubbleGreenBig": {
     "name": "Custom Bubble (Green, Big)",
@@ -1728,7 +1754,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "parked for follow-up: stalls after ~25m roam (ASRef/InterruptSeqParam/PhysicsRef diff vs Enemy_C_BubbleWhite)",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_C_BubbleWhite": {
     "name": "Custom Bubble (White)",
@@ -1778,7 +1806,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_C_DarkLink": {
     "name": "Custom Dark Link",
@@ -1832,7 +1862,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_C_FlareDancer": {
     "name": "Custom Flare Dancer",
@@ -1985,7 +2017,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_C_GuayBoss": {
     "name": "Custom Guay (Boss)",
@@ -2087,7 +2121,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "links_not_needed": "does not spawn in vanilla Banc; standalone flock copy enables UseSight and replaces FlockGuayManager conditions with None",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_C_KnuckleBlack": {
     "name": "Custom Iron Knuckle (Black)",
@@ -2136,7 +2172,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_C_KnuckleSilver": {
     "name": "Custom Iron Knuckle (Silver)",
@@ -2185,7 +2223,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_C_KnuckleWhite": {
     "name": "Custom Iron Knuckle (White)",
@@ -2234,7 +2274,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_C_Leever": {
     "name": "Custom Leever",
@@ -2282,7 +2324,8 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "dies": "always_respawns"
   },
   "Enemy_C_LeeverGiant": {
     "name": "Custom Leever (Big)",
@@ -2330,7 +2373,8 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "dies": "always_respawns"
   },
   "Enemy_C_LikeLikeStorage": {
     "name": "Custom Like Like (Storage)",
@@ -2423,7 +2467,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "links_not_needed": "middle_boss_lizalfos.rs synthesizes a 5-point local Scaffold DestinationAnchor ring at spawn in Banc and drops IsIntendedForEventAppear via BARE",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_C_MoblinClub": {
     "name": "Custom Moblin (Club)",
@@ -2471,7 +2517,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "links_not_needed": "its only links are a Name and a Presence flag, it has no rail and none of its 10 AI graphs holds a link query, so a copy stands free",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_C_MoblinSpear": {
     "name": "Custom Moblin (Spear)",
@@ -2519,7 +2567,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "links_not_needed": "it walks a patrol rail at its own spots and stands still without one (offline research, enemy_cycle), and a standing Moblin still dies to the sword; awaits a game test, not seen in a game",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_C_PoeBig": {
     "name": "Custom Big Poe",
@@ -2617,7 +2667,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_C_PoeFire": {
     "name": "Custom Poe (Fire)",
@@ -2666,7 +2718,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_C_PoeFlat": {
     "name": "Custom Poe (Flat)",
@@ -2761,7 +2815,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_C_PoeMeg": {
     "name": "Custom Poe Sister (Meg)",
@@ -2868,7 +2924,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_C_PoeSharp": {
     "name": "Custom Poe (Sharp)",
@@ -2965,7 +3023,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "links_not_needed": "only paired adult Skull Kids link Reference in LostWood; clean vanilla template has no Dynamic, Links, or Rails",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_C_Stalchild": {
     "name": "Custom Stalchild",
@@ -3107,7 +3167,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_C_TektiteRed": {
     "name": "Custom Tektite (Red)",
@@ -3155,7 +3217,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_C_Volvagia": {
     "name": "Custom Volvagia",
@@ -3247,7 +3311,9 @@
     ],
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
-    "soul_exempt": false
+    "soul_exempt": false,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_CrazyFloorTile": {
     "name": "Flying Tile",
@@ -3414,7 +3480,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_DeadHand_Dictionary": {
     "name": "Dead Hand",
@@ -3497,7 +3565,8 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "needs fixing: only ever appears with Dead Hand, and is placed only with him",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "dies": "always_respawns"
   },
   "Enemy_DeadHand_Hand_Dictionary": {
     "name": "Dead Hand's Hand",
@@ -3618,7 +3687,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Dekubaba_DekuStickDrop": {
     "name": "Deku Baba (Stick Drop)",
@@ -3782,7 +3853,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": false,
+    "dies": "respawns_on_load"
   },
   "Enemy_Dekubaba_Withered_DekuStickDrop": {
     "name": "Deku Baba (Withered, Stick Drop)",
@@ -3908,7 +3981,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Dinolfos_Dictionary": {
     "name": "Dinolfos",
@@ -4036,7 +4111,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Dodongo_Dictionary": {
     "name": "Dodongo",
@@ -5574,7 +5651,8 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "dies": "splits"
   },
   "Enemy_Floormaster_Dictionary": {
     "name": "Floormaster",
@@ -5815,7 +5893,8 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "dies": "splits"
   },
   "Enemy_FlyingPot": {
     "name": "Mimic Pot",
@@ -6118,7 +6197,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Freezard_Dictionary": {
     "name": "Freezard",
@@ -6237,7 +6318,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_GhostPicturePerformer_PhantomGanon": {
     "name": "Phantom Ganon's Painting",
@@ -6651,7 +6734,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Gibdo_Dictionary": {
     "name": "Gibdo",
@@ -6856,7 +6941,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": false,
+    "dies": "respawns_on_load"
   },
   "Enemy_Gohma_Larva_Dictionary": {
     "name": "Gohma Larva",
@@ -6977,7 +7064,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Guay_Boss": {
     "name": "Guay (Boss)",
@@ -7179,7 +7268,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "out of scope: replaced by Enemy_Guay variants",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Guay_Flock": {
     "name": "Guay (Flock)",
@@ -7267,7 +7358,8 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_KnuckleBlack",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "dies": "respawns_on_load"
   },
   "Enemy_IronKnuckle_Black_Dictionary": {
     "name": "Iron Knuckle (Black)",
@@ -7348,7 +7440,8 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_KnuckleSilver",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "dies": "respawns_on_load"
   },
   "Enemy_IronKnuckle_Silver_Dictionary": {
     "name": "Iron Knuckle (Silver)",
@@ -7429,7 +7522,8 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_KnuckleWhite",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "dies": "respawns_on_load"
   },
   "Enemy_IronKnuckle_White_Dictionary": {
     "name": "Iron Knuckle (White)",
@@ -7514,7 +7608,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Keese_Dictionary": {
     "name": "Keese",
@@ -7635,7 +7731,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Keese_Fire_Dictionary": {
     "name": "Keeze (Fire)",
@@ -7756,7 +7854,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Keese_Ice_Dictionary": {
     "name": "Keeze (Ice)",
@@ -7877,7 +7977,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_KotakeKoumeBattleManager": {
     "name": "Kotake Koume (Battle Manager)",
@@ -8197,7 +8299,8 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "needs fixing: on a floor it dives away at once and never shows (its AI keeps the sand test); it works on sand only, and is redundant with Enemy_C_Leever (whose sand test leevers.rs strips while keeping the vanilla pack untouched)",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "dies": "always_respawns"
   },
   "Enemy_LikeLike": {
     "name": "Like Like",
@@ -8247,7 +8350,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_LikeLike_Dictionary": {
     "name": "Like Like",
@@ -8366,7 +8471,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_MiddleBoss_BigOcto": {
     "name": "Big Octo",
@@ -9376,7 +9483,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_MoblinSpear",
     "links_not_needed": "it walks a patrol rail at its own spots and stands still without one (offline research, enemy_cycle), and a standing Moblin still dies to the sword; awaits a game test, not seen in a game",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_MoblinClub_ShockWave": {
     "name": "Moblin (Club)'s Shock Wave",
@@ -9468,7 +9577,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_MoblinClub",
     "links_not_needed": "its only links are a Name and a Presence flag, it has no rail and none of its 10 AI graphs holds a link query, so a copy stands free",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Moblin_Club_Dictionary": {
     "name": "Moblin (Club)",
@@ -9659,7 +9770,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Octorok_Dictionary": {
     "name": "Octorok",
@@ -9778,7 +9891,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Peahat_AircraftCarrier": {
     "name": "Peahat (Flying)",
@@ -9825,7 +9940,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Peahat_Dictionary": {
     "name": "Peahat",
@@ -10061,7 +10178,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "links_not_needed": "its only link is a DestinationAnchor, and none of its 12 AI graphs holds a link query",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_PhantomGanonHorse": {
     "name": "Phantom Ganon' Horse",
@@ -10187,7 +10306,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Poe_Amy": {
     "name": "Poe Amy",
@@ -11228,7 +11349,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_ReDead_AlwaysRespawn": {
     "name": "Re Dead (Respawns)",
@@ -11278,7 +11401,8 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "always-respawning duplicate of Enemy_ReDead",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "dies": "always_respawns"
   },
   "Enemy_ReDead_ClimaxOnly": {
     "name": "Re Dead (Weak)",
@@ -11330,7 +11454,9 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "a story copy that appears only in the ending",
     "soul_exempt": true,
-    "soul_exempt_reason": "a story copy that appears only in the ending"
+    "soul_exempt_reason": "a story copy that appears only in the ending",
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_ReDead_Dictionary": {
     "name": "ReDead",
@@ -12108,7 +12234,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": false,
+    "dies": "respawns_on_load"
   },
   "Enemy_Scrub_Mad_Dictionary": {
     "name": "Mad Scrub",
@@ -12307,7 +12435,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Shabom_AlwaysRespawn": {
     "name": "Shabom (Respawns)",
@@ -12355,7 +12485,8 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "taken out by the user: always-respawn variant",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "dies": "always_respawns"
   },
   "Enemy_Shabom_BigOctoChild": {
     "name": "Big Octo's Shabom",
@@ -12519,7 +12650,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_ShellBlade_Dictionary": {
     "name": "Shell Blade",
@@ -12636,7 +12769,8 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "needs fixing: triggers BrainVerb 39 (BreakingUp / Disappear) on timers and <= 3.8 m approach; use Enemy_C_SkullKid instead",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "dies": "respawns_on_load"
   },
   "Enemy_SkullKid_Dictionary": {
     "name": "Skull Kid",
@@ -12755,7 +12889,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Skulltula_Dictionary": {
     "name": "Skulltula",
@@ -12989,7 +13125,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Skullwalltula": {
     "name": "Skullwalltula",
@@ -13038,7 +13176,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Skullwalltula_Dictionary": {
     "name": "Skullwalltula",
@@ -13157,7 +13297,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Spike_Dictionary": {
     "name": "Spike",
@@ -13512,7 +13654,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Stalfos_AlwaysRespawn": {
     "name": "Stalfos (Respawns)",
@@ -13648,7 +13792,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Stalfos_Haribote": {
     "name": "Stalfos (Prop)",
@@ -13743,7 +13889,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "links_not_needed": "its only actor link is its partner, read only to pick a battle ally (EnemyCommon SetBattlingAllyFromReferenceLink in Stalfos.brain.LandBattle); the Forest Temple's Stalfos_C stands with no link at all; its counters and shutters read it only at its own spot",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Stalfos_Weak_Dictionary": {
     "name": "Stalfos (Weak)",
@@ -13826,7 +13974,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Stinger_Dictionary": {
     "name": "Stinger",
@@ -13948,7 +14098,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "links_not_needed": "its brain reads its anchors ReferenceCenterPos, ReferenceEscapePosA and ReferenceEscapePosB only through a select on the link query's IsValid output (Enemy_Stinger_UnderWater.brain.root), so a copy with none takes the other input",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Tailpasaran": {
     "name": "Tailpasaran",
@@ -13996,7 +14148,9 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "ground_lift": 0.5,
-    "soul_exempt": false
+    "soul_exempt": false,
+    "holds_item": false,
+    "dies": "respawns_on_load"
   },
   "Enemy_Tailpasaran_Dictionary": {
     "name": "Tailpasaran",
@@ -14117,7 +14271,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_TektiteBlue",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Tektite_Blue_Dictionary": {
     "name": "Blue Tektite",
@@ -14238,7 +14394,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_TektiteRed",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Tektite_Red_Dictionary": {
     "name": "Red Tektite",
@@ -14492,7 +14650,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_TorchSlug_Dictionary": {
     "name": "Torch Slug",
@@ -14844,7 +15004,9 @@
     "can_be_randomly_placed": false,
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_Wallmaster",
-    "soul_exempt": false
+    "soul_exempt": false,
+    "holds_item": false,
+    "dies": "respawns_on_load"
   },
   "Enemy_Wallmaster_Dictionary": {
     "name": "Wallmaster",
@@ -14963,7 +15125,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Wolfos_Dictionary": {
     "name": "Wolfos",
@@ -15046,7 +15210,9 @@
     ],
     "soul_exempt": false,
     "can_be_randomly_placed": true,
-    "can_be_hand_placed": true
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Wolfos_White_Dictionary": {
     "name": "Wolfos (White)",
