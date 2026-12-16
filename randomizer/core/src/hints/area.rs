@@ -14,6 +14,8 @@ use std::collections::BTreeMap as BM;
 use std::sync::OnceLock;
 
 use crate::boss_shuffle::{Pairing as Pair, BOSSES as BOSS};
+use crate::grotto_shuffle as grotto;
+use crate::scrubs_b::logic as scrubs;
 use crate::settings::seed::SeedFile as Seed;
 use crate::slice::data::Data;
 use crate::world::{RegionId, World};
@@ -195,19 +197,32 @@ pub fn area_of(d: &Data, loc: &str) -> Option<String> {
     told(d, loc).or_else(|| plain(d).get(loc).copied()).map(str::to_string)
 }
 
-fn rooms(d: &Data) -> &'static BM<String, usize> {
-    static MAP: OnceLock<BM<String, usize>> = OnceLock::new();
+fn rooms(d: &Data) -> &'static BM<String, String> {
+    static MAP: OnceLock<BM<String, String>> = OnceLock::new();
     MAP.get_or_init(|| {
-        let Ok(w) = crate::slice::logic::world(d) else {
+        let mut over: Vec<(&str, &str)> = crate::spots::FULL.to_vec();
+        over.extend([(grotto::LOGIC_KEY, "true"), (scrubs::KEY, scrubs::ON)]);
+        let (Ok(w), Ok(few), Ok(e)) = (crate::slice::logic::world_with(d, &over), crate::slice::logic::world(d), crate::enemy_rando::data::data()) else {
             return BM::new();
         };
-        w.locs.iter().filter_map(|l| BOSS.iter().position(|b| b.room == w.regions[l.region].name).map(|b| (l.name.clone(), b))).collect()
+        let foes: Vec<(String, String)> = e.placements.iter().filter_map(|p| Some((p.drop.clone()?, p.region.clone()?))).collect();
+        let all: Vec<(String, String)> = w.locs.iter().map(|l| (l.name.clone(), w.regions[l.region].name.clone())).chain(foes).collect();
+        all.into_iter().filter(|(n, r)| few.loc(n).is_some() || BOSS.iter().all(|b| b.room != r)).collect()
     })
 }
 
+fn door(seed: &Seed, room: &str) -> Option<&'static str> {
+    if let Some(b) = BOSS.iter().position(|b| b.room == room) {
+        let p: Pair = Pair::from_map(&seed.entrances).ok().flatten().unwrap_or_else(Pair::vanilla);
+        return Some(BOSS[p.from(b)].dungeon);
+    }
+    let g: usize = grotto::index(room)?;
+    let p: grotto::Pairing = grotto::Pairing::from_map(&seed.entrances).ok().flatten()?;
+    Some(grotto::GROTTOS[p.from(g)].name)
+}
+
 pub fn area_in(d: &Data, seed: &Seed, loc: &str) -> Option<String> {
-    let p: Pair = Pair::from_map(&seed.entrances).ok().flatten().unwrap_or_else(Pair::vanilla);
-    rooms(d).get(loc).and_then(|b| of_text(BOSS[p.from(*b)].dungeon)).map(str::to_string).or_else(|| area_of(d, loc))
+    rooms(d).get(loc).and_then(|r| door(seed, r)).and_then(of_text).map(str::to_string).or_else(|| area_of(d, loc))
 }
 
 #[cfg(test)]
