@@ -486,6 +486,16 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #fl-meta { display: flex; gap: 6px; align-items: center; }
 #fl-status { color: var(--soft); font-size: 12px; margin-left: auto; }
 #fl-chips { display: flex; flex-wrap: wrap; gap: 5px; padding: 6px 12px; background: #181c24; border-bottom: 1px solid var(--line); flex: none; }
+#fl-feed { flex: none; display: flex; flex-direction: column; height: 38%; min-height: 120px; border-bottom: 1px solid var(--line); background: var(--panel); }
+#fl-feed-top { display: flex; align-items: center; gap: 6px; padding-right: 12px; flex: none; }
+#fl-feed-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 12px; flex: 1; }
+#fl-mark-box { display: flex; gap: 4px; align-items: center; }
+#fl-mark-label { width: 170px; }
+#fl-feed-rows td { white-space: nowrap; }
+#fl-feed-rows td:nth-child(2), #fl-feed-rows td:nth-child(5) .dt-btn { white-space: normal; overflow-wrap: anywhere; text-align: left; }
+#fl-feed-rows tr.fl-line td { color: var(--hot); border-top: 1px solid var(--hot); font-weight: 600; }
+#fl-feed-rows { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 6px; font-variant-numeric: tabular-nums; }
+#fl-table td.fl-hot { background: #4a3a10; color: #ffd98a; font-weight: 600; }
 #fl-main { display: flex; flex: 1; min-height: 0; }
 #fl-table { flex: 1; min-width: 0; overflow: auto; }
 #fl-table tr.fl-sel td { background: #1f3550; }
@@ -998,6 +1008,13 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       <span id="fl-status"></span>
     </div>
     <div id="fl-chips"></div>
+    <div id="fl-feed">
+      <div id="fl-feed-top">
+        <div id="fl-feed-bar"></div>
+        <span id="fl-mark-box"><input type="text" id="fl-mark-label" placeholder="Mark label (optional)" autocomplete="off"><button id="fl-mark" class="dt-btn" title="Draw a line in the list here">Mark</button></span>
+      </div>
+      <div id="fl-feed-rows"></div>
+    </div>
     <div id="fl-main">
       <div id="fl-table"></div>
       <div id="fl-detail"><div class="soft">Click any flag to see its Murmur3 hash, BoolExp formula, and every writer &amp; reader across Banc, Logic, EventFlows, and Challenges.</div></div>
