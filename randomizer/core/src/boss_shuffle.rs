@@ -983,4 +983,213 @@ mod tests {
             }
         }
     }
+
+    struct Stacked {
+        moved: std::path::PathBuf,
+        home: std::path::PathBuf,
+        p: Pairing,
+    }
+
+    static STACKED: std::sync::OnceLock<Option<Stacked>> = std::sync::OnceLock::new();
+
+    fn stacked() -> Option<&'static Stacked> {
+        STACKED
+            .get_or_init(|| {
+                let r: std::path::PathBuf = ootrr_game::test_romfs::path();
+                let on: bool = std::env::var(ootrr_game::test_romfs::TESTS).is_ok_and(|v| v.split(',').any(|g| matches!(g.trim(), "all" | "boss_shuffle")));
+                if !on || !r.join("Pack").join("ZsDic.pack.zs").is_file() {
+                    eprintln!("skipped: two whole builds, set OOTRR_ROMFS and OOTRR_TESTS=all");
+                    return None;
+                }
+                let d: Data = Data::load().unwrap();
+                let mut s: Settings = crate::boss_souls::seeds::tests::plando_settings();
+                let yes: crate::settings::Value = crate::settings::Value::Bool(true);
+                for (k, v) in [(SETTING, crate::settings::Value::s(FULL)), (crate::qol::NAVI, crate::settings::Value::s("dungeons")), (crate::difficulty::MINIBOSSES, yes.clone()), (crate::difficulty::MINIONS, yes)] {
+                    s.set(k, v).unwrap();
+                }
+                let opts: crate::slice::generate::GenOpts = crate::slice::generate::GenOpts::default();
+                let g: crate::slice::generate::Generated = (0..20).find_map(|n| crate::slice::generate::generate_data(&d, &s, &format!("boss doors stacked {n}"), &opts).ok()).expect("a seed text that generates");
+                let p: Pairing = Pairing { to: [1, 2, 0, 4, 5, 6, 7, 3] };
+                let load: std::path::PathBuf = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/boss_shuffle_stacked");
+                let _ = std::fs::remove_dir_all(&load);
+                let build = |name: &str, q: &Pairing| -> std::path::PathBuf {
+                    let mut seed: crate::settings::seed::SeedFile = g.seed_file.clone();
+                    seed.entrances.retain(|k, _| !k.starts_with(KEY));
+                    seed.entrances.extend(q.to_map());
+                    crate::slice::edit::build_for(&seed, &r, &load.join(name), name, crate::modpack::Host::Longshot).unwrap().root.join("romfs")
+                };
+                Some(Stacked { moved: build("moved", &p), home: build("home", &Pairing::vanilla()), p })
+            })
+            .as_ref()
+    }
+
+    fn built(rf: &mut Romfs, root: &std::path::Path, path: &str) -> Vec<u8> {
+        let at: std::path::PathBuf = root.join(path);
+        if at.is_file() {
+            rf.zs.decompress(&std::fs::read(&at).unwrap()).unwrap()
+        } else {
+            rf.read_zs(path).unwrap()
+        }
+    }
+
+    fn text_of(f: &Flow, i: u16, k: &str) -> Option<String> {
+        match f.events[usize::from(i)].kind.params()?.get(k)? {
+            Val::Str(s) => Some(s.clone()),
+            _ => None,
+        }
+    }
+
+    fn short_of(f: &Flow, from: u16, stop: &str) -> BS<u16> {
+        let mut seen: BS<u16> = BS::new();
+        let mut todo: Vec<u16> = vec![from];
+        while let Some(i) = todo.pop() {
+            if i == NONE || !seen.insert(i) || f.events[usize::from(i)].name.starts_with(stop) {
+                continue;
+            }
+            todo.extend(f.events[usize::from(i)].kind.nexts());
+        }
+        seen
+    }
+
+    #[test]
+    fn feat_the_boss_door_flow_keeps_the_trips_the_fight_undo_and_both_ganon_door_gates_in_a_whole_build() {
+        let Some(st) = stacked() else { return };
+        let mut rf: Romfs = Romfs::open(&ootrr_game::test_romfs::path()).unwrap();
+        let bf: Bf = Bf::parse(&built(&mut rf, &st.moved, &format!("Event/EventFlow/{FLOW}.bfevfl.zs"))).unwrap();
+        let f: &Flow = bf.flows.iter().find(|f| f.name == FLOW).unwrap();
+        let mut bad: Vec<String> = Vec::new();
+        let ganon: u16 = f.entries.iter().find(|e| e.name == crate::ganon_door::ENTRY).unwrap().main;
+        let intro: String = format!("call {}:{}", crate::boss_souls::ganon_door::CALL.0, crate::boss_souls::ganon_door::CALL.1);
+        let with: BS<String> = crate::boss_souls::ganon_door::tests::reached(f, ganon, true);
+        let without: BS<String> = crate::boss_souls::ganon_door::tests::reached(f, ganon, false);
+        if !with.contains(&intro) || without.contains(&intro) {
+            bad.push("boss souls: the Ganon door no longer plays the intro only with the soul".to_string());
+        }
+        if !crate::ganon_door::tests::asked(f).iter().any(|a| a == crate::boss_souls::GANON_FLAG) {
+            bad.push("ganon door: the Ganon door no longer asks for the soul before it opens".to_string());
+        }
+        let moved: Vec<usize> = arena::moved(&st.p);
+        let want: BS<String> = (0..8).filter(|d| st.p.to[*d] != *d).flat_map(|d| std::iter::once(BOSSES[st.p.to[d]].map).chain(BOSSES[d].back.then(|| BOSSES[st.p.from(d)].map))).map(str::to_string).collect();
+        for entry in ENTRIES {
+            let main: u16 = f.entries.iter().find(|e| e.name == entry).unwrap().main;
+            let all: BS<u16> = f.reach([main]);
+            let trip = |i: &u16| f.events[usize::from(*i)].name.starts_with(PREFIX) && act_name(f, *i) == Some(("GameSystemActor", "EventReserveBancChange"));
+            let maps: BS<String> = all.iter().filter(|i| trip(*i)).filter_map(|i| text_of(f, *i, "NextBanc")).collect();
+            if maps != want {
+                bad.push(format!("boss shuffle: {entry} trips to {maps:?}, not {want:?}"));
+            }
+            let asks: BS<String> = all.iter().filter(|i| f.events[usize::from(**i)].name.starts_with("OOTRRFight")).filter_map(|i| text_of(f, *i, "GameDataName")).collect();
+            for (b, a) in arena::ARENAS.iter().enumerate() {
+                let need: Vec<String> = std::iter::once(format!("Step_{}", a.quest)).chain(moved.contains(&b).then(|| arena::flag(a.tag, 1))).collect();
+                for n in need.into_iter().filter(|n| !asks.contains(n)) {
+                    bad.push(format!("fight undo: {entry} never asks {n}"));
+                }
+            }
+            if short_of(f, main, "OOTRRFight").iter().any(trip) {
+                bad.push(format!("{entry} reaches a boss trip before the fight undo"));
+            }
+        }
+        assert_eq!(crate::dungeon_credit::sound(f), Vec::<String>::new());
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    fn navi_trip(f: &Flow, map: &str, from: i32) -> Option<(String, String)> {
+        let mut i: u16 = f.entries.iter().find(|e| e.name == crate::qol::navi_return::ENTRY).unwrap().main;
+        for _ in 0..500 {
+            if i == NONE {
+                return None;
+            }
+            let at: u16 = i;
+            let get = |k: &str| -> Option<Val> { f.events[usize::from(at)].kind.params().and_then(|c| c.get(k)).cloned() };
+            match &f.events[usize::from(i)].kind {
+                Kind::Switch { actor, query, cases, .. } => {
+                    let a: &crate::bfevfl::Actor = &f.actors[usize::from(*actor)];
+                    let val: u32 = match (a.name.as_str(), a.queries[usize::from(*query)].as_str()) {
+                        ("GameDataActor", "EventQueryIsGameDataString64") => u32::from(get("Value") != Some(Val::Str(map.to_string()))),
+                        ("GameDataActor", "EventQueryIsGameDataInt") => u32::from(get("Value") == Some(Val::Int(from))),
+                        ("GameSystemActor", "EventQueryTalkChoice2") => 0,
+                        ("ChallengeSystemActor", "EventQueryMiniGameTimerIsCounting") => 1,
+                        q => panic!("NaviHint asks {q:?}"),
+                    };
+                    i = cases.iter().find(|c| c.val == val)?.ev;
+                }
+                Kind::Action { next, .. } => {
+                    if act_name(f, i).is_some_and(|x| x.1 == "EventReserveBancChange") {
+                        return Some((text_of(f, i, "NextBanc")?, text_of(f, i, "NextStartPos")?));
+                    }
+                    i = *next;
+                }
+                k => panic!("NaviHint runs {k:?}"),
+            }
+        }
+        panic!("the NaviHint walk does not end");
+    }
+
+    #[test]
+    fn feat_navi_offers_the_door_dungeon_in_a_moved_boss_room_and_every_other_dungeon_entrance_in_a_whole_build() {
+        let Some(st) = stacked() else { return };
+        let mut rf: Romfs = Romfs::open(&ootrr_game::test_romfs::path()).unwrap();
+        let bf: Bf = Bf::parse(&built(&mut rf, &st.moved, crate::qol::navi_return::FILE)).unwrap();
+        let f: &Flow = bf.flows.iter().find(|f| f.name == crate::qol::navi_return::FLOW).unwrap();
+        let entrance = |map: &str| -> Option<(String, String)> { crate::qol::navi_return::DUNGEONS.iter().find(|x| x.0 == map).map(|x| (x.1.to_string(), x.2.to_string())) };
+        let mut bad: Vec<String> = Vec::new();
+        for (map, _, _) in crate::qol::navi_return::DUNGEONS {
+            if navi_trip(f, map, 0) != entrance(map) {
+                bad.push(format!("navi return: {map} sends Link to {:?}, not its entrance", navi_trip(f, map, 0)));
+            }
+        }
+        for d in (0..8).filter(|d| st.p.to[*d] != *d) {
+            let room: &str = BOSSES[st.p.to[d]].map;
+            if navi_trip(f, room, d as i32 + 1) != entrance(BOSSES[d].map) {
+                bad.push(format!("boss shuffle: {room} entered by the {} door sends Link to {:?}", BOSSES[d].dungeon, navi_trip(f, room, d as i32 + 1)));
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    fn swaps(n: &Node, path: &str, a: &arena::Arena, order: &[String], out: &mut Vec<String>) {
+        match n {
+            Node::Map(m) => m.iter().for_each(|(k, v)| swaps(v, &format!("{path}.{k}"), a, order, out)),
+            Node::Arr(v) => v.iter().enumerate().for_each(|(i, x)| swaps(x, &format!("{path}[{i}]"), a, order, out)),
+            Node::Str(s) => out.extend(arena::read_exp(a, order, s).unwrap().map(|new| format!("{path}: {s} -> {new}"))),
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn feat_the_door_maps_change_only_by_the_door_keys_and_room_flags_over_every_other_edit_in_a_whole_build() {
+        let Some(st) = stacked() else { return };
+        let mut rf: Romfs = Romfs::open(&ootrr_game::test_romfs::path()).unwrap();
+        let order: BM<String, Vec<String>> = arena::orders(&mut rf).unwrap();
+        let files: BS<&str> = DOOR_EDITS.iter().map(|e| e.1).chain(arena::ARENAS.iter().flat_map(|a| a.maps.iter().copied())).collect();
+        let mut bad: Vec<String> = Vec::new();
+        let mut ours: usize = 0;
+        for file in files {
+            let home: Byml = Byml::parse(&built(&mut rf, &st.home, file)).unwrap();
+            let moved: Byml = Byml::parse(&built(&mut rf, &st.moved, file)).unwrap();
+            let actors: &[Node] = home.root.get("Actors").and_then(|a| a.as_arr()).unwrap();
+            let mut want: Vec<String> = Vec::new();
+            for (d, _, h, key, from, to) in DOOR_EDITS.iter().filter(|e| e.1 == file && st.p.to[index(e.0).unwrap()] != index(e.0).unwrap()) {
+                let at: usize = actors.iter().position(|a| crate::placement::hash_of(a) == Some(*h)).unwrap_or_else(|| panic!("{d}: door {h} is not in {file}"));
+                let p: String = format!(".Actors[{at}].Dynamic.{key}");
+                want.push(if from.is_empty() { format!("{p}: added") } else { format!("{p}: {from} -> {to}") });
+            }
+            for b in arena::moved(&st.p).into_iter().filter(|b| arena::ARENAS[*b].maps.contains(&file)) {
+                swaps(&home.root, "", &arena::ARENAS[b], &order[arena::ARENAS[b].quest], &mut want);
+            }
+            let mut got: Vec<String> = Vec::new();
+            crate::entrance_swap::diff(&home.root, &moved.root, "", &mut got);
+            want.sort();
+            got.sort();
+            ours += want.len();
+            if want.is_empty() || got != want {
+                bad.push(format!("{file}: the build changed {got:#?}, the door edits on top of the others change {want:#?}"));
+            }
+            if file.ends_with("_Static.bcett.byml.zs") && Byml::parse(&rf.read_zs(file).unwrap()).unwrap().root == home.root {
+                bad.push(format!("{file}: no other edit reached it, the test proves nothing there"));
+            }
+        }
+        assert!(ours >= DOOR_EDITS.len(), "{ours}");
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
 }
