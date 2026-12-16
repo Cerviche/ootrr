@@ -30,6 +30,7 @@ pub const FROM: &str = "OOTRR_BossFrom";
 pub const PREFIX: &str = "OOTRRBossShuffle";
 pub const FLOW: &str = "Common_Dungeon_OpenShutterMove";
 pub const ENTRIES: [&str; 2] = ["UnlockMoveToBoss", "PlaceHand_and_OpenBoss"];
+const WARPS: [(&str, &str); 2] = [("Dm_SY_Ocarina", "EventReserveBancChange"), ("WarpEvent", "EventReserveBancChangeForFaroreWind")];
 const CURRENT: &str = "Sequence_CurrentBanc";
 const BOSS_EVENT: &str = "Common_Dungeon_OpenShutterMoveToPlusZ_Boss";
 const BOSS_CHAIN: &str = "Common_Dungeon_OpenDoorChainLockMoveToPlusZ_Boss";
@@ -635,6 +636,19 @@ pub fn patch_endings(b: &mut Bf) -> Res<()> {
     Ok(())
 }
 
+fn patch_warp(b: &mut Bf, flow: &str, act: &str) -> Res<()> {
+    let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == flow).ok_or_else(|| E::Msg(format!("boss shuffle: the {flow} flow is missing")))?;
+    let at: Vec<usize> = (0..f.events.len()).filter(|i| idx(*i).is_ok_and(|i| act_name(f, i) == Some(("GameSystemActor", act)))).collect();
+    if at.is_empty() {
+        return Err(E::Msg(format!("boss shuffle: {flow} has no {act}, the game files differ")));
+    }
+    let set: (u16, u16) = slot(f, "GameDataActor", "EventTriggerSetGameDataInt")?;
+    for i in at {
+        crate::debug_names::before(f, i, Kind::Action { next: idx(i)?, actor: set.0, act: set.1, params: Some(int(0)) })?;
+    }
+    Ok(())
+}
+
 pub fn patch_navi(b: &mut Bf, p: &Pairing) -> Res<()> {
     use crate::qol::navi_return as nr;
     let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == nr::FLOW).ok_or(E::Format("boss shuffle: the NaviHint flow is missing"))?;
@@ -736,6 +750,9 @@ pub fn apply_maps(rf: &mut Romfs, p: &Pairing, edits: &mut Vec<Edited>) -> Res<u
 pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, p: &Pairing, navi: bool) -> Res<()> {
     crate::story_skip::stage_late(rf, late, work, FLOW, |b| patch_doors(b, p))?;
     crate::story_skip::stage_late(rf, late, work, crate::story_skip::ENDING_FLOW, patch_endings)?;
+    for (flow, act) in WARPS {
+        crate::story_skip::stage_late(rf, late, work, flow, |b| patch_warp(b, flow, act))?;
+    }
     if navi {
         crate::story_skip::stage_late(rf, late, work, crate::qol::navi_return::FLOW, |b| patch_navi(b, p))?;
     }
@@ -1168,6 +1185,122 @@ mod tests {
             let room: &str = BOSSES[st.p.to[d]].map;
             if navi_trip(f, room, d as i32 + 1) != entrance(BOSSES[d].map) {
                 bad.push(format!("boss shuffle: {room} entered by the {} door sends Link to {:?}", BOSSES[d].dungeon, navi_trip(f, room, d as i32 + 1)));
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    fn door_trip(f: &Flow, entry: &str, map: &str, from: i32) -> Option<(String, Val)> {
+        let Kind::Action { next, .. } = f.events[usize::from(cut(f, entry).ok()?)].kind else { return None };
+        let mut i: u16 = next;
+        for _ in 0..2000 {
+            if i == NONE {
+                return None;
+            }
+            let at: u16 = i;
+            let get = |k: &str| -> Option<Val> { f.events[usize::from(at)].kind.params().and_then(|c| c.get(k)).cloned() };
+            match &f.events[usize::from(i)].kind {
+                Kind::Switch { actor, query, cases, .. } => {
+                    let val: u32 = match f.actors[usize::from(*actor)].queries[usize::from(*query)].as_str() {
+                        "EventQueryIsGameDataString64" => u32::from(get("Value") != Some(Val::Str(map.to_string()))),
+                        "EventQueryIsGameDataInt" => u32::from(get("Value") == Some(Val::Int(from))),
+                        _ => 1,
+                    };
+                    i = cases.iter().find(|c| c.val == val)?.ev;
+                }
+                Kind::Action { next, .. } => {
+                    if act_name(f, i).is_some_and(|x| x.1 == "EventReserveBancChange") {
+                        return Some((text_of(f, i, "NextBanc")?, get("NextPosition")?));
+                    }
+                    i = *next;
+                }
+                Kind::Sub { next, .. } | Kind::Join { next } => i = *next,
+                _ => return None,
+            }
+        }
+        None
+    }
+
+    fn door_flow(st: &Stacked) -> Flow {
+        let mut rf: Romfs = Romfs::open(&ootrr_game::test_romfs::path()).unwrap();
+        let bf: Bf = Bf::parse(&built(&mut rf, &st.moved, &format!("Event/EventFlow/{FLOW}.bfevfl.zs"))).unwrap();
+        bf.flows.into_iter().find(|f| f.name == FLOW).unwrap()
+    }
+
+    fn back_doors(p: &Pairing) -> Vec<usize> {
+        let v: Vec<usize> = (0..8).filter(|d| BOSSES[*d].back && p.to[*d] != *d).collect();
+        assert_eq!(v.len(), 3, "the stacked pairing moves every child door");
+        v
+    }
+
+    fn after_warp(st: &Stacked, flow: &str, entry: &str, from: i32) -> Vec<i32> {
+        use crate::flow_extra::sim::{run_from, sim, Scene};
+        use crate::flow_sim::state::{State, V};
+        let r: std::path::PathBuf = ootrr_game::test_romfs::path();
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let f: Flow = Bf::parse(&built(&mut rf, &st.moved, &format!("Event/EventFlow/{flow}.bfevfl.zs"))).unwrap().flows.into_iter().find(|f| f.name == flow).unwrap();
+        let mut m: crate::flow_sim::run::Sim = sim(&r, std::collections::HashMap::from([(flow.to_string(), f)])).unwrap();
+        for q in ["EventQueryPlayerIsAbleWarp", "EventQueryPlayerIsEnoughMPFaroreWindWarp"] {
+            m.opts.answers.insert(q.to_string(), 0);
+        }
+        let mut s: State = State::new();
+        s.v.insert(m.db.reg(FROM), V::I(i64::from(from)));
+        let sc: Scene = Scene { flow: flow.to_string(), entry: entry.to_string(), set: Vec::new(), own: Vec::new() };
+        let fins: Vec<crate::flow_sim::run::Fin> = run_from(&mut m, &sc, s).unwrap();
+        fins.iter().filter(|x| x.m.trans.iter().any(|t| t.starts_with("scene:"))).map(|x| x.m.writes.get(FROM).map_or(from, |v| v.parse::<i32>().unwrap())).collect()
+    }
+
+    #[test]
+    fn bug_a_child_boss_door_after_a_song_or_farores_wind_out_of_a_moved_boss_room_leads_home_instead_of_to_its_boss() {
+        let Some(st) = stacked() else { return };
+        let f: Flow = door_flow(st);
+        let mut rf: Romfs = Romfs::open(&ootrr_game::test_romfs::path()).unwrap();
+        let nb: Bf = Bf::parse(&built(&mut rf, &st.moved, crate::qol::navi_return::FILE)).unwrap();
+        let nf: &Flow = nb.flows.iter().find(|f| f.name == crate::qol::navi_return::FLOW).unwrap();
+        let mut bad: Vec<String> = Vec::new();
+        for d in back_doors(&st.p) {
+            let src: usize = st.p.from(d);
+            let t: usize = st.p.to[d];
+            let want: Option<(String, Val)> = Some((BOSSES[t].map.to_string(), Val::Floats(BOSSES[t].land.pos.to_vec())));
+            let home: Option<(String, String)> = crate::qol::navi_return::DUNGEONS.iter().find(|x| x.0 == BOSSES[d].map).map(|x| (x.1.to_string(), x.2.to_string()));
+            assert!(home.is_some(), "{} has no Navi return", BOSSES[d].map);
+            for (flow, entry) in [("Dm_SY_Ocarina", "OcarinaWarp"), ("WarpEvent", "FaroreWind")] {
+                let left: Vec<i32> = after_warp(st, flow, entry, src as i32 + 1);
+                assert!(!left.is_empty(), "{flow}:{entry} never changes the map");
+                let off: usize = left.iter().filter(|v| navi_trip(nf, BOSSES[d].map, **v) != home).count();
+                eprintln!("{} dungeon, Navi, after {flow}: {off} of {} ways lead elsewhere than its entrance", BOSSES[d].dungeon, left.len());
+                if off > 0 {
+                    bad.push(format!("Navi in {} after {flow} out of {}'s room: {off} of {} ways lead elsewhere than its entrance", BOSSES[d].dungeon, BOSSES[d].name, left.len()));
+                }
+                for entry in ENTRIES {
+                    let wrong: usize = left.iter().filter(|v| door_trip(&f, entry, BOSSES[d].map, **v) != want).count();
+                    eprintln!("{} door, {entry}, after {flow}: {wrong} of {} ways lead elsewhere than {}", BOSSES[d].dungeon, left.len(), BOSSES[t].name);
+                    if wrong > 0 {
+                        bad.push(format!("{} door ({entry}) after {flow} out of {}'s room: {wrong} of {} ways lead elsewhere than {}", BOSSES[d].dungeon, BOSSES[d].name, left.len(), BOSSES[t].name));
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    #[test]
+    fn feat_a_child_boss_door_opened_in_a_moved_boss_room_leads_home_and_the_door_is_kept_in_the_save() {
+        let Some(st) = stacked() else { return };
+        let f: Flow = door_flow(st);
+        let mut rf: Romfs = Romfs::open(&ootrr_game::test_romfs::path()).unwrap();
+        let list: Byml = Byml::parse(&built(&mut rf, &st.moved, crate::chest_slot::LIST)).unwrap();
+        let ints: &[Node] = list.root.get("Data").and_then(|d| d.get("Int")).and_then(|a| a.as_arr()).unwrap();
+        assert!(ints.contains(&crate::ap::saved::int_row(FROM)), "{FROM} is not kept in the save");
+        let mut bad: Vec<String> = Vec::new();
+        for d in back_doors(&st.p) {
+            let src: usize = st.p.from(d);
+            let want: Option<(String, Val)> = Some((BOSSES[src].map.to_string(), Val::Floats(BOSSES[src].out.pos.to_vec())));
+            for entry in ENTRIES {
+                let got: Option<(String, Val)> = door_trip(&f, entry, BOSSES[d].map, src as i32 + 1);
+                if got != want {
+                    bad.push(format!("{} door ({entry}) in {}'s room sends Link to {got:?}, not {want:?}", BOSSES[d].dungeon, BOSSES[d].name));
+                }
             }
         }
         assert!(bad.is_empty(), "{bad:#?}");
