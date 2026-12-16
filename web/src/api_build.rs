@@ -432,9 +432,9 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
             }
         }
         c.begin("Read the game files and edit the chests");
-        let flair_scores: Option<(u8, u8)> = if p.cos.flair {
-            match p.seed.settings() {
-                Ok(l) => Some(ootrr_core::settings::scores::totals(l.settings.values())),
+        let flair_scores: Option<(u16, u16)> = if p.cos.flair {
+            match ootrr_core::settings::scores::of_seed(&p.seed) {
+                Ok(x) => Some(x),
                 Err(e) => {
                     c.mark("failed");
                     c.finish("failed", &e.to_string());

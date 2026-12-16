@@ -680,6 +680,8 @@ mod tests {
             kits: BTreeMap::new(),
             giver_test: None,
             enemies: Vec::new(),
+            plando: false,
+            asked: None,
             cold: Default::default(),
         }
     }
