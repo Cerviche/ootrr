@@ -145,7 +145,7 @@ pub const ARENAS: [Arena; 8] = [
         steps: ["BeforeBossRoom", "DefeatBoss", "GoToWarpPoint"],
         flow: "SageOfShadow",
         entries: &["Boss_Appear", "Boss_Win"],
-        modules: &["Logic/ShadowTemple_Level_Room_B3FB4F_Q_Prefab_f38f.logic.module.ainb"],
+        modules: &["Logic/ShadowTemple_Level_Room_B3FB4F_P_Prefab_8f09.logic.module.ainb", "Logic/ShadowTemple_Level_Room_B3FB4F_Q_Prefab_f38f.logic.module.ainb"],
         maps: &[],
         fight: &["ShadowTemple_Level_StartBossBattle"],
     },
@@ -719,6 +719,8 @@ pub fn stage(rf: &mut Romfs, late: &mut Vec<crate::staging::Out>, work: &std::pa
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::boss_shuffle::{Boss, Pairing};
+    use crate::staging::Out;
     use std::path::PathBuf as PB;
 
     fn real() -> Option<Romfs> {
@@ -791,6 +793,21 @@ mod tests {
         }
     }
 
+    fn live_sets(m: &Ainb, a: &Arena) -> Vec<String> {
+        let path: String = crate::open_world::ainb_edit::path(a.quest);
+        let mut out: Vec<String> = Vec::new();
+        for i in 0..m.els.len() {
+            if m.el_name(i).starts_with(SET_STEP) && m.in_str(i, "ChallengeName") == Some(path.as_str()) {
+                let g: usize = m.find_in(i, BOOL, "IsDrive").unwrap();
+                let x = m.input(BOOL, g).unwrap();
+                if x.src >= 0 || x.val[0] != 0 {
+                    out.push(format!("{i} still sets {}", m.in_str(i, "StepName").unwrap()));
+                }
+            }
+        }
+        out
+    }
+
     fn quest_refs(m: &Ainb, a: &Arena, order: &[String]) -> Vec<String> {
         let path: String = crate::open_world::ainb_edit::path(a.quest);
         let mut out: Vec<String> = Vec::new();
@@ -800,14 +817,8 @@ mod tests {
                     out.push(format!("{i} reads {x}"));
                 }
             }
-            if m.el_name(i).starts_with(SET_STEP) && m.in_str(i, "ChallengeName") == Some(path.as_str()) {
-                let g: usize = m.find_in(i, BOOL, "IsDrive").unwrap();
-                let x = m.input(BOOL, g).unwrap();
-                if x.src >= 0 || x.val[0] != 0 {
-                    out.push(format!("{i} still sets {}", m.in_str(i, "StepName").unwrap()));
-                }
-            }
         }
+        out.extend(live_sets(m, a));
         let checks: Vec<usize> = m.find_els(STEP_CHECK).into_iter().filter(|&i| m.in_str(i, "ChallengeName") == Some(path.as_str())).collect();
         for i in 0..m.els.len() {
             for g in m.input_ids(i, BOOL) {
@@ -928,27 +939,32 @@ mod tests {
         assert_eq!(back.root, y.root);
     }
 
-    #[test]
-    fn every_moved_boss_is_met_and_beaten_on_its_own_flags_whatever_else_the_scene_asks() {
-        use crate::boss_shuffle::Pairing;
-        use crate::staging::Out;
-        let Some(mut rf) = real() else {
-            return;
-        };
-        let work: PB = std::env::temp_dir().join(format!("ootrr-arena-stage-{}", std::process::id()));
+    const ALL_MOVED: Pairing = Pairing { to: [1, 2, 0, 4, 5, 6, 7, 3] };
+
+    fn stage_all(rf: &mut Romfs, name: &str, more: impl FnOnce(&mut Romfs, &mut Vec<Out>, &PB)) -> Vec<Out> {
+        let work: PB = std::env::temp_dir().join(format!("ootrr-arena-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&work).unwrap();
         let mut late: Vec<Out> = Vec::new();
-        crate::boss_souls::door::stage(&mut rf, &mut late, &work).unwrap();
-        crate::story_skip::stage_late_file(&mut rf, &mut late, &work, crate::chest_slot::LIST, |raw| {
+        crate::boss_souls::door::stage(rf, &mut late, &work).unwrap();
+        crate::story_skip::stage_late_file(rf, &mut late, &work, crate::chest_slot::LIST, |raw| {
             let mut y: Byml = Byml::parse(raw)?;
             crate::start_defaults::apply(&mut y, &crate::boss_kills::edits())?;
             y.write()
         })
         .unwrap();
-        let p: Pairing = Pairing { to: [1, 2, 0, 4, 5, 6, 7, 3] };
-        assert_eq!(moved(&p).len(), ARENAS.len());
-        crate::boss_shuffle::stage(&mut rf, &mut late, &work, &p, false).unwrap();
+        assert_eq!(moved(&ALL_MOVED).len(), ARENAS.len());
+        crate::boss_shuffle::stage(rf, &mut late, &work, &ALL_MOVED, false).unwrap();
+        more(rf, &mut late, &work);
         std::fs::remove_dir_all(&work).unwrap();
+        late
+    }
+
+    #[test]
+    fn every_moved_boss_is_met_and_beaten_on_its_own_flags_whatever_else_the_scene_asks() {
+        let Some(mut rf) = real() else {
+            return;
+        };
+        let late: Vec<Out> = stage_all(&mut rf, "stage", |_, _, _| {});
         let mut bad: Vec<String> = Vec::new();
         for a in &ARENAS {
             let path: String = format!("Event/EventFlow/{}.bfevfl.zs", a.flow);
@@ -1028,27 +1044,13 @@ mod tests {
 
     #[test]
     fn bug_a_moved_boss_moves_its_home_dungeon_on_and_the_door_dungeon_never_does() {
-        use crate::boss_shuffle::Pairing;
-        use crate::staging::Out;
         let Some(mut rf) = real() else {
             return;
         };
-        let work: PB = std::env::temp_dir().join(format!("ootrr-arena-home-{}", std::process::id()));
-        std::fs::create_dir_all(&work).unwrap();
-        let mut late: Vec<Out> = Vec::new();
-        crate::boss_souls::door::stage(&mut rf, &mut late, &work).unwrap();
-        crate::story_skip::stage_late_file(&mut rf, &mut late, &work, crate::chest_slot::LIST, |raw| {
-            let mut y: Byml = Byml::parse(raw)?;
-            crate::start_defaults::apply(&mut y, &crate::boss_kills::edits())?;
-            y.write()
-        })
-        .unwrap();
-        let p: Pairing = Pairing { to: [1, 2, 0, 4, 5, 6, 7, 3] };
-        let src: [usize; 8] = std::array::from_fn(|b| p.from(b));
-        assert_eq!(moved(&p).len(), ARENAS.len());
-        crate::boss_shuffle::stage(&mut rf, &mut late, &work, &p, false).unwrap();
-        crate::entr::blue_warp::stage(&mut rf, &crate::entr::data::load().unwrap(), &crate::entr::layout::Layout::vanilla(), &src, &mut late, &work).unwrap();
-        std::fs::remove_dir_all(&work).unwrap();
+        let src: [usize; 8] = std::array::from_fn(|b| ALL_MOVED.from(b));
+        let late: Vec<Out> = stage_all(&mut rf, "home", |rf, late, work| {
+            crate::entr::blue_warp::stage(rf, &crate::entr::data::load().unwrap(), &crate::entr::layout::Layout::vanilla(), &src, late, work).unwrap();
+        });
         let staged = |rf: &mut Romfs, path: &str| -> Vec<u8> {
             let z: &[u8] = &late.iter().find(|o| o.path == path).unwrap().z;
             if path.ends_with(".zs") {
@@ -1105,6 +1107,66 @@ mod tests {
                 }
             }
         }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    const LANDING_ROOM: f32 = 20.0;
+
+    fn landing_rooms(rf: &mut Romfs, b: &Boss) -> BS<String> {
+        let ys: Vec<Byml> = ["Static", "Dynamic"].iter().map(|k| Byml::parse(&rf.read_zs(&format!("Banc/{0}/{0}_{k}.bcett.byml.zs", b.map)).unwrap()).unwrap()).collect();
+        let list = |k: &'static str| ys.iter().flat_map(move |y| y.root.get(k).and_then(|v| v.as_arr()).unwrap_or(&[]));
+        let mut at: BM<u64, [f32; 3]> = BM::new();
+        for a in list("Actors") {
+            if let (Some(h), Some([Node::F32(x), Node::F32(y), Node::F32(z)])) = (crate::placement::hash_of(a), a.get("Translate").and_then(|t| t.as_arr())) {
+                at.insert(h, [*x, *y, *z]);
+            }
+        }
+        let near = |r: &Node| -> bool {
+            let h: Option<u64> = match r.get("Reference") {
+                Some(Node::U64(h)) => Some(*h),
+                Some(Node::I64(h)) => Some(*h as u64),
+                _ => None,
+            };
+            h.and_then(|h| at.get(&h)).is_some_and(|p| (0..3).map(|i| (p[i] - b.land.pos[i]).powi(2)).sum::<f32>().sqrt() <= LANDING_ROOM)
+        };
+        let mut out: BS<String> = BS::new();
+        for g in list("AiGroups") {
+            let Some(l) = g.get("Logic").and_then(|v| v.as_str()).filter(|l| !l.is_empty()) else { continue };
+            if g.get("References").and_then(|r| r.as_arr()).unwrap_or(&[]).iter().any(near) {
+                out.insert(crate::difficulty::minibosses::logic_file(l).unwrap());
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn bug_the_landing_room_of_a_moved_boss_moves_its_home_quest() {
+        let Some(mut rf) = real() else {
+            return;
+        };
+        let late: Vec<Out> = stage_all(&mut rf, "landing", |_, _, _| {});
+        let (mut found, mut bad): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
+        for (i, a) in ARENAS.iter().enumerate() {
+            let mut rooms: BS<String> = landing_rooms(&mut rf, &crate::boss_shuffle::BOSSES[i]);
+            assert!(!rooms.is_empty(), "{}", a.tag);
+            rooms.insert(crate::boss_souls::BOSSES[i].module.to_string());
+            for m in rooms {
+                if live_sets(&Ainb::parse(&rf.read(&m).unwrap()).unwrap(), a).is_empty() {
+                    continue;
+                }
+                found.push(format!("{} {m}", a.tag));
+                let Some(o) = late.iter().find(|o| o.path == m) else {
+                    bad.push(format!("{} {m} is left as the game has it", a.tag));
+                    continue;
+                };
+                let left: Vec<String> = live_sets(&Ainb::parse(&o.z).unwrap(), a);
+                if !left.is_empty() {
+                    bad.push(format!("{} {m} {left:?}", a.tag));
+                }
+            }
+        }
+        eprintln!("rooms between a landing and its fight that move the home quest: {found:#?}");
+        assert!(found.len() >= 6, "{found:#?}");
         assert!(bad.is_empty(), "{bad:#?}");
     }
 }
