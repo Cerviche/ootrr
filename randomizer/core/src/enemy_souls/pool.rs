@@ -96,7 +96,7 @@ mod tests {
                     };
                     let mut at: BM<&str, usize> = BM::new();
                     for it in g.seed_file.placements.values() {
-                        if crate::enemy_souls::is_item(it) {
+                        if crate::enemy_souls::is_item(it) && it != crate::gold_souls::ITEM {
                             *at.entry(it.as_str()).or_default() += 1;
                         }
                     }
