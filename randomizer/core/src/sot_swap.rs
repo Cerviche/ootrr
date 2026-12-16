@@ -235,7 +235,7 @@ fn owns(f: &mut Flow, s: &Slots, actor: &str, yes: u16, no: u16) -> Res<u16> {
 /// it and keeps the Kokiri Sword only when it is in the pouch (door_open::patch_return). The
 /// swap's writes are queued, so the check waits a frame first.
 fn weapon(f: &mut Flow, s: &Slots, child: bool, keep_master: bool, then: u16) -> Res<u16> {
-    let bare: u16 = f.push(PREFIX, Kind::Action { next: then, actor: s.put.0, act: s.put.1, params: Some(equip("")) })?;
+    let bare: u16 = f.push_as(PREFIX, Kind::Action { next: then, actor: s.put.0, act: s.put.1, params: Some(equip("")) })?;
     let check: u16 = if child {
         let kokiri: u16 = f.push_as(PREFIX, Kind::Action { next: then, actor: s.put.0, act: s.put.1, params: Some(equip(KOKIRI)) })?;
         let has: u16 = owns(f, s, KOKIRI, kokiri, bare)?;

@@ -178,7 +178,8 @@ impl<'a> Rd<'a> {
         self.spend(NODE_COST)?;
         let o: usize = v as usize;
         match t {
-            0x20 => {
+            HASH_MAP if self.skip => Ok(Node::Null),
+            HASH_MAP => {
                 if self.bytes(o, 1)?[0] != 0x20 {
                     return Err(Error::Format("byml: bad hash map"));
                 }
@@ -192,6 +193,8 @@ impl<'a> Rd<'a> {
                     let s: u32 = self.num(p + 4, 4)?;
                     out.push((k, self.node(*ty, s, d + 1)?));
                 }
+                Ok(Node::Hash(out))
+            }
             0xA0 => {
                 let s: &String = self
                     .strs
@@ -248,7 +251,6 @@ impl<'a> Rd<'a> {
             0xD5 => Ok(Node::U64(self.wide(o)?)),
             0xD6 => Ok(Node::F64(f64::from_bits(self.wide(o)?))),
             0xFF => Ok(Node::Null),
-            HASH_MAP if self.skip => Ok(Node::Null),
             _ => Err(Error::Msg(format!("byml: unsupported node type 0x{t:02X}"))),
         }
     }
