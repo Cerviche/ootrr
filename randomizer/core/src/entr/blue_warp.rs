@@ -161,12 +161,12 @@ fn entry(f: &Flow, name: &str) -> Option<u16> {
     f.entries.iter().find(|e| e.name == name).map(|e| e.main)
 }
 
-fn set_flag(f: &mut Flow, flag: &str, next: u16) -> Res<u16> {
+fn set_flag(f: &mut Flow, flag: &str, v: bool, next: u16) -> Res<u16> {
     let (a, x): (u16, u16) = slot(f, DATA, SET_BOOL)?;
     let items: Vec<(String, Val)> = vec![
         ("Index".to_string(), Val::Int(-1)),
         ("GameDataName".to_string(), Val::Str(flag.to_string())),
-        ("Value".to_string(), Val::Bool(TRUE)),
+        ("Value".to_string(), Val::Bool(if v { TRUE } else { 0 })),
     ];
     f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(Cont { items }) })
 }
@@ -191,7 +191,7 @@ fn writes_only(f: &mut Flow, i: u16, then: u16, done: &mut BM<u16, u16>, depth: 
                 f.push_as(PREFIX, Kind::Action { next: rest, actor, act, params })?
             } else if actor_name == SCENE && named.as_ref().is_some_and(|n| n.1 == TRANSITION) {
                 let scene: String = text(f, i as usize, "EventName").ok_or(E::Format("blue warp: a scene has no name"))?;
-                set_flag(f, &format!("HavePlayedEvent.{scene}"), rest)?
+                set_flag(f, &format!("HavePlayedEvent.{scene}"), true, rest)?
             } else {
                 rest
             }
@@ -260,7 +260,7 @@ fn arrival_writes(f: &mut Flow, rows: &HM<String, Row>, boot: &str, then: u16) -
         return writes_only(f, main, then, &mut BM::new(), 0);
     }
     if row.stem.starts_with("Dm_") {
-        return set_flag(f, &format!("HavePlayedEvent.{boot}"), then);
+        return set_flag(f, &format!("HavePlayedEvent.{boot}"), true, then);
     }
     Err(E::Msg(format!("blue warp: the arrival event {boot} is in {}, which is not known", row.stem)))
 }
@@ -309,7 +309,7 @@ fn change_for(f: &mut Flow, change: &Kind, preload: Option<&Kind>, to: &Landing)
     f.push_as(PREFIX, load)
 }
 
-fn repoint(f: &mut Flow, from: u16, to: u16) {
+pub(crate) fn repoint(f: &mut Flow, from: u16, to: u16) {
     for e in f.events.iter_mut() {
         let hit = |x: &mut u16| {
             if *x == from {
@@ -528,7 +528,7 @@ fn credit_writes(f: &mut Flow, orig: &Flow, rows: &HM<String, Row>, door: usize,
                     Some((_, boot, _)) => arrival_writes(f, rows, boot, then)?,
                     None => {
                         let rest: u16 = credit_writes(f, orig, rows, door, next, then, done, depth + 1)?;
-                        set_flag(f, &format!("HavePlayedEvent.{scene}"), rest)?
+                        set_flag(f, &format!("HavePlayedEvent.{scene}"), true, rest)?
                     }
                 }
             } else {
@@ -600,10 +600,14 @@ fn door_quest_reads(orig: &Flow, i: usize, door: usize) -> Res<Option<bool>> {
 }
 
 /// The dungeon `door` is cleared by `boss`, which stands behind its door: the writes of `door`'s
-/// own ending, then the flag that `boss`'s warp ran, then `then`.
+/// own ending, then `door`'s home flags (crate::boss_shuffle::arena::HOME), then the flag that
+/// `boss`'s warp ran, then `then`.
 fn credit(f: &mut Flow, orig: &Flow, rows: &HM<String, Row>, boss: usize, door: usize, then: u16) -> Res<u16> {
     let tag: &str = crate::boss_shuffle::arena::ARENAS[boss].tag;
-    let ran: u16 = set_flag(f, &crate::boss_shuffle::arena::done(tag), then)?;
+    let mut ran: u16 = set_flag(f, &crate::boss_shuffle::arena::done(tag), true, then)?;
+    for (_, flag, v) in crate::boss_shuffle::arena::HOME.iter().filter(|h| h.0 == door) {
+        ran = set_flag(f, flag, *v, ran)?;
+    }
     let name: &str = BOSS_WARPS[door].1;
     let main: u16 = entry(orig, name).ok_or_else(|| E::Msg(format!("blue warp: the ending flow has no {name}")))?;
     credit_writes(f, orig, rows, door, main, ran, &mut BM::new(), 0)
