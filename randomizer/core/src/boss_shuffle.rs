@@ -800,7 +800,7 @@ mod tests {
     }
 
     #[test]
-    fn the_item_index_follows_the_exit_rules_after_wire() {
+    fn bug_the_item_index_follows_the_exit_rules_after_wire() {
         let d: Data = Data::load().unwrap();
         let mut w: World = crate::slice::logic::world(&d).unwrap();
         let x: Wires = wires(&w).unwrap();
@@ -829,7 +829,7 @@ mod tests {
     }
 
     #[test]
-    fn the_jabu_ending_writes_complete_with_no_question_when_barinade_is_moved() {
+    fn bug_the_jabu_ending_writes_complete_with_no_question_when_barinade_is_moved() {
         let path: std::path::PathBuf = ootrr_game::test_romfs::path();
         if !path.join("Pack").join("ZsDic.pack.zs").is_file() {
             eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", path.display());
@@ -931,24 +931,50 @@ mod tests {
         w.locs.iter().position(|l| l.event.is_some() && l.name.starts_with(&at)).unwrap()
     }
 
+    fn lake_checks(w: &World) -> Vec<LocId> {
+        ["LH Sun", "ZD Near Diving Minigame Pot 1", "ZD (Complete Water Temple) Near Diving Minigame Adult Pot 1"]
+            .iter()
+            .map(|n| w.locs.iter().position(|l| l.name == *n).unwrap())
+            .collect()
+    }
+
+    fn reach(d: &Data, w: &World, locs: &[LocId]) -> Vec<bool> {
+        let vanilla: Placement = crate::slice::fill::vanilla_place(w, d).unwrap();
+        let pool: Vec<ItemId> = w.real.iter().filter_map(|l| vanilla.get(*l)).collect();
+        let mut s: crate::search::Search = crate::search::Search::new(w);
+        s.add_all(&pool);
+        s.settle(&Placement::new(w.locs.len()), true);
+        locs.iter().map(|l| s.loc_access(*l)).collect()
+    }
+
     fn lake(d: &Data, w: &World, p: &Pairing, x: &Wires, lost: &str) -> Vec<bool> {
         let mut w: World = w.clone();
         wire(&mut w, x, p, None).unwrap();
         let l: LocId = event_of(&w, lost);
         w.locs[l].rule = Rule::truth(false);
-        let vanilla: Placement = crate::slice::fill::vanilla_place(&w, d).unwrap();
-        let pool: Vec<ItemId> = w.real.iter().filter_map(|l| vanilla.get(*l)).collect();
-        let mut s: crate::search::Search = crate::search::Search::new(&w);
-        s.add_all(&pool);
-        s.settle(&Placement::new(w.locs.len()), true);
-        ["LH Sun", "ZD Near Diving Minigame Pot 1", "ZD (Complete Water Temple) Near Diving Minigame Adult Pot 1"]
-            .iter()
-            .map(|n| s.loc_access(w.locs.iter().position(|l| l.name == *n).unwrap()))
-            .collect()
+        reach(d, &w, &lake_checks(&w))
     }
 
     #[test]
-    fn the_lake_waits_for_the_boss_behind_the_water_door_and_not_for_morpha() {
+    fn bug_the_lake_waits_for_morphas_room_after_the_water_door_is_cleared() {
+        let d: Data = Data::load().unwrap();
+        let mut w: World = crate::slice::logic::world_with(&d, &ADULT).unwrap();
+        let x: Wires = wires(&w).unwrap();
+        let water: usize = index("Water Temple").unwrap();
+        let forest: usize = index("Forest Temple").unwrap();
+        let p: Pairing = Pairing { to: [0, 1, 2, water, 4, forest, 6, 7] };
+        wire(&mut w, &x, &p, None).unwrap();
+        for o in &x.door[forest] {
+            w.exits[o.exit].rule = Rule::truth(false);
+        }
+        w.reindex();
+        let mut locs: Vec<LocId> = vec![x.cleared[water], event_of(&w, "Morpha")];
+        locs.extend(lake_checks(&w));
+        assert_eq!(reach(&d, &w, &locs), vec![true, false, true, true, true], "the Water door cleared, Morpha's room shut, then the lake checks");
+    }
+
+    #[test]
+    fn bug_the_lake_waits_for_the_boss_behind_the_water_door_and_not_for_morpha() {
         let d: Data = Data::load().unwrap();
         let w: World = crate::slice::logic::world_with(&d, &ADULT).unwrap();
         let x: Wires = wires(&w).unwrap();
@@ -964,7 +990,7 @@ mod tests {
     }
 
     #[test]
-    fn the_jabu_door_keeps_its_own_rule_with_any_boss_behind_it() {
+    fn bug_the_jabu_door_keeps_its_own_rule_with_any_boss_behind_it() {
         let d: Data = Data::load().unwrap();
         let mut w: World = crate::slice::logic::world(&d).unwrap();
         let x: Wires = wires(&w).unwrap();

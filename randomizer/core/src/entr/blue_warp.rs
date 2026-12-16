@@ -599,9 +599,6 @@ fn door_quest_reads(orig: &Flow, i: usize, door: usize) -> Res<Option<bool>> {
     Ok(Some(new == crate::boss_shuffle::arena::always(a.tag, true) || new.contains("_Before")))
 }
 
-/// The dungeon `door` is cleared by `boss`, which stands behind its door: the writes of `door`'s
-/// own ending, then `door`'s home flags (crate::boss_shuffle::arena::HOME), then the flag that
-/// `boss`'s warp ran, then `then`. Once that flag is set, a later warp goes straight to `then`.
 fn credit(f: &mut Flow, orig: &Flow, rows: &HM<String, Row>, boss: usize, door: usize, then: u16) -> Res<u16> {
     let mark: String = crate::boss_shuffle::arena::done(crate::boss_shuffle::arena::ARENAS[boss].tag);
     let mut ran: u16 = set_flag(f, &mark, true, then)?;
