@@ -324,10 +324,6 @@ pub fn stage_pedestal_for(rf: &mut Romfs, from: Option<&PB>, keep_master: bool) 
     })?;
     Ok(vec![rewrite(rf, PEDESTAL_MODULE, patch_pedestal)?, back, stage_sheik(rf, from)?])
 }
-        Ok(out)
-    })?;
-    Ok(vec![rewrite(rf, PEDESTAL_MODULE, patch_pedestal)?, back, stage_sheik(rf, from)?])
-}
 
 pub fn stage(rf: &mut Romfs) -> Res<Vec<Out>> {
     let mut outs: Vec<Out> = stage_door(rf)?;
