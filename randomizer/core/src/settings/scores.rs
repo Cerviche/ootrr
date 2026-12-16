@@ -115,7 +115,7 @@ pub fn most() -> (i64, i64) {
     *M.get_or_init(|| super::score_rows::most(super::schema(), table()))
 }
 
-fn scaled(n: i64, most: i64) -> i64 {
+pub fn scaled(n: i64, most: i64) -> i64 {
     if most <= 0 { 0 } else { (n.clamp(0, most) * TOP + most / 2) / most }
 }
 
@@ -148,11 +148,12 @@ mod tests {
 
     #[test]
     fn the_best_seed_shows_exactly_the_top() {
-        use super::super::score_rows::best;
+        use super::super::score_rows::{best, best_of_both};
         let (r, d): (i64, i64) = most();
         assert!(r > 0 && d > 0, "{r} {d}");
         assert_eq!(totals(&best(schema(), table(), [1, 0]), false).0, TOP as u16);
         assert_eq!(totals(&best(schema(), table(), [0, 1]), false).1, TOP as u16);
+        assert_eq!(totals(&best_of_both(schema(), table()), false), (TOP as u16, TOP as u16));
     }
 
     #[test]

@@ -197,10 +197,16 @@ fn climb(mut vals: Vals, moves: &[&Pairs], worth: &dyn Fn(&Vals) -> i64, faults:
     }
 }
 
+pub(super) fn best_of_both(sch: &Schema, table: &Json) -> Vals {
+    let all: Vec<&Setting> = sch.settings.iter().collect();
+    let alone = |kind: &str, weight: [i64; 2]| sum_of(&all, table, &best(sch, table, weight), kind).max(1);
+    best(sch, table, [alone(KINDS[1], [0, 1]), alone(KINDS[0], [1, 0])])
+}
+
 pub fn most(sch: &Schema, table: &Json) -> (i64, i64) {
     let all: Vec<&Setting> = sch.settings.iter().collect();
-    let top = |kind: &str, weight: [i64; 2]| sum_of(&all, table, &best(sch, table, weight), kind);
-    (top(KINDS[0], [1, 0]), top(KINDS[1], [0, 1]))
+    let held: Vals = best_of_both(sch, table);
+    (sum_of(&all, table, &held, KINDS[0]), sum_of(&all, table, &held, KINDS[1]))
 }
 
 fn bad<T>(why: String) -> Res<T> {
@@ -314,6 +320,14 @@ mod tests {
 
     fn j(t: &str) -> Json {
         json::parse(t).unwrap()
+    }
+
+    #[test]
+    fn feat_a_setting_that_gives_one_score_and_takes_from_the_other_still_allows_the_top_of_both() {
+        let t: Json = j(r#"{"no_heart_drops":{"true":{"randomness":10,"difficulty":-10}},"shuffle_cows":{"true":{"randomness":40,"difficulty":60}}}"#);
+        assert_eq!(most(schema(), &t), (50, 50));
+        let all: Vec<&Setting> = schema().settings.iter().collect();
+        assert_eq!(sum_of(&all, &t, &best(schema(), &t, [0, 1]), KINDS[1]), 60);
     }
 
     fn row_of(id: &str) -> Option<Row> {

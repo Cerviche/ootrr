@@ -165,8 +165,8 @@ fn file_text(rows: &[(String, Json)]) -> String {
 }
 
 fn most_json(scores: &Json) -> Json {
-    let (r, d): (i64, i64) = score_rows::most(schema(), scores);
-    Json::obj().with("randomness", Json::Int(r)).with("difficulty", Json::Int(d))
+    let (randomness, difficulty): (i64, i64) = score_rows::most(schema(), scores);
+    Json::obj().with("randomness", Json::Int(randomness)).with("difficulty", Json::Int(difficulty))
 }
 
 fn pick_json(p: &Pick) -> Json {
