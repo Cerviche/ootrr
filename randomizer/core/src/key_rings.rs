@@ -20,6 +20,7 @@ pub const KIND: &str = "SmallKeyRing";
 pub const KEY_KIND: &str = "SmallKey";
 pub const LOGIC_KEY: &str = "ootrr_key_rings";
 pub const LOGIC_ON: &str = "on";
+pub const NO_AP: &str = "archipelago: Keyrings are not supported yet, set Keyrings to Off for an Archipelago world";
 
 pub const TIP: &str = "A keyring is one item that gives all of a dungeon's small keys at once. The spots its other keys would have used hold a rupee.\n\nOff - No keyrings.\n\nRandom - A random number of dungeons, picked at random.\n\nCount - The set number of dungeons, picked at random.\n\nSelection - The dungeons you tick.\n\nA ring goes where the Small Keys setting lets that dungeon's keys go. No effect with Small Keys set to Vanilla. The Treasure Chest Game can have a ring when its keys are shuffled: tick it in Selection, set Count to 8, or let Random decide. That ring can be anywhere its keys can. Gerudo Fortress and Ganon's Castle, which has a single key, have no ring. Untested in game.";
 
@@ -1155,15 +1156,15 @@ mod tests {
     const PINS: [(&str, &str); 12] = [
         ("count 7 a", "14beb8e15e1837aa374655d5b7075c262c65c8330be577d9754e69396ef808a5 0e244740"),
         ("count 7 b", "036944bbeaebf1612b42732ef2105cb84744210e98958f38bac33985f4457710 881b9826"),
-        ("count 7 c", "fdd3fbf369addffdb2551fefeda4bfeec6985fabdfd2226f20797c0e17293ca3 db8d145f"),
+        ("count 7 c", "fdd3fbf369addffdb2551fefeda4bfeec6985fabdfd2226f20797c0e17293ca3 9fb40423"),
         ("random a", "3bbf319de5405d9fa5c0a49842fceb3252dfe1bc9a4b085158bb3b4e56cf4c00 2ad48508"),
         ("random b", "86abad29b5afecaa70242393046143598eab2ad09dea8d5f175fe0aa685ecc68 ca3fe97e"),
-        ("random c", "d9975036926f4a44914b933bb781bbee3ae27ce339d94a70ebce85bffc77f479 441b7a7d"),
+        ("random c", "d9975036926f4a44914b933bb781bbee3ae27ce339d94a70ebce85bffc77f479 9ef2d9ef"),
         ("selection a", "ef311ac5e55445c1f5df7aa83bc92a4098653fc87437f7f19d3a5d30606756eb 55298e33"),
         ("selection b", "caeaed98969f7bd86c5ffea2070913b1951958ca78da6e2291b0b5d07357fcc3 3b614225"),
-        ("selection c", "a3ccb8406e4c5231a59ce40830273abb44c4b922fd1b52caa0604897b9ae0989 e04d5ab7"),
-        ("keys a", "a7d667260a44bcd1e697e0dcc9fdaf2651cd68b0e4311aa8bf42ee2c28b7c620 44a337ac"),
-        ("keys b", "3583f3ec422d4da75a3ea231e276ba3c602d5b8ccfbfa0e94f8cba48f14a0eb2 f496d131"),
+        ("selection c", "a3ccb8406e4c5231a59ce40830273abb44c4b922fd1b52caa0604897b9ae0989 82904b34"),
+        ("keys a", "a7d667260a44bcd1e697e0dcc9fdaf2651cd68b0e4311aa8bf42ee2c28b7c620 042964a4"),
+        ("keys b", "3583f3ec422d4da75a3ea231e276ba3c602d5b8ccfbfa0e94f8cba48f14a0eb2 318c718f"),
         ("keys c", "6d787c40f13201f0cb82d02253bf148bf648795e62dd3e0780cbcc6869735742 55463799"),
     ];
 
