@@ -184,6 +184,7 @@ pub fn repaint(b: &mut [u8], f: Map) -> Res<Count> {
     Ok(n)
 }
 
+/// Repaints ASTC atlas textures and leaves other texture formats untouched.
 pub fn atlas(b: &mut [u8], paint: impl Fn([u8; 3], f32, f32) -> [u8; 3]) -> Res<Count> {
     use crate::tex::swizzle;
     let textures: Vec<bntx::Tex> = bntx::parse(b)?;
@@ -192,7 +193,7 @@ pub fn atlas(b: &mut [u8], paint: impl Fn([u8; 3], f32, f32) -> [u8; 3]) -> Res<
     let mut count: Count = Count::default();
     for (texture, starts) in textures.iter().zip(mips) {
         let Some(Kind::Astc(cw, ch)) = surface::kind(texture.fmt) else {
-            return Err(Error::Format("atlas repaint requires ASTC"));
+            continue;
         };
         let shape: Shape = Shape::new(cw, ch);
         let srgb: bool = texture.fmt & 0xff == 6;

@@ -9,6 +9,9 @@ pub const MAX_SIDE: usize = 8192;
 const MAX_TEX: usize = 8192;
 const MAX_NAME: usize = 256;
 const BLOCK_PX: usize = 4;
+const TEXTURE_ARRAY_PTR: usize = 0x28;
+const BRTI_MIP_COUNT: usize = 0x16;
+const BRTI_MIP_ARRAY_PTR: usize = 0x70;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tex {
@@ -58,7 +61,7 @@ fn info(b: &[u8], o: usize) -> Res<Tex> {
         return Err(bad("bntx: a texture name is too long"));
     }
     let raw: &[u8] = b.get(np + 2..np + 2 + n).ok_or(bad("bntx: a texture name leaves the file"))?;
-    let mips: usize = ptr_at(b, o + 0x70)?;
+    let mips: usize = ptr_at(b, o + BRTI_MIP_ARRAY_PTR)?;
     Ok(Tex {
         name: String::from_utf8_lossy(raw).into_owned(),
         fmt: u32_at(b, o + 0x1c)?,
@@ -79,7 +82,7 @@ pub fn parse(b: &[u8]) -> Res<Vec<Tex>> {
     if n > MAX_TEX {
         return Err(bad("bntx: too many textures"));
     }
-    let arr: usize = ptr_at(b, 0x28)?;
+    let arr: usize = ptr_at(b, TEXTURE_ARRAY_PTR)?;
     let mut out: Vec<Tex> = Vec::with_capacity(n);
     for i in 0..n {
         out.push(info(b, ptr_at(b, arr + 8 * i)?)?);
@@ -89,15 +92,15 @@ pub fn parse(b: &[u8]) -> Res<Vec<Tex>> {
 
 pub fn mip_starts(b: &[u8]) -> Res<Vec<Vec<usize>>> {
     let textures: Vec<Tex> = parse(b)?;
-    let array: usize = ptr_at(b, 0x28)?;
+    let array: usize = ptr_at(b, TEXTURE_ARRAY_PTR)?;
     (0..textures.len())
         .map(|index| {
             let info: usize = ptr_at(b, array + index * 8)?;
-            let count: usize = u16_at(b, info + 0x16)?;
+            let count: usize = u16_at(b, info + BRTI_MIP_COUNT)?;
             if count == 0 || count > 16 {
                 return Err(bad("bntx: unsupported mip count"));
             }
-            let pointers: usize = ptr_at(b, info + 0x70)?;
+            let pointers: usize = ptr_at(b, info + BRTI_MIP_ARRAY_PTR)?;
             (0..count)
                 .map(|mip| ptr_at(b, pointers + mip * 8))
                 .collect()
