@@ -184,8 +184,6 @@ pub fn repaint(b: &mut [u8], f: Map) -> Res<Count> {
     Ok(n)
 }
 
-/// Recolors a swizzled ASTC surface using normalized atlas coordinates. Evaluate
-/// the mask in each mip's own coordinates so the pattern survives distance LODs.
 pub fn atlas(b: &mut [u8], paint: impl Fn([u8; 3], f32, f32) -> [u8; 3]) -> Res<Count> {
     use crate::tex::swizzle;
     let textures = bntx::parse(b)?;
@@ -221,7 +219,8 @@ pub fn atlas(b: &mut [u8], paint: impl Fn([u8; 3], f32, f32) -> [u8; 3]) -> Res<
                     let block = data
                         .get_mut(address..address + 16)
                         .ok_or(Error::Format("atlas repaint: block is outside mip"))?;
-                    let original: [u8; 16] = (*block).try_into().unwrap();
+                    let mut original: [u8; 16] = [0; 16];
+                    original.copy_from_slice(block);
                     count.blocks += 1;
                     if !astc::decode_block(&original, cw, ch, srgb, &mut texels) {
                         count.skipped += 1;
@@ -236,8 +235,6 @@ pub fn atlas(b: &mut [u8], paint: impl Fn([u8; 3], f32, f32) -> [u8; 3]) -> Res<
                         changed |= color != original;
                         pixel[..3].copy_from_slice(&color);
                     }
-                    // Preserve the original compressed block when its region
-                    // has no color pick, including at smaller mip levels.
                     if !changed {
                         continue;
                     }

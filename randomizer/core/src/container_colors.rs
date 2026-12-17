@@ -1,4 +1,3 @@
-//! Manual, reward-specific finishes for shuffled containers.
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -30,8 +29,6 @@ const FLYING_ALBEDOS: [&str; 7] = [
     "Rock_Pot_A_07_Alb",
 ];
 
-/// Tracks each variant's stock size-table entry, including components inside
-/// actor packs. A clone needs its own allocation even when its size is unchanged.
 #[derive(Default)]
 pub struct Staged {
     pub outputs: Vec<Out>,
@@ -47,8 +44,6 @@ impl Staged {
         self.outputs.push(out);
     }
 
-    /// Budget cloned assets from their stock entries, then account for any
-    /// growth in existing scenes and tables using the normal staging rules.
     pub fn grow(&self, rf: &mut Romfs, table: &mut Rst) -> Res<usize> {
         let mut count = 0;
         for (name, (source, old, new)) in &self.peers {
@@ -72,8 +67,6 @@ impl Staged {
 
 use crate::colors::containers::{Category, part_id};
 
-/// Use the game's existing major-item classification after handling reward
-/// families with their own color controls.
 fn category(item: &crate::slice::data::Item, major: bool) -> Category {
     match item.kind.as_str() {
         "BossKey" | "GanonBossKey" => Category::BossKey,
@@ -99,8 +92,6 @@ struct Finish {
 }
 
 impl Finish {
-    // Ignore non-RGB choices here as well as at the input boundary. The
-    // placement pass handles unpainted junk pots when a pot palette is active.
     fn get(picks: &crate::colors::Picks, group: &str, category: Category) -> Option<Self> {
         let colors =
             [false, true].map(
@@ -115,8 +106,6 @@ impl Finish {
             .then_some(Self { category, colors })
     }
 
-    /// Apply the chosen hue without flattening the stock texture's light and
-    /// dark detail. An unset tone keeps the underlying stock pixels.
     fn paint(self, pixel: [u8; 3], accent: bool) -> [u8; 3] {
         let Some(rgb) = self.colors[usize::from(accent)] else {
             return pixel;
@@ -125,8 +114,6 @@ impl Finish {
         rgb.map(|channel| (f32::from(channel) * (0.35 + 1.10 * light)).min(255.0) as u8)
     }
 
-    /// The wooden and metal regions share an albedo on the standard chests.
-    /// Blend at the color boundary to avoid a hard edge in filtered mipmaps.
     fn chest(self, pixel: [u8; 3]) -> [u8; 3] {
         let [r, _, b] = pixel;
         let wood = ((f32::from(r.saturating_sub(b)) - 26.0) / 36.0).clamp(0.0, 1.0);
@@ -139,9 +126,6 @@ impl Finish {
 const POT_ALBEDO_PREFIX: &str = "Rock_Pot_A_";
 const WOOD_CRATE_ATLAS: &str = "Obj_BrokenBox_A_04_Alb";
 
-// Full diagonal beam islands, traced on the 512×512 wooden crate atlas.
-// The intact crate's numbered texture probe locates the ends omitted from
-// the fracture mesh. Shared UVs on other islands keep the body color.
 const CROSSBEAM_ISLANDS: &[&[(f32, f32)]] = &[
     &[
         (309., 370.),
@@ -175,8 +159,6 @@ fn on_crossbeam(u: f32, v: f32) -> bool {
     })
 }
 
-// Texture and model names are patched in place, so the finish code replaces
-// a single character and keeps the original string length.
 fn code(style: Finish) -> char {
     ['K', 'B', 'P', 'H', 'S', 'M', 'J'][style.category as usize]
 }
@@ -195,8 +177,6 @@ fn actor_name(source: &str, style: Finish) -> String {
     }
 }
 
-// ModelInfo, GameActorInfo and ActorInfo all participate in loading material
-// animations. Give the private project and clip the same names at every layer.
 fn remap_material_animation(node: &mut Node, project: &str, clip: &str, style: Finish) {
     let new_project = actor_name(project, style);
     let new_clip = actor_name(clip, style);
@@ -231,8 +211,6 @@ fn material_animation(fmdb: &str) -> Option<(&'static str, &'static str)> {
     }
 }
 
-/// Resolve each selected category to the actual built actor by scene and hash.
-/// No variant is generated unless a shuffled container uses a selected color.
 pub(crate) fn stage(
     rf: &mut Romfs,
     work: &Path,
@@ -243,8 +221,6 @@ pub(crate) fn stage(
     twins: &twin::Plan,
     picks: &crate::colors::Picks,
 ) -> Res<Staged> {
-    // Key by both scene and placement hash so alternate appearances of the
-    // same location can be resolved against the correct built scene.
     let mut maps = BTreeMap::<&str, BTreeMap<u64, (Option<Kind>, Finish)>>::new();
     let pot_palette = Category::ALL.into_iter().any(|category| {
         [false, true].into_iter().any(|accent| picks.contains_key(&part_id("pot", category, accent)))
@@ -255,10 +231,6 @@ pub(crate) fn stage(
         .map(|spot| ((spot.file.as_str(), spot.hash), spot))
         .collect();
     if pot_palette {
-        // The twin plan is the source of truth for every shuffled pot that
-        // would render gold. Start those placements at stock clay, including
-        // categories with no manual colour, then layer selected finishes below.
-        // The original actor and the flag and pickup links remain untouched.
         let original = Finish { category: Category::Junk, colors: [None, None] };
         for spot in &twins.spots {
             if Kind::Pot.gyaml(spot.kind.from) {
@@ -354,8 +326,6 @@ pub(crate) fn stage(
         return Ok(staged);
     }
 
-    // Register only the variants used in scenes. The game looks up actor
-    // metadata and tags by actor name, so cloned packs need matching rows.
     let mut rows_to_clone = Vec::new();
     let deaths = if variants.iter().any(|(_, _, twin)| *twin) {
         twin::pack::deaths(rf)?
@@ -423,8 +393,6 @@ pub(crate) fn stage(
     Ok(staged)
 }
 
-// A twin and a stock actor can share the same appearance, but the twin needs
-// its own actor pack so it retains the upstream breakable lifecycle.
 fn styled_actor_name(source: &str, style: Finish, is_twin: bool) -> String {
     let name = actor_name(source, style);
     if is_twin && style.colors == [None, None] {
@@ -437,9 +405,6 @@ fn styled_actor_name(source: &str, style: Finish, is_twin: bool) -> String {
     }
 }
 
-/// Clone the actor's appearance references and preserve its gameplay
-/// components. Give the cloned model and texture their own resource names so
-/// they can be loaded beside the original in the same room.
 fn stage_variant(
     rf: &mut Romfs,
     staged: &mut Staged,
@@ -473,8 +438,6 @@ fn stage_variant(
         .to_string();
     let flying = source.starts_with(FLYING);
     let mut model = read_entry(&files, &model_path)?;
-    // NoBake and special chest actors may inherit their visual binding. Read
-    // that binding from the original pack before assigning a private model.
     if chest && model.root.get("ModelProjectName").is_none() {
         let parent = value(&model.root, "$parent")?;
         let packed = parent
@@ -483,8 +446,6 @@ fn stage_variant(
             .ok_or(Error::Format("container texture: invalid ModelInfo parent"))?;
         model = read_entry(&files, &format!("{packed}.bgyml"))?;
     }
-    // Flying pots keep a separate material-animation wrapper. Its references
-    // are edited below, while the underlying binding gives the actual mesh.
     let binding = if flying {
         read_entry(&files, FLYING_MODEL)?
     } else {
@@ -497,8 +458,6 @@ fn stage_variant(
         .and_then(Node::as_str)
         .unwrap_or(&old_project)
         .to_string();
-    // An unpainted twin can share the original meshes and textures outright.
-    // It still needs its own actor pack to retain the shuffled reward lifecycle.
     let painted = style.colors.iter().any(Option::is_some);
     let project = if !painted {
         old_project.clone()
@@ -522,30 +481,24 @@ fn stage_variant(
         remap_material_animation(&mut model.root, anim, clip, style);
     }
     if model_name == "Obj_TBox_A_02" {
-        // The large chest's animation component preloads a separate project.
-        // The NoBake actor inherits this same component from the regular chest.
         let file = format!("Component/AnimationParam/{model_name}.engine__component__AnimationParam.bgyml");
         let mut params = read_entry(&files, &file)?;
         remap_animation_resource(&mut params.root, LARGE_CHEST_ANIM, &actor_name(LARGE_CHEST_ANIM, style));
         remap_animation_resource(&mut params.root, &old_project, &project);
         let new_file = format!("Component/AnimationParam/{actor}.engine__component__AnimationParam.bgyml");
         let bytes = params.write()?;
-        let old_len = sarc::get(&files, &file).unwrap().data.len();
+        let old_len = sarc::get(&files, &file).ok_or(Error::Format("container texture: missing source animation parameters"))?.data.len();
         staged.peers.insert(new_file.clone(), (file, old_len, bytes.len()));
         components.set("AnimationRef", Node::Str(format!("?{new_file}")));
         sarc::set(&mut files, &new_file, bytes);
     }
     let destruction_path = match components.get("DestructionRef").and_then(Node::as_str) {
         Some(path) => Some(path.trim_start_matches('?').to_string()),
-        // The stone crate inherits the standard wooden crate's destruction binding.
         None if source == "Obj_BrokenBox_A_03" => Some(
             "Destruction/Obj_BrokenBox_A_01.engine__component__DestructionParam.bgyml".to_string(),
         ),
         None => None,
     };
-    // A room can load stock, gold and several custom finishes of one pot
-    // model together. Give each finish a private mesh name as well as a private
-    // project so the model cache cannot reuse a differently coloured mesh.
     let rename_model = |name: &str| {
         if painted { actor_name(name, style) } else { name.to_string() }
     };
@@ -598,7 +551,7 @@ fn stage_variant(
             .set("ModelProjectName", Node::Str(model_project.clone()));
         params.root.set("FmdbName", Node::Str(new_name.clone()));
         let bytes = params.write()?;
-        let old_len = sarc::get(&files, file).unwrap().data.len();
+        let old_len = sarc::get(&files, file).ok_or(Error::Format("container texture: missing source model parameters"))?.data.len();
         staged
             .peers
             .insert(new_file.clone(), (file.clone(), old_len, bytes.len()));
@@ -606,8 +559,6 @@ fn stage_variant(
         sarc::set(&mut files, &new_file, bytes);
     }
     components.remove("BancPrimitiveModelComponentRef");
-    // Reuse the gold twin’s actor settings and death components. The cosmetic
-    // variant still has to drive the same pickup-reveal logic when broken.
     if !deaths.is_empty() {
         components.set(
             twin::pack::SETTING,
@@ -626,7 +577,7 @@ fn stage_variant(
     let entry = files
         .iter_mut()
         .find(|entry| entry.name == original)
-        .unwrap();
+        .ok_or(Error::Format("container texture: missing source actor parameters"))?;
     staged
         .peers
         .insert(new_param.clone(), (original, entry.data.len(), bytes.len()));
@@ -638,8 +589,6 @@ fn stage_variant(
         return Ok((project, new_model_name, None));
     }
 
-    // Intact and fractured meshes can reference the same albedo. Stage each
-    // cloned model and texture once even if several packs point to it.
     for (_, _, _, _, _, source_project, target_project, fmdb, new_fmdb) in &models {
         let old_resource = format!("{source_project}.{fmdb}");
         let resource = format!("{target_project}.{new_fmdb}");
@@ -675,8 +624,6 @@ fn stage_variant(
         })?;
         staged.clone_resource(out, path);
     }
-    // The large chest's material animation switches between two albedos,
-    // so both frames must reference the custom textures.
     if model_name == "Obj_TBox_A_02" {
         let chest_anim = LARGE_CHEST_ANIM;
         let colored_anim = actor_name(chest_anim, style);
@@ -703,8 +650,6 @@ fn stage_variant(
     if !staged.peers.contains_key(&animation_file) && rf.has(&stock_file)? {
         let mut albedos = Vec::new();
         if flying {
-            // The flying-pot material animation replaces the model's albedo as it
-            // selects the original dungeon palette, so style those bindings too.
             for source in FLYING_ALBEDOS {
                 albedos.push((source, stage_texture(rf, staged, source, style)?));
             }
@@ -729,8 +674,6 @@ fn variant_project(source: &str, id: char, style: Finish) -> String {
     format!("{}{}{id}", &source[..source.len() - 2], code(style))
 }
 
-// Select the mask for the source albedo. Wooden crate and pot masks use
-// normalized atlas coordinates so the same regions are painted at every mip.
 fn stage_texture(rf: &mut Romfs, staged: &mut Staged, albedo: &str, style: Finish) -> Res<String> {
     let name = albedo.replacen("_A_", &format!("_{}_", code(style)), 1);
     let path = format!("Tex/{name}.bntx.zs");
@@ -782,8 +725,6 @@ fn checked_rename(bytes: &mut [u8], source: &str, target: &str) -> Res<()> {
     Ok(())
 }
 
-// Only clone the chest actor families whose bindings are handled below.
-// Invisible chests use a different model path and keep their own appearance.
 fn is_chest(actor: &str) -> bool {
     let actor = actor.strip_suffix("_NoBake").unwrap_or(actor);
     matches!(
@@ -863,8 +804,6 @@ mod tests {
             )
             .unwrap_or_else(|e| panic!("{source}: {e}"));
         }
-        // Check actual resource bindings as a successful asset build alone
-        // cannot catch a large chest that still preloads the stock animation.
         let load = |rf: &mut Romfs, path: &str| {
             let out = staged.outputs.iter().find(|out| out.path == path).unwrap_or_else(|| panic!("missing {path}"));
             rf.zs.decompress(&out.z).unwrap()
@@ -897,8 +836,6 @@ mod tests {
             }
         }
         let _ = load(&mut rf, "Model/Obj_PotJ8.Obj_Pot_J_08.bfres.zs");
-        // The unpainted junk twin has private gameplay parameters and uses the
-        // exact stock project and mesh, so there is no gold albedo to load.
         let mut unpainted = Staged::default();
         let junk = Finish { category: Category::Junk, colors: [None, None] };
         let actor = styled_actor_name("Obj_Pot_A_02", junk, true);

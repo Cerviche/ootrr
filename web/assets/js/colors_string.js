@@ -2,7 +2,6 @@
 // line that can be shared and loaded again, like the settings string.
 //
 // After the tag it is base64url of: one header byte (bit 0 re-roll, bit 1 shades of one color,
-// bit 2 the rest is deflated, bit 3 records explicit container unlocks), then the count of parts that follow, then 3 bits per part in the
 // order of PARTS (2 bits: 0 unset, 1 random, 2 a color; 1 bit: locked), then 3 bytes of red,
 // green and blue for each part that has a color. Parts after the last one set or locked are left
 // out.
@@ -22,16 +21,14 @@ const PARTS = [
   "goron_bracelet", "bracelet_gem", "hair", "eyes", "navi", "hearts", "echo_gem", "echo_gem_frame",
 ];
 
-// Server order is fixed by the container and reward lists. Append to preserve
-// the indices in older color strings.
 const parts_order = () => [...PARTS, ...((state.info && state.info.color_parts) || [])
   .filter((part) => part.default_locked).map((part) => part.id)];
 
 const REROLL = 1;
 const SHARED = 2;
 const DEFLATED = 4;
-// Older strings omitted explicit unlocks because every missing lock was off.
 const CONTAINER_LOCKS = 8;
+const RELATIVE_LOCKS = 16;
 const HEX = /^#[0-9a-f]{6}$/;
 
 function b64url(bytes) {
@@ -53,23 +50,25 @@ async function through(bytes, stream) {
 export async function encode(cos) {
   const parts = cos.parts || {};
   const info = new Map(((state.info && state.info.color_parts) || []).map((p) => [p.id, p]));
-  const locked = (id) => color_locked(cos, info.get(id) || { id });
-  const containerLocks = [...info.values()].some((p) => p.default_locked);
+  const has_lock_override = (id) => {
+    const part = info.get(id) || { id };
+    return !!color_locked(cos, part) !== !!part.default_locked;
+  };
   const kind = (id) => (parts[id] === "random" ? 1 : HEX.test(parts[id] || "") ? 2 : 0);
   const order = parts_order();
   let n = order.length;
-  while (!containerLocks && n > 0 && !kind(order[n - 1]) && !locked(order[n - 1])) n--;
+  while (n > 0 && !kind(order[n - 1]) && !has_lock_override(order[n - 1])) n--;
   const bits = new Uint8Array(Math.ceil((3 * n) / 8));
   const rgb = [];
   for (let i = 0; i < n; i++) {
     const id = order[i];
-    const v = kind(id) | (locked(id) ? 4 : 0);
+    const v = kind(id) | (has_lock_override(id) ? 4 : 0);
     for (let b = 0; b < 3; b++) if (v & (1 << b)) bits[(3 * i + b) >> 3] |= 1 << ((3 * i + b) & 7);
     if (kind(id) === 2) for (let c = 0; c < 3; c++) rgb.push(parseInt(parts[id].slice(1 + 2 * c, 3 + 2 * c), 16));
   }
   const body = Uint8Array.from([n, ...bits, ...rgb]);
   let head = (cos.reroll ? REROLL : 0) | (cos.style === "shared" ? SHARED : 0);
-  if (containerLocks) head |= CONTAINER_LOCKS;
+  if (order.slice(0, n).some((id) => info.get(id)?.default_locked)) head |= RELATIVE_LOCKS;
   let tail = body;
   const packed = await through(body, new CompressionStream("deflate-raw"));
   if (packed.length < body.length) {
@@ -139,7 +138,7 @@ export async function load(cos, text) {
       continue;
     }
     if (pick) out[id] = pick;
-    if (v & 4) locks[id] = true;
+    if (v & 4) locks[id] = !(head & RELATIVE_LOCKS && id.startsWith("container_"));
     else if ((head & CONTAINER_LOCKS) && id.startsWith("container_")) locks[id] = false;
   }
   if (at !== body.length) throw new Error(DAMAGED);

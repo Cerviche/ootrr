@@ -249,8 +249,6 @@ pub fn cosmetics(b: &Json) -> Hr<Cosmetics> {
     let mut pairs: Vec<(String, String)> = Vec::new();
     if let Some(v) = b.get("color_parts") {
         let o: &[(String, Json)] = v.as_obj().ok_or_else(|| refuse("Colors: the part colors must be a list of part names and colors."))?;
-        // Account for the two manual tones per container/reward pair alongside
-        // the ordinary cosmetic slots when bounding the request.
         if o.len() > colors::ITEMS.len() + 2 * colors::containers::Category::ALL.len() * colors::containers::GROUPS.len() {
             return Err(refuse("Colors: too many part colors."));
         }
