@@ -700,8 +700,14 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     }
     let mut adds: Vec<enemy_plan::Add> = Vec::new();
     let mut puts: Vec<enemy_write::Put> = Vec::new();
+    if o.extra > 0 || (!gl.is_empty() && (o.mix.on() || !plando.is_empty())) {
+        let base: Vec<enemy_plan::Pick> = picked.iter().chain(gate.iter()).cloned().collect();
+        let ex: enemy_plan::Extras = enemy_plan::extras_with(seed, o.mix, o.extra, enemy_data::data()?, o.groups.as_deref(), &base)?;
+        notes.extend(ex.note());
+        notes.extend(ex.warn);
+        adds = ex.adds;
+    }
     if o.extra > 0 {
-        adds = enemy_plan::extras_with(seed, o.mix, o.extra, enemy_data::data()?, o.groups.as_deref())?;
         let (xs, placed): (Vec<Out>, usize) = {
             let seen = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| have(p)) };
             let (xs, ps, placed): (Vec<Out>, Vec<enemy_write::Put>, usize) = enemy_write::write_extras_put_with_notes(rf, &seen, &adds, notes)?;

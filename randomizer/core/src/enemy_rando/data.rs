@@ -254,6 +254,7 @@ pub struct Kind {
     pub spawns_alone: Option<bool>,
     pub companions: Vec<String>,
     pub max_per_room: Option<u32>,
+    pub joint_count: u32,
     pub drops: Option<String>,
     pub outputs: Option<Vec<String>>,
     pub can_be_randomly_placed: bool,
@@ -606,6 +607,7 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         spawns_alone: maybe(j, w, "spawns_alone", J::as_bool, "true or false")?,
         companions: must(j, w, "companions", texts, "a list of text")?,
         max_per_room: maybe(j, w, "max_per_room", |v: &J| v.as_i64().and_then(|n| u32::try_from(n).ok()), "a whole number")?,
+        joint_count: must(j, w, "joint_count", |v: &J| v.as_i64().and_then(|n| u32::try_from(n).ok()), "a whole number from 0")?,
         drops: maybe(j, w, "drops", text, "text")?,
         outputs: maybe(j, w, "outputs", texts, "a list of text")?,
         can_be_randomly_placed: random,
@@ -1072,7 +1074,7 @@ impl Data {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const KIND: &str = r#"{"name": "K", "source": "vanilla", "type": "ordinary", "base": null, "family": "K", "soul": null, "can_kill": null, "dies_by_sword": null, "dies_by_bomb": null, "dies_by_boomerang": null, "dies_by_stick": null, "dies_by_slingshot": null, "dies_by_hammer": null, "dies_by_dins_fire": null, "dies_by_hookshot": null, "dies_by_shield": null, "dies_by_bow": null, "dies_by_fire_arrows": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "enters_voids": null, "spawns_alone": true, "companions": [], "max_per_room": null, "drops": null, "outputs": null, "can_be_randomly_placed": RAND, "can_be_hand_placed": HAND}"#;
+    const KIND: &str = r#"{"name": "K", "source": "vanilla", "type": "ordinary", "base": null, "family": "K", "soul": null, "can_kill": null, "dies_by_sword": null, "dies_by_bomb": null, "dies_by_boomerang": null, "dies_by_stick": null, "dies_by_slingshot": null, "dies_by_hammer": null, "dies_by_dins_fire": null, "dies_by_hookshot": null, "dies_by_shield": null, "dies_by_bow": null, "dies_by_fire_arrows": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "enters_voids": null, "spawns_alone": true, "companions": [], "max_per_room": null, "joint_count": 0, "drops": null, "outputs": null, "can_be_randomly_placed": RAND, "can_be_hand_placed": HAND}"#;
 
     #[test]
     fn an_added_gate_without_a_barrier_is_refused_by_name() {
@@ -1481,6 +1483,24 @@ mod tests {
         assert!(e.contains(PLACEMENTS_FILE), "{e}");
         let e: String = Data::parse(&ok, "[]", r#"{"M/1": {"map": "M", "is_gate": true, "not_a_gate_reason": null, "guards_can_be_swapped": true}}"#).unwrap_err().to_string();
         assert!(e.contains(GATES_FILE) && e.contains("field room is missing"), "{e}");
+    }
+
+    #[test]
+    fn feat_a_kind_loads_its_joint_count_and_a_kind_without_one_fails_to_load() {
+        let d: &Data = data().unwrap();
+        assert_eq!(d.kind("Enemy_DeadHand").map(|k| k.joint_count), Some(117));
+        assert_eq!(d.kind("Enemy_Dekubaba").map(|k| k.joint_count), Some(78));
+        for k in d.kinds.values().filter(|k| k.id.starts_with("Enemy_C_")) {
+            let b: &Kind = k.base.as_deref().and_then(|b| d.kind(b)).unwrap();
+            assert_eq!(k.joint_count, b.joint_count, "{}", k.id);
+        }
+        let e: String = Data::parse(&one_kind("true").replace(r#""joint_count": 0, "#, ""), "[]", "{}").unwrap_err().to_string();
+        assert!(e.contains(KINDS_FILE) && e.contains("Enemy_K") && e.contains("field joint_count is missing"), "{e}");
+        for v in ["null", "-1", "2.5", "\"3\""] {
+            let e: String = Data::parse(&one_kind("true").replace(r#""joint_count": 0"#, &format!(r#""joint_count": {v}"#)), "[]", "{}").unwrap_err().to_string();
+            assert!(e.contains("field joint_count is"), "{v}: {e}");
+        }
+        assert_eq!(Data::parse(&one_kind("true").replace(r#""joint_count": 0"#, r#""joint_count": 7"#), "[]", "{}").unwrap().kind("Enemy_K").map(|k| k.joint_count), Some(7));
     }
 
     const GATE: &str = r#"{"M/1": {"map": "M", "room": null, "module": null, "timed": false, "opens": OPENS, "watches": [], "requires": null, "is_gate": true, "not_a_gate_reason": null, "guards_can_be_swapped": true, "guards_cannot_be_swapped_reason": null}}"#;
