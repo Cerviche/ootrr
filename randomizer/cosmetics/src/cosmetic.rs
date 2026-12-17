@@ -139,6 +139,7 @@ impl Cosmetics {
         }).collect()
     }
 
+    /// Reports work for the post-build cosmetic pass. Container picks are applied during seed staging.
     pub fn any(&self) -> bool {
         self.music != Music::Off || !self.music_picks.is_empty() || !self.battle_music || !self.fanfares || self.sfx != Sfx::Off || !colors::plan(self.colors, "", &self.parts).is_empty()
     }
@@ -897,6 +898,19 @@ fn apply_music(mod_root: &P, romfs: &P, c: &Cosmetics, text: &str) -> Res<(Vec<S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn container_only_picks_stage_without_the_post_build_pass() {
+        use colors::containers::{Category, part_id};
+
+        let id: String = part_id("pot", Category::Major, false);
+        let pick: colors::Pick = colors::Pick::Rgb([32, 64, 128]);
+        let mut c: Cosmetics = Cosmetics { colors: Colors::Custom, ..Cosmetics::default() };
+        c.parts.insert(id.clone(), pick);
+        assert!(!c.any());
+        assert_eq!(c.container_picks().get(&id), Some(&pick));
+    }
+
 
     fn file_loops(file: &P) -> bool {
         fs::read(file).is_ok_and(|b| looping(&b[..b.len().min(HEAD)]))
