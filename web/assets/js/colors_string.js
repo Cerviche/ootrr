@@ -2,7 +2,7 @@
 // line that can be shared and loaded again, like the settings string.
 //
 // After the tag is base64url of one header byte and a body. Header masks are 1 re-roll,
-// 2 shared color, 4 deflated body, 8 legacy container locks, and 16 relative locks.
+// 2 shared color, 4 deflated body, 8 reserved (legacy container locks), and 16 relative locks.
 // The body starts with a one-byte part count, then 3 bits per part in order: 2 for the
 // pick (0 unset, 1 random, 2 RGB) and 1 for the lock. RGB picks take 3 bytes each after
 // the packed bits. Unset and unchanged slots at the end are omitted.
@@ -29,7 +29,6 @@ const parts_order = () => [...PARTS, ...((state.info && state.info.color_parts) 
 const REROLL = 1;
 const SHARED = 2;
 const DEFLATED = 4;
-const CONTAINER_LOCKS = 8;
 const RELATIVE_LOCKS = 16;
 const HEX = /^#[0-9a-f]{6}$/;
 
@@ -141,7 +140,6 @@ export async function load(cos, text) {
     }
     if (pick) out[id] = pick;
     if (v & 4) locks[id] = !(head & RELATIVE_LOCKS && id.startsWith("container_"));
-    else if ((head & CONTAINER_LOCKS) && id.startsWith("container_")) locks[id] = false;
   }
   if (at !== body.length) throw new Error(DAMAGED);
   cos.parts = {};
