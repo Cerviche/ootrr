@@ -73,7 +73,7 @@ pub fn default_color(group: &str, category: Category, accent: bool) -> Option<[u
     const SILVER: [u8; 3] = [234, 243, 255];
     const RUBY: [u8; 3] = [217, 38, 59];
     const RED: [u8; 3] = [255, 57, 74];
-    let pair = match (group, category) {
+    let pair: [[u8; 3]; 2] = match (group, category) {
         (_, Category::Junk) => return None,
         ("crate" | "pot", Category::Skull) => [CHARCOAL, IVORY],
         ("crate", Category::SmallKey) => [IVORY, BLUE],
@@ -97,7 +97,7 @@ pub fn default_color(group: &str, category: Category, accent: bool) -> Option<[u
 pub fn roll(style: super::Colors, seed: &str, id: &str) -> [u8; 3] {
     use crate::rng::Rng;
     if style == super::Colors::Shared {
-        let base = super::roll(&mut Rng::from_text(&format!("{seed} colors shared")));
+        let base: [u8; 3] = super::roll(&mut Rng::from_text(&format!("{seed} colors shared")));
         super::shade_of(base, &mut Rng::from_text(&format!("{seed} colors shade {id}")))
     } else {
         super::part_roll(seed, id)

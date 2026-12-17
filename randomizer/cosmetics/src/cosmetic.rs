@@ -129,9 +129,9 @@ impl Cosmetics {
         }) {
             self.seed = fresh_seed();
         }
-        let seed = self.seed.trim();
+        let seed: &str = self.seed.trim();
         self.parts.iter().filter(|(id, _)| colors::containers::is_part(id)).map(|(id, pick)| {
-            let pick = match pick {
+            let pick: colors::Pick = match pick {
                 colors::Pick::Random => colors::Pick::Rgb(colors::containers::roll(self.colors, seed, id)),
                 p => *p,
             };

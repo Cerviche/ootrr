@@ -45,12 +45,12 @@ impl Staged {
     }
 
     pub fn grow(&self, rf: &mut Romfs, table: &mut Rst) -> Res<usize> {
-        let mut count = 0;
+        let mut count: usize = 0;
         for (name, (source, old, new)) in &self.peers {
             if let Some(size) = table.get(source) {
-                let delta =
+                let delta: u64 =
                     rsizetable::align(*new as u64).saturating_sub(rsizetable::align(*old as u64));
-                let size = u32::try_from(u64::from(size) + delta)
+                let size: u32 = u32::try_from(u64::from(size) + delta)
                     .map_err(|_| Error::Format("breakable texture resource size overflow"))?;
                 table.set_size(name, size)?;
                 count += 1;
@@ -93,7 +93,7 @@ struct Finish {
 
 impl Finish {
     fn get(picks: &crate::colors::Picks, group: &str, category: Category) -> Option<Self> {
-        let colors =
+        let colors: [Option<[u8; 3]>; 2] =
             [false, true].map(
                 |accent| match picks.get(&part_id(group, category, accent)) {
                     Some(crate::colors::Pick::Rgb(rgb)) => Some(*rgb),
@@ -110,15 +110,15 @@ impl Finish {
         let Some(rgb) = self.colors[usize::from(accent)] else {
             return pixel;
         };
-        let light = crate::tex::shift::luma(pixel.map(|v| f32::from(v) / 255.0));
+        let light: f32 = crate::tex::shift::luma(pixel.map(|v| f32::from(v) / 255.0));
         rgb.map(|channel| (f32::from(channel) * (0.35 + 1.10 * light)).min(255.0) as u8)
     }
 
     fn chest(self, pixel: [u8; 3]) -> [u8; 3] {
-        let [r, _, b] = pixel;
-        let wood = ((f32::from(r.saturating_sub(b)) - 26.0) / 36.0).clamp(0.0, 1.0);
-        let a = self.paint(pixel, false);
-        let b = self.paint(pixel, true);
+        let [r, _, b]: [u8; 3] = pixel;
+        let wood: f32 = ((f32::from(r.saturating_sub(b)) - 26.0) / 36.0).clamp(0.0, 1.0);
+        let a: [u8; 3] = self.paint(pixel, false);
+        let b: [u8; 3] = self.paint(pixel, true);
         std::array::from_fn(|i| (wood * f32::from(a[i]) + (1.0 - wood) * f32::from(b[i])) as u8)
     }
 }
@@ -150,7 +150,7 @@ const CROSSBEAM_ISLANDS: &[&[(f32, f32)]] = &[
 ];
 
 fn on_crossbeam(u: f32, v: f32) -> bool {
-    let (x, y) = (u * 512.0, v * 512.0);
+    let (x, y): (f32, f32) = (u * 512.0, v * 512.0);
     CROSSBEAM_ISLANDS.iter().any(|polygon| {
         polygon
             .iter()
@@ -178,8 +178,8 @@ fn actor_name(source: &str, style: Finish) -> String {
 }
 
 fn remap_material_animation(node: &mut Node, project: &str, clip: &str, style: Finish) {
-    let new_project = actor_name(project, style);
-    let new_clip = actor_name(clip, style);
+    let new_project: String = actor_name(project, style);
+    let new_clip: String = actor_name(clip, style);
     let remap = |path: &str| path.replace(project, &new_project).replace(clip, &new_clip);
     if let Some(name) = node.get(crate::soul_model::FMAB_ROW).and_then(Node::as_str) {
         node.set(crate::soul_model::FMAB_ROW, Node::Str(remap(name)));
@@ -221,17 +221,17 @@ pub(crate) fn stage(
     twins: &twin::Plan,
     picks: &crate::colors::Picks,
 ) -> Res<Staged> {
-    let mut maps = BTreeMap::<&str, BTreeMap<u64, (Option<Kind>, Finish)>>::new();
-    let pot_palette = Category::ALL.into_iter().any(|category| {
+    let mut maps: BTreeMap<&str, BTreeMap<u64, (Option<Kind>, Finish)>> = BTreeMap::new();
+    let pot_palette: bool = Category::ALL.into_iter().any(|category| {
         [false, true].into_iter().any(|accent| picks.contains_key(&part_id("pot", category, accent)))
     });
-    let twin_by_location: BTreeMap<_, _> = twins
+    let twin_by_location: BTreeMap<(&str, u64), &twin::Spot> = twins
         .spots
         .iter()
         .map(|spot| ((spot.file.as_str(), spot.hash), spot))
         .collect();
     if pot_palette {
-        let original = Finish { category: Category::Junk, colors: [None, None] };
+        let original: Finish = Finish { category: Category::Junk, colors: [None, None] };
         for spot in &twins.spots {
             if Kind::Pot.gyaml(spot.kind.from) {
                 maps.entry(spot.file.as_str()).or_default()
@@ -240,7 +240,7 @@ pub(crate) fn stage(
         }
     }
     for target in targets {
-        let group = match target.kind {
+        let group: &str = match target.kind {
             Kind::Pot | Kind::Flying => "pot",
             Kind::Crate => "crate",
             _ => continue,
@@ -248,7 +248,7 @@ pub(crate) fn stage(
         let Some(item) = data.item(&target.item) else {
             continue;
         };
-        let major = data
+        let major: bool = data
             .pots
             .get(&target.name)
             .is_some_and(|loc| chest_size::major(item, &chest_size::at(loc), ctx));
@@ -267,7 +267,7 @@ pub(crate) fn stage(
         if !matches!(loc.kind.as_str(), "chest" | "bossheart") {
             continue;
         }
-        let major = chest_size::major(item, &chest_size::at(loc), ctx);
+        let major: bool = chest_size::major(item, &chest_size::at(loc), ctx);
         if let Some(style) = Finish::get(picks, "chest", category(item, major)) {
             for reference in &loc.refs {
                 for file in &reference.files {
@@ -278,33 +278,33 @@ pub(crate) fn stage(
             }
         }
     }
-    let mut staged = Staged::default();
-    let mut variants = BTreeSet::new();
-    let work = work.to_path_buf();
+    let mut staged: Staged = Staged::default();
+    let mut variants: BTreeSet<(String, Finish, bool)> = BTreeSet::new();
+    let work: std::path::PathBuf = work.to_path_buf();
     for (file, targets) in maps {
-        let raw = staging::banc_raw(rf, file, Some(&work))?;
-        let mut byml = Byml::parse(&raw)?;
-        let actors = byml
+        let raw: Vec<u8> = staging::banc_raw(rf, file, Some(&work))?;
+        let mut byml: Byml = Byml::parse(&raw)?;
+        let actors: &mut Vec<Node> = byml
             .root
             .get_mut("Actors")
             .and_then(Node::as_arr_mut)
             .ok_or(Error::Format("breakable texture: stage has no actors"))?;
-        let targets: BTreeMap<_, _> = targets
+        let targets: BTreeMap<u64, (Option<Kind>, Finish, Option<&twin::Spot>)> = targets
             .into_iter()
             .map(|(hash, (kind, style))| {
-                let twin = twin_by_location.get(&(file, hash)).copied();
+                let twin: Option<&twin::Spot> = twin_by_location.get(&(file, hash)).copied();
                 (twin.map_or(hash, |spot| spot.twin), (kind, style, twin))
             })
             .collect();
-        let before = staged.count;
+        let before: usize = staged.count;
         for actor in actors {
             let Some((kind, style, twin)) =
                 hash_of(actor).and_then(|hash| targets.get(&hash)).copied()
             else {
                 continue;
             };
-            let source = value(actor, "Gyaml")?;
-            let stock = twin
+            let source: &str = value(actor, "Gyaml")?;
+            let stock: &str = twin
                 .filter(|spot| source == spot.kind.name())
                 .map_or(source, |spot| spot.kind.from);
             if kind.map_or_else(|| is_chest(stock), |kind| kind.gyaml(stock)) {
@@ -327,13 +327,13 @@ pub(crate) fn stage(
     }
 
     let mut rows_to_clone = Vec::new();
-    let deaths = if variants.iter().any(|(_, _, twin)| *twin) {
+    let deaths: Vec<sarc::Entry> = if variants.iter().any(|(_, _, twin)| *twin) {
         twin::pack::deaths(rf)?
     } else {
         Vec::new()
     };
     for (source, style, is_twin) in variants {
-        let actor = styled_actor_name(&source, style, is_twin);
+        let actor: String = styled_actor_name(&source, style, is_twin);
         let (project, fmdb, material) = stage_variant(
             rf,
             &mut staged,
@@ -346,7 +346,7 @@ pub(crate) fn stage(
     }
     for table in [rows::ACTOR_INFO, rows::GAME_ACTOR_INFO] {
         staging::edit_staged(rf, &mut staged.outputs, &work, table, true, |raw| {
-            let mut byml = Byml::parse(raw)?;
+            let mut byml: Byml = Byml::parse(raw)?;
             for (source, actor, project, fmdb, is_twin, style, material) in &rows_to_clone {
                 if rows::find(&byml, actor).is_some() {
                     return Err(Error::Msg(format!("container texture: actor {actor} already exists in {table}")));
@@ -361,7 +361,7 @@ pub(crate) fn stage(
                 };
                 row.set(rows::ROW_ID, Node::Str(actor.clone()));
                 if table == rows::ACTOR_INFO {
-                    let original = value(&row, "ModelProjectName")?.to_string();
+                    let original: String = value(&row, "ModelProjectName")?.to_string();
                     row.set("ModelProjectName", Node::Str(project.clone()));
                     row.set("FmdbName", Node::Str(fmdb.clone()));
                     remap_animation_resource(&mut row, &original, project);
@@ -384,9 +384,9 @@ pub(crate) fn stage(
     }
     use crate::pickup_pack::tag::{TAG, Table};
     staging::edit_staged(rf, &mut staged.outputs, &work, TAG, true, |raw| {
-        let mut table = Table::parse(raw)?;
+        let mut table: Table = Table::parse(raw)?;
         for (source, actor, ..) in &rows_to_clone {
-            let tags = table.tags_of(source);
+            let tags: Vec<String> = table.tags_of(source);
             if !tags.is_empty() {
                 table.insert(actor, &tags)?;
             }
@@ -397,7 +397,7 @@ pub(crate) fn stage(
 }
 
 fn styled_actor_name(source: &str, style: Finish, is_twin: bool) -> String {
-    let name = actor_name(source, style);
+    let name: String = actor_name(source, style);
     if is_twin && style.colors == [None, None] {
         return format!("{source}_ClayTwin");
     }
@@ -423,26 +423,26 @@ fn stage_variant(
     style: Finish,
     deaths: &[sarc::Entry],
 ) -> Res<(String, String, Option<(&'static str, &'static str)>)> {
-    let pack = |name| format!("Pack/Actor/{name}.pack.zs");
+    let pack = |name: &str| format!("Pack/Actor/{name}.pack.zs");
     let target: String = pack(actor);
     require_unused_asset(rf, &target)?;
     if staged.peers.contains_key(&target) {
         return Err(Error::Msg(format!("container texture: actor pack {target} was generated twice")));
     }
     let actor_param = |name| format!("Actor/{name}.engine__actor__ActorParam.bgyml");
-    let original = actor_param(source);
-    let raw = rf.read_zs(&pack(source))?;
-    let mut files = sarc::parse(&raw)?;
-    let original_entry = sarc::get(&files, &original)
+    let original: String = actor_param(source);
+    let raw: Vec<u8> = rf.read_zs(&pack(source))?;
+    let mut files: Vec<sarc::Entry> = sarc::parse(&raw)?;
+    let original_entry: &sarc::Entry = sarc::get(&files, &original)
         .ok_or(Error::Format("breakable texture: missing actor parameters"))?;
-    let mut root = Byml::parse(&original_entry.data)?;
-    let components = root
+    let mut root: Byml = Byml::parse(&original_entry.data)?;
+    let components: &mut Node = root
         .root
         .get_mut("Components")
         .ok_or(Error::Format("breakable texture: missing actor components"))?;
 
-    let chest = is_chest(source);
-    let model_path = components
+    let chest: bool = is_chest(source);
+    let model_path: String = components
         .get("ModelInfoRef")
         .and_then(Node::as_str)
         .or_else(|| {
@@ -451,35 +451,35 @@ fn stage_variant(
         .ok_or(Error::Format("container texture: missing ModelInfoRef"))?
         .trim_start_matches('?')
         .to_string();
-    let flying = source.starts_with(FLYING);
-    let mut model = read_entry(&files, &model_path)?;
+    let flying: bool = source.starts_with(FLYING);
+    let mut model: Byml = read_entry(&files, &model_path)?;
     if chest && model.root.get("ModelProjectName").is_none() {
-        let parent = value(&model.root, "$parent")?;
-        let packed = parent
+        let parent: &str = value(&model.root, "$parent")?;
+        let packed: &str = parent
             .strip_prefix("Work/")
             .and_then(|v| v.strip_suffix(".gyml"))
             .ok_or(Error::Format("container texture: invalid ModelInfo parent"))?;
         model = read_entry(&files, &format!("{packed}.bgyml"))?;
     }
-    let binding = if flying {
+    let binding: Byml = if flying {
         read_entry(&files, FLYING_MODEL)?
     } else {
         model.clone()
     };
-    let old_project = value(&binding.root, "ModelProjectName")?.to_string();
-    let model_name = binding
+    let old_project: String = value(&binding.root, "ModelProjectName")?.to_string();
+    let model_name: String = binding
         .root
         .get("FmdbName")
         .and_then(Node::as_str)
         .unwrap_or(&old_project)
         .to_string();
-    let painted = style.colors.iter().any(Option::is_some);
-    let project = if !painted {
+    let painted: bool = style.colors.iter().any(Option::is_some);
+    let project: String = if !painted {
         old_project.clone()
     } else if flying {
         format!("Enemy_Flyin{}Pot", code(style))
     } else if chest {
-        let mut name = actor_name(&old_project, style);
+        let mut name: String = actor_name(&old_project, style);
         if old_project == "Obj_TBox_A" {
             name = format!("Obj_TBox_{}", code(style));
         }
@@ -491,23 +491,23 @@ fn stage_variant(
             style,
         )
     };
-    let material = material_animation(&model_name);
+    let material: Option<(&str, &str)> = material_animation(&model_name);
     if let Some((anim, clip)) = material {
         remap_material_animation(&mut model.root, anim, clip, style);
     }
     if model_name == "Obj_TBox_A_02" {
-        let file = format!("Component/AnimationParam/{model_name}.engine__component__AnimationParam.bgyml");
-        let mut params = read_entry(&files, &file)?;
+        let file: String = format!("Component/AnimationParam/{model_name}.engine__component__AnimationParam.bgyml");
+        let mut params: Byml = read_entry(&files, &file)?;
         remap_animation_resource(&mut params.root, LARGE_CHEST_ANIM, &actor_name(LARGE_CHEST_ANIM, style));
         remap_animation_resource(&mut params.root, &old_project, &project);
-        let new_file = format!("Component/AnimationParam/{actor}.engine__component__AnimationParam.bgyml");
-        let bytes = params.write()?;
-        let old_len = sarc::get(&files, &file).ok_or(Error::Format("container texture: missing source animation parameters"))?.data.len();
+        let new_file: String = format!("Component/AnimationParam/{actor}.engine__component__AnimationParam.bgyml");
+        let bytes: Vec<u8> = params.write()?;
+        let old_len: usize = sarc::get(&files, &file).ok_or(Error::Format("container texture: missing source animation parameters"))?.data.len();
         staged.peers.insert(new_file.clone(), (file, old_len, bytes.len()));
         components.set("AnimationRef", Node::Str(format!("?{new_file}")));
         sarc::set(&mut files, &new_file, bytes);
     }
-    let destruction_path = match components.get("DestructionRef").and_then(Node::as_str) {
+    let destruction_path: Option<String> = match components.get("DestructionRef").and_then(Node::as_str) {
         Some(path) => Some(path.trim_start_matches('?').to_string()),
         None if source == "Obj_BrokenBox_A_03" => Some(
             "Destruction/Obj_BrokenBox_A_01.engine__component__DestructionParam.bgyml".to_string(),
@@ -517,7 +517,7 @@ fn stage_variant(
     let rename_model = |name: &str| {
         if painted { actor_name(name, style) } else { name.to_string() }
     };
-    let new_model_name = rename_model(&model_name);
+    let new_model_name: String = rename_model(&model_name);
     let mut models = vec![(
         "ModelInfoRef",
         "Component/ModelInfo",
@@ -530,10 +530,10 @@ fn stage_variant(
         new_model_name.clone(),
     )];
     if let Some(path) = destruction_path {
-        let params = read_entry(&files, &path)?;
-        let old = value(&params.root, "ModelProjectName")?.to_string();
-        let fmdb = value(&params.root, "FmdbName")?.to_string();
-        let new_project = if flying {
+        let params: Byml = read_entry(&files, &path)?;
+        let old: String = value(&params.root, "ModelProjectName")?.to_string();
+        let fmdb: String = value(&params.root, "FmdbName")?.to_string();
+        let new_project: String = if flying {
             let id = fmdb
                 .trim_end_matches("_fracture")
                 .as_bytes()
@@ -546,7 +546,7 @@ fn stage_variant(
         } else {
             project.clone()
         };
-        let new_fmdb = rename_model(&fmdb);
+        let new_fmdb: String = rename_model(&fmdb);
         models.push((
             "DestructionRef",
             "Destruction",
@@ -560,13 +560,13 @@ fn stage_variant(
         ));
     }
     for (key, folder, file, suffix, params, _, model_project, _, new_name) in &mut models {
-        let new_file = format!("{folder}/{actor}.engine__component__{suffix}.bgyml");
+        let new_file: String = format!("{folder}/{actor}.engine__component__{suffix}.bgyml");
         params
             .root
             .set("ModelProjectName", Node::Str(model_project.clone()));
         params.root.set("FmdbName", Node::Str(new_name.clone()));
-        let bytes = params.write()?;
-        let old_len = sarc::get(&files, file).ok_or(Error::Format("container texture: missing source model parameters"))?.data.len();
+        let bytes: Vec<u8> = params.write()?;
+        let old_len: usize = sarc::get(&files, file).ok_or(Error::Format("container texture: missing source model parameters"))?.data.len();
         staged
             .peers
             .insert(new_file.clone(), (file.clone(), old_len, bytes.len()));
@@ -587,9 +587,9 @@ fn stage_variant(
             sarc::set(&mut files, &entry.name, entry.data.clone());
         }
     }
-    let bytes = root.write()?;
-    let new_param = actor_param(actor);
-    let entry = files
+    let bytes: Vec<u8> = root.write()?;
+    let new_param: String = actor_param(actor);
+    let entry: &mut sarc::Entry = files
         .iter_mut()
         .find(|entry| entry.name == original)
         .ok_or(Error::Format("container texture: missing source actor parameters"))?;
@@ -598,31 +598,31 @@ fn stage_variant(
         .insert(new_param.clone(), (original, entry.data.len(), bytes.len()));
     entry.name = new_param;
     entry.data = bytes;
-    let out = staging::rewrite(rf, &pack(source), |_| sarc::write(&files))?;
+    let out: Out = staging::rewrite(rf, &pack(source), |_| sarc::write(&files))?;
     staged.clone_resource(out, target);
     if !painted {
         return Ok((project, new_model_name, None));
     }
 
     for (_, _, _, _, _, source_project, target_project, fmdb, new_fmdb) in &models {
-        let old_resource = format!("{source_project}.{fmdb}");
-        let resource = format!("{target_project}.{new_fmdb}");
-        let path = format!("Model/{resource}.bfres.zs");
+        let old_resource: String = format!("{source_project}.{fmdb}");
+        let resource: String = format!("{target_project}.{new_fmdb}");
+        let path: String = format!("Model/{resource}.bfres.zs");
         if staged.peers.contains_key(&path) {
             continue;
         }
-        let albedos = albedos_of(fmdb)?
+        let albedos: Vec<(String, String)> = albedos_of(fmdb)?
             .into_iter()
             .map(|name| {
-                let target = stage_texture(rf, staged, &name, style)?;
+                let target: String = stage_texture(rf, staged, &name, style)?;
                 Ok((name, target))
             })
             .collect::<Res<Vec<_>>>()?;
-        let out = staging::rewrite(rf, &format!("Model/{old_resource}.bfres.zs"), |raw| {
-            let mut bytes = raw.to_vec();
+        let out: Out = staging::rewrite(rf, &format!("Model/{old_resource}.bfres.zs"), |raw| {
+            let mut bytes: Vec<u8> = raw.to_vec();
             checked_rename(&mut bytes, &old_resource, &resource)?;
             if fmdb != new_fmdb {
-                let length = char::from(
+                let length: char = char::from(
                     u8::try_from(fmdb.len())
                         .map_err(|_| Error::Format("container model name too long"))?,
                 );
@@ -640,14 +640,14 @@ fn stage_variant(
         staged.clone_resource(out, path);
     }
     if model_name == "Obj_TBox_A_02" {
-        let chest_anim = LARGE_CHEST_ANIM;
-        let colored_anim = actor_name(chest_anim, style);
-        let path = format!("Model/{colored_anim}.anim.bfres.zs");
+        let chest_anim: &str = LARGE_CHEST_ANIM;
+        let colored_anim: String = actor_name(chest_anim, style);
+        let path: String = format!("Model/{colored_anim}.anim.bfres.zs");
         if !staged.peers.contains_key(&path) {
-            let a = stage_texture(rf, staged, "Mt_Obj_TBox_A_02_Alb.00", style)?;
-            let b = stage_texture(rf, staged, "Mt_Obj_TBox_A_02_Alb.01", style)?;
-            let out = staging::rewrite(rf, &format!("Model/{chest_anim}.anim.bfres.zs"), |raw| {
-                let mut bytes = raw.to_vec();
+            let a: String = stage_texture(rf, staged, "Mt_Obj_TBox_A_02_Alb.00", style)?;
+            let b: String = stage_texture(rf, staged, "Mt_Obj_TBox_A_02_Alb.01", style)?;
+            let out: Out = staging::rewrite(rf, &format!("Model/{chest_anim}.anim.bfres.zs"), |raw| {
+                let mut bytes: Vec<u8> = raw.to_vec();
                 checked_rename(&mut bytes, chest_anim, &colored_anim)?;
                 checked_rename(&mut bytes, LARGE_CHEST_CLIP, &actor_name(LARGE_CHEST_CLIP, style))?;
                 checked_rename(&mut bytes, "Mt_Obj_TBox_A_02_Alb.00", &a)?;
@@ -658,19 +658,19 @@ fn stage_variant(
         }
     }
 
-    let stock_animation = format!("{old_project}.anim");
-    let stock_file = format!("Model/{stock_animation}.bfres.zs");
-    let animation = format!("{project}.anim");
-    let animation_file = format!("Model/{animation}.bfres.zs");
+    let stock_animation: String = format!("{old_project}.anim");
+    let stock_file: String = format!("Model/{stock_animation}.bfres.zs");
+    let animation: String = format!("{project}.anim");
+    let animation_file: String = format!("Model/{animation}.bfres.zs");
     if !staged.peers.contains_key(&animation_file) && rf.has(&stock_file)? {
-        let mut albedos = Vec::new();
+        let mut albedos: Vec<(&str, String)> = Vec::new();
         if flying {
             for source in FLYING_ALBEDOS {
                 albedos.push((source, stage_texture(rf, staged, source, style)?));
             }
         }
-        let out = staging::rewrite(rf, &stock_file, |raw| {
-            let mut bytes = raw.to_vec();
+        let out: Out = staging::rewrite(rf, &stock_file, |raw| {
+            let mut bytes: Vec<u8> = raw.to_vec();
             checked_rename(&mut bytes, &stock_animation, &animation)?;
             if flying {
                 checked_rename(&mut bytes, FLYING_CLIP, &actor_name(FLYING_CLIP, style))?;
@@ -690,8 +690,8 @@ fn variant_project(source: &str, id: char, style: Finish) -> String {
 }
 
 fn stage_texture(rf: &mut Romfs, staged: &mut Staged, albedo: &str, style: Finish) -> Res<String> {
-    let name = albedo.replacen("_A_", &format!("_{}_", code(style)), 1);
-    let path = format!("Tex/{name}.bntx.zs");
+    let name: String = albedo.replacen("_A_", &format!("_{}_", code(style)), 1);
+    let path: String = format!("Tex/{name}.bntx.zs");
     let source: String = format!("Tex/{albedo}.bntx.zs");
     if let Some((peer, _, _)) = staged.peers.get(&path) {
         if peer != &source {
@@ -699,8 +699,8 @@ fn stage_texture(rf: &mut Romfs, staged: &mut Staged, albedo: &str, style: Finis
         }
     } else {
         require_unused_asset(rf, &path)?;
-        let out = staging::rewrite(rf, &source, |raw| {
-            let mut bytes = raw.to_vec();
+        let out: Out = staging::rewrite(rf, &source, |raw| {
+            let mut bytes: Vec<u8> = raw.to_vec();
             if albedo.starts_with("Mt_Obj_TBox_") {
                 repaint::repaint(&mut bytes, &|pixel| style.chest(pixel))?;
             } else if albedo.starts_with("Obj_TBox_") {
@@ -713,7 +713,7 @@ fn stage_texture(rf: &mut Romfs, staged: &mut Staged, albedo: &str, style: Finis
                 })?;
             } else if albedo == "Stone_BrokenBox_A_Alb" {
                 repaint::atlas(&mut bytes, |pixel, u, v| {
-                    let edge = u.min(1.0 - u).min(v.min(1.0 - v));
+                    let edge: f32 = u.min(1.0 - u).min(v.min(1.0 - v));
                     style.paint(pixel, edge < 0.08)
                 })?;
             } else if albedo == WOOD_CRATE_ATLAS {
@@ -732,7 +732,7 @@ fn stage_texture(rf: &mut Romfs, staged: &mut Staged, albedo: &str, style: Finis
 }
 
 fn read_entry(files: &[sarc::Entry], path: &str) -> Res<Byml> {
-    let entry = sarc::get(files, path)
+    let entry: &sarc::Entry = sarc::get(files, path)
         .ok_or_else(|| Error::Msg(format!("breakable texture: missing packed file {path}")))?;
     Byml::parse(&entry.data)
 }
@@ -747,7 +747,7 @@ fn checked_rename(bytes: &mut [u8], source: &str, target: &str) -> Res<()> {
 }
 
 fn is_chest(actor: &str) -> bool {
-    let actor = actor.strip_suffix("_NoBake").unwrap_or(actor);
+    let actor: &str = actor.strip_suffix("_NoBake").unwrap_or(actor);
     matches!(
         actor,
         "Obj_TBox_A_01" | "Obj_TBox_A_02" | "Obj_TBox_A_03" | "Obj_TBox_A_04" | "Obj_TBox_A_06"
@@ -789,17 +789,17 @@ mod tests {
 
     #[test]
     fn custom_container_assets_build_from_the_game() {
-        let root = ootrr_game::test_romfs::path();
+        let root: std::path::PathBuf = ootrr_game::test_romfs::path();
         if !root.join("Pack/ZsDic.pack.zs").is_file() {
             eprintln!("Skipping container asset and collision checks. Set OOTRR_ROMFS to the extracted game folder.");
             return;
         }
-        let mut rf = Romfs::open(&root).unwrap();
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
         for path in ["Pack/Actor/Obj_Pot_A_01.pack.zs", "Tex/Rock_Pot_A_Alb.bntx.zs"] {
             assert!(matches!(require_unused_asset(&rf, path), Err(Error::Msg(m)) if m.contains(path)));
         }
-        let mut staged = Staged::default();
-        let finish = Finish {
+        let mut staged: Staged = Staged::default();
+        let finish: Finish = Finish {
             category: Category::Junk,
             colors: [Some([35, 90, 172]), Some([204, 121, 57])],
         };
@@ -830,49 +830,49 @@ mod tests {
             .unwrap_or_else(|e| panic!("{source}: {e}"));
         }
         let load = |rf: &mut Romfs, path: &str| {
-            let out = staged.outputs.iter().find(|out| out.path == path).unwrap_or_else(|| panic!("missing {path}"));
+            let out: &Out = staged.outputs.iter().find(|out| out.path == path).unwrap_or_else(|| panic!("missing {path}"));
             rf.zs.decompress(&out.z).unwrap()
         };
         for source in ["Obj_TBox_A_02", "Obj_TBox_A_02_NoBake", "Enemy_FlyingPot_IceCavern"] {
-            let actor = actor_name(source, finish);
-            let pack = sarc::parse(&load(&mut rf, &format!("Pack/Actor/{actor}.pack.zs"))).unwrap();
-            let (animation, clip) = if is_chest(source) {
+            let actor: String = actor_name(source, finish);
+            let pack: Vec<sarc::Entry> = sarc::parse(&load(&mut rf, &format!("Pack/Actor/{actor}.pack.zs"))).unwrap();
+            let (animation, clip): (&str, &str) = if is_chest(source) {
                 (LARGE_CHEST_ANIM, LARGE_CHEST_CLIP)
             } else {
                 (FLYING, FLYING_CLIP)
             };
-            let project = actor_name(animation, finish);
-            let clip = actor_name(clip, finish);
+            let project: String = actor_name(animation, finish);
+            let clip: String = actor_name(clip, finish);
             if is_chest(source) {
-                let params = read_entry(&pack, &format!("Component/AnimationParam/{actor}.engine__component__AnimationParam.bgyml")).unwrap();
-                let resources = params.root.get("AnimationResources").unwrap().as_arr().unwrap();
+                let params: Byml = read_entry(&pack, &format!("Component/AnimationParam/{actor}.engine__component__AnimationParam.bgyml")).unwrap();
+                let resources: &[Node] = params.root.get("AnimationResources").unwrap().as_arr().unwrap();
                 assert!(resources.iter().any(|r| value(r, "ModelProjectName").ok() == Some(project.as_str())));
             }
-            let model = read_entry(&pack, &format!("Component/ModelInfo/{actor}.engine__component__ModelInfo.bgyml")).unwrap();
-            let variants = model.root.get(rows::VARIATION).unwrap().as_arr().unwrap();
+            let model: Byml = read_entry(&pack, &format!("Component/ModelInfo/{actor}.engine__component__ModelInfo.bgyml")).unwrap();
+            let variants: &[Node] = model.root.get(rows::VARIATION).unwrap().as_arr().unwrap();
             assert!(variants.iter().all(|v| value(v, "Fmab").unwrap().ends_with(&format!("/{clip}.fmab"))));
-            let raw = load(&mut rf, &format!("Model/{project}.anim.bfres.zs"));
+            let raw: Vec<u8> = load(&mut rf, &format!("Model/{project}.anim.bfres.zs"));
             assert!(raw.windows(clip.len()).any(|b| b == clip.as_bytes()));
             if is_chest(source) {
                 for frame in ["00", "01"] {
-                    let texture = format!("Mt_Obj_TBox_J_02_Alb.{frame}");
+                    let texture: String = format!("Mt_Obj_TBox_J_02_Alb.{frame}");
                     assert!(raw.windows(texture.len()).any(|b| b == texture.as_bytes()));
                 }
             }
         }
         let _ = load(&mut rf, "Model/Obj_PotJ8.Obj_Pot_J_08.bfres.zs");
-        let mut unpainted = Staged::default();
-        let junk = Finish { category: Category::Junk, colors: [None, None] };
-        let actor = styled_actor_name("Obj_Pot_A_02", junk, true);
-        let deaths = twin::pack::deaths(&mut rf).unwrap();
+        let mut unpainted: Staged = Staged::default();
+        let junk: Finish = Finish { category: Category::Junk, colors: [None, None] };
+        let actor: String = styled_actor_name("Obj_Pot_A_02", junk, true);
+        let deaths: Vec<sarc::Entry> = twin::pack::deaths(&mut rf).unwrap();
         let (project, fmdb, _) = stage_variant(&mut rf, &mut unpainted, "Obj_Pot_A_02", &actor, junk, &deaths).unwrap();
         assert_eq!((project.as_str(), fmdb.as_str()), ("Obj_Pot_A", "Obj_Pot_A_02"));
         assert_eq!(unpainted.outputs.len(), 1);
-        let pack = sarc::parse(&rf.zs.decompress(&unpainted.outputs[0].z).unwrap()).unwrap();
-        let params = read_entry(&pack, &format!("Actor/{actor}.engine__actor__ActorParam.bgyml")).unwrap();
+        let pack: Vec<sarc::Entry> = sarc::parse(&rf.zs.decompress(&unpainted.outputs[0].z).unwrap()).unwrap();
+        let params: Byml = read_entry(&pack, &format!("Actor/{actor}.engine__actor__ActorParam.bgyml")).unwrap();
         assert_eq!(value(params.root.get("Components").unwrap(), twin::pack::SETTING).unwrap(), twin::pack::ALWAYS);
 
-        let mut table = rsizetable::load(&mut rf).unwrap();
+        let mut table: Rst = rsizetable::load(&mut rf).unwrap();
         staged.grow(&mut rf, &mut table).unwrap();
         for out in &staged.outputs {
             assert!(table.get(&out.path).is_some(), "{}", out.path);

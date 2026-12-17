@@ -19,8 +19,8 @@ pub fn roll(b: &Json) -> Hr<Json> {
     for (group, _, _) in colors::containers::GROUPS {
         for category in colors::containers::Category::ALL {
             for accent in [false, true] {
-                let id = colors::containers::part_id(group, category, accent);
-                let rgb = colors::containers::roll(c, &seed, &id);
+                let id: String = colors::containers::part_id(group, category, accent);
+                let rgb: [u8; 3] = colors::containers::roll(c, &seed, &id);
                 out.put(&id, Pick::Rgb(rgb).id().into());
             }
         }

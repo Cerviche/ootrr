@@ -47,7 +47,7 @@ pub fn color_parts() -> Json {
     for (kind, group, accent) in colors::containers::GROUPS {
         for category in colors::containers::Category::ALL {
             for (trim, tone) in [(false, "Body"), (true, accent)] {
-                let part = Json::obj()
+                let part: Json = Json::obj()
                     .with("id", colors::containers::part_id(kind, category, trim).into())
                     .with("group", group.into())
                     .with("label", format!("{} · {tone}", category.label()).into())
@@ -55,7 +55,7 @@ pub fn color_parts() -> Json {
                     .with("default_color", colors::containers::default_color(kind, category, trim)
                         .map(|rgb| colors::Pick::Rgb(rgb).id()).unwrap_or_else(|| "original".to_string()).into());
                 parts.push(if category == colors::containers::Category::Major {
-                    part.with("tip", "Progression items, songs, dungeon rewards, and eligible gear. Bombchus count when they are in logic.".into())
+                    part.with("tip", "Progression items, songs, dungeon rewards, souls, and eligible gear. Bombchus count when they are in logic.".into())
                 } else { part });
             }
         }

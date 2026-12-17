@@ -141,7 +141,8 @@ export function colour_editor() {
       },
     }));
     return h("div", { class: `crow${lk ? " lk" : ""}` }, sw,
-      h("div", { class: "cname" }, h("span", { title: p.tip }, p.label), text),
+      h("div", { class: "cname" }, h("span", null, p.label), text,
+        p.tip ? h("small", { class: "hint" }, p.tip) : null),
       h("div", { class: "cacts" },
         p.default_locked && lk ? null : ib("die", `Randomize ${g} ${p.label}`, () => roll_into([p], "random")),
         ib("reset", `Reset ${g} ${p.label}`, () => {
