@@ -26,6 +26,7 @@ pub struct Count {
     pub blocks: usize,
     pub changed: usize,
     pub skipped: usize,
+    pub skipped_textures: usize,
 }
 
 /// Remembers what recent colours became: a texture asks for the same few over and over, and
@@ -161,6 +162,7 @@ impl Count {
         self.blocks += c.blocks;
         self.changed += c.changed;
         self.skipped += c.skipped;
+        self.skipped_textures += c.skipped_textures;
     }
 }
 
@@ -193,6 +195,7 @@ pub fn atlas(b: &mut [u8], paint: impl Fn([u8; 3], f32, f32) -> [u8; 3]) -> Res<
     let mut count: Count = Count::default();
     for (texture, starts) in textures.iter().zip(mips) {
         let Some(Kind::Astc(cw, ch)) = surface::kind(texture.fmt) else {
+            count.skipped_textures += 1;
             continue;
         };
         let shape: Shape = Shape::new(cw, ch);
@@ -313,6 +316,7 @@ mod tests {
         let old: Vec<u8> = b.clone();
         let count: Count = atlas(&mut b, |rgb, u, _| if u < 0.5 { [0, 0, 0] } else { rgb }).unwrap();
         assert_eq!((count.blocks, count.changed, count.skipped), (2, 1, 0));
+        assert_eq!(count.skipped_textures, 1);
         assert_eq!(&b[ts[1].off..], &old[ts[1].off..]);
         let (image, _): (Img, usize) = bntx::decode(&b, &ts[0]).unwrap();
         assert_eq!(image.at(0, 0), [0, 0, 0, 200]);
