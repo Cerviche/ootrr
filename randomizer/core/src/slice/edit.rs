@@ -1051,8 +1051,10 @@ pub(super) fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod
         skip.extend(ts.iter().filter(|t| t.new_actor == crate::difficulty::drops::HEART_ACTOR).map(|t| t.hash));
         crate::difficulty::drops::cut_banc_hearts(&mut rf, &work, &mut rst, &skip)?;
     }
+    let mut skipped_container_textures: usize = 0;
     if container_colors.keys().any(|id| crate::colors::containers::is_part(id)) {
         let staged: crate::container_colors::Staged = crate::container_colors::stage(&mut rf, &work, &d, seed, &pot_ts, &size_ctx, &twins, container_colors)?;
+        skipped_container_textures = staged.skipped_textures;
         if staged.count != 0 {
             let table: &mut Rst = match rst.as_mut() {
                 Some(table) => table,
@@ -1222,6 +1224,9 @@ pub(super) fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod
         notes.extend(crate::pot_slice::apply::lines(&pot_ts, LISTED));
         notes.extend(twins.note());
         notes.push(crate::slice::key_spots::LOST.to_string());
+    }
+    if skipped_container_textures != 0 {
+        notes.push(format!("Container cosmetics skipped {skipped_container_textures} non-ASTC textures."));
     }
     notes.extend(foes.note());
     if !flows.is_empty() {

@@ -33,6 +33,7 @@ const FLYING_ALBEDOS: [&str; 7] = [
 pub struct Staged {
     pub outputs: Vec<Out>,
     pub count: usize,
+    pub skipped_textures: usize,
     peers: BTreeMap<String, (String, usize, usize)>,
 }
 
@@ -481,7 +482,7 @@ fn stage_variant(
         }
         name
     } else {
-        variant_project(&old_project, model_number(source)?, style)?
+        variant_project(&old_project, model_suffix(source)?, style)?
     };
     let material: Option<(&str, &str)> = material_animation(&model_name);
     if let Some((anim, clip)) = material {
@@ -526,7 +527,7 @@ fn stage_variant(
         let old: String = value(&params.root, "ModelProjectName")?.to_string();
         let fmdb: String = value(&params.root, "FmdbName")?.to_string();
         let new_project: String = if flying {
-            variant_project(&old, model_number(fmdb.trim_end_matches("_fracture"))?, style)?
+            variant_project(&old, model_suffix(fmdb.trim_end_matches("_fracture"))?, style)?
         } else {
             project.clone()
         };
@@ -669,10 +670,10 @@ fn stage_variant(
     Ok((project, new_model_name, material))
 }
 
-fn model_number(source: &str) -> Res<char> {
+fn model_suffix(source: &str) -> Res<char> {
     source.chars().next_back()
-        .filter(|id| source.is_ascii() && id.is_ascii_digit())
-        .ok_or_else(|| Error::Msg(format!("container texture: missing model number in {source:?}")))
+        .filter(|_| source.is_ascii())
+        .ok_or_else(|| Error::Msg(format!("container texture: invalid model suffix in {source:?}")))
 }
 
 fn variant_project(source: &str, id: char, style: Finish) -> Res<String> {
@@ -696,28 +697,29 @@ fn stage_texture(rf: &mut Romfs, staged: &mut Staged, albedo: &str, style: Finis
         require_unused_asset(rf, &path)?;
         let out: Out = staging::rewrite(rf, &source, |raw| {
             let mut bytes: Vec<u8> = raw.to_vec();
-            if albedo.starts_with("Mt_Obj_TBox_") {
-                repaint::repaint(&mut bytes, &|pixel| style.chest(pixel))?;
+            let count: repaint::Count = if albedo.starts_with("Mt_Obj_TBox_") {
+                repaint::repaint(&mut bytes, &|pixel| style.chest(pixel))?
             } else if albedo.starts_with("Obj_TBox_") {
                 repaint::repaint(&mut bytes, &|pixel| {
                     style.paint(pixel, albedo.ends_with("_Panel_Alb"))
-                })?;
+                })?
             } else if albedo.starts_with(POT_ALBEDO_PREFIX) {
                 repaint::atlas(&mut bytes, |pixel, _, v| {
                     style.paint(pixel, (0.26..0.40).contains(&v))
-                })?;
+                })?
             } else if albedo == "Stone_BrokenBox_A_Alb" {
                 repaint::atlas(&mut bytes, |pixel, u, v| {
                     let edge: f32 = u.min(1.0 - u).min(v.min(1.0 - v));
                     style.paint(pixel, edge < 0.08)
-                })?;
+                })?
             } else if albedo == WOOD_CRATE_ATLAS {
                 repaint::atlas(&mut bytes, |pixel, u, v| {
                     style.paint(pixel, on_crossbeam(u, v))
-                })?;
+                })?
             } else {
-                repaint::repaint(&mut bytes, &|pixel| style.paint(pixel, false))?;
+                repaint::repaint(&mut bytes, &|pixel| style.paint(pixel, false))?
             };
+            staged.skipped_textures += count.skipped_textures;
             checked_rename(&mut bytes, albedo, &name)?;
             Ok(bytes)
         })?;
@@ -828,8 +830,9 @@ mod tests {
             assert!(matches!(variant_project(name, '1', finish), Err(Error::Msg(_))));
         }
         for name in ["", "Obj_Pot_é", "Obj_Pot_２"] {
-            assert!(matches!(model_number(name), Err(Error::Msg(_))));
+            assert!(matches!(model_suffix(name), Err(Error::Msg(_))));
         }
+        assert_eq!(model_suffix("Obj_Pot_A_X").unwrap(), 'X');
         assert_eq!(variant_project("Obj_PotA1", '8', finish).unwrap(), "Obj_PotM8");
     }
 
@@ -849,31 +852,36 @@ mod tests {
             category: Category::Junk,
             colors: [Some([35, 90, 172]), Some([204, 121, 57])],
         };
-        for source in [
-            "Obj_Pot_A_01",
-            "Obj_Pot_A_08",
-            "Obj_BrokenBox_A_01",
-            "Obj_BrokenBox_A_03",
-            "Enemy_FlyingPot_IceCavern",
-            "Obj_TBox_A_01",
-            "Obj_TBox_A_02",
-            "Obj_TBox_A_03",
-            "Obj_TBox_A_01_NoBake",
-            "Obj_TBox_A_02_NoBake",
-            "Obj_TBox_A_03_NoBake",
-            "Obj_TBox_A_04",
-            "Obj_TBox_A_06",
-            "Obj_TBox_A_06_NoBake",
-        ] {
-            stage_variant(
-                &mut rf,
-                &mut staged,
-                source,
-                &actor_name(source, finish),
-                finish,
-                &[],
-            )
-            .unwrap_or_else(|e| panic!("{source}: {e}"));
+        for category in Category::ALL {
+            let finish: Finish = Finish { category, ..finish };
+            for source in [
+                "Obj_Pot_A_01",
+                "Obj_Pot_A_08",
+                "Obj_BrokenBox_A_01",
+                "Obj_BrokenBox_A_03",
+                "Enemy_FlyingPot_IceCavern",
+                "Enemy_FlyingPot_ShadowTemple",
+                "Enemy_FlyingPot_SpiritTemple",
+                "Obj_TBox_A_01",
+                "Obj_TBox_A_02",
+                "Obj_TBox_A_03",
+                "Obj_TBox_A_01_NoBake",
+                "Obj_TBox_A_02_NoBake",
+                "Obj_TBox_A_03_NoBake",
+                "Obj_TBox_A_04",
+                "Obj_TBox_A_06",
+                "Obj_TBox_A_06_NoBake",
+            ] {
+                stage_variant(
+                    &mut rf,
+                    &mut staged,
+                    source,
+                    &actor_name(source, finish),
+                    finish,
+                    &[],
+                )
+                .unwrap_or_else(|e| panic!("{source}: {e}"));
+            }
         }
         let load = |rf: &mut Romfs, path: &str| {
             let out: &Out = staged.outputs.iter().find(|out| out.path == path).unwrap_or_else(|| panic!("missing {path}"));
