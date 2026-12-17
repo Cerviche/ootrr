@@ -119,3 +119,26 @@ pub fn roll(style: super::Colors, seed: &str, id: &str) -> [u8; 3] {
         super::part_roll(seed, id)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn part_ids_are_unique_recognized_and_have_the_expected_defaults() {
+        let mut ids: BTreeSet<String> = BTreeSet::new();
+        for (group, _, _) in GROUPS {
+            for category in Category::ALL {
+                for accent in [false, true] {
+                    let id: String = part_id(group, category, accent);
+                    assert!(is_part(&id), "{id}");
+                    assert_eq!(default_color(group, category, accent).is_some(), category != Category::Junk, "{id}");
+                    assert!(ids.insert(id));
+                }
+            }
+        }
+        assert_eq!(ids.len(), 42);
+        assert!(!is_part("container_pot_major_trim"));
+    }
+}

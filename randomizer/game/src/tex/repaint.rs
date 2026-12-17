@@ -304,6 +304,22 @@ mod tests {
     }
 
     #[test]
+    fn atlas_repaints_astc_blocks_and_leaves_other_formats_alone() {
+        let mut b: Vec<u8> = build(&[
+            Fake { name: "Atlas", fmt: bntx::ASTC_4X4_SRGB, w: 8, h: 4, layout: 0, comp: [2, 3, 4, 5], rgba: paint },
+            Fake { name: "Other", fmt: 0x1d01, w: 4, h: 4, layout: 0, comp: [2, 3, 4, 5], rgba: paint },
+        ]);
+        let ts: Vec<Tex> = bntx::parse(&b).unwrap();
+        let old: Vec<u8> = b.clone();
+        let count: Count = atlas(&mut b, |rgb, u, _| if u < 0.5 { [0, 0, 0] } else { rgb }).unwrap();
+        assert_eq!((count.blocks, count.changed, count.skipped), (2, 1, 0));
+        assert_eq!(&b[ts[1].off..], &old[ts[1].off..]);
+        let (image, _): (Img, usize) = bntx::decode(&b, &ts[0]).unwrap();
+        assert_eq!(image.at(0, 0), [0, 0, 0, 200]);
+        assert_eq!(image.at(4, 0), paint(1, 0));
+    }
+
+    #[test]
     fn unknown_formats_are_refused() {
         let mut b: Vec<u8> = build(&[Fake { name: "A", fmt: 0x1d01, w: 8, h: 8, layout: 0, comp: [2, 3, 4, 5], rgba: paint }]);
         assert!(repaint(&mut b, &|c| c).is_err());

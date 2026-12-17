@@ -193,6 +193,8 @@ pub mod fixture {
             heads += 0x100;
             le64(&mut out, arr + 8 * i, o);
             out[o..o + 4].copy_from_slice(b"BRTI");
+            let count: usize = super::BRTI_MIP_COUNT;
+            out[o + count..o + count + 2].copy_from_slice(&1u16.to_le_bytes());
             le32(&mut out, o + 0x1c, f.fmt);
             le32(&mut out, o + 0x24, f.w as u32);
             le32(&mut out, o + 0x28, f.h as u32);
@@ -238,6 +240,24 @@ mod tests {
             Fake { name: "First_00", fmt: ASTC_4X4_SRGB, w: 21, h: 37, layout: 1, comp: [2, 3, 4, 5], rgba: checker },
             Fake { name: "Second", fmt: ASTC_4X4_UNORM, w: 8, h: 4, layout: 0, comp: [2, 2, 2, 5], rgba: grey },
         ])
+    }
+
+    #[test]
+    fn mip_starts_match_the_base_texture_and_read_the_next_level() {
+        let mut b: Vec<u8> = two();
+        let ts: Vec<Tex> = parse(&b).unwrap();
+        let base: usize = ts[0].off;
+        let second: usize = ts[1].off;
+        assert_eq!(mip_starts(&b).unwrap(), vec![vec![base], vec![second]]);
+
+        let entry: usize = 0x40 + 16;
+        let count: usize = entry + BRTI_MIP_COUNT;
+        b[count..count + 2].copy_from_slice(&2u16.to_le_bytes());
+        let next: usize = base + 16;
+        b[entry + 0xf8..entry + 0x100].copy_from_slice(&(next as u64).to_le_bytes());
+        assert_eq!(mip_starts(&b).unwrap(), vec![vec![base, next], vec![second]]);
+        b[count..count + 2].fill(0);
+        assert!(mip_starts(&b).is_err());
     }
 
     #[test]

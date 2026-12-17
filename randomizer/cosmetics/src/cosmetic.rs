@@ -912,6 +912,33 @@ mod tests {
     }
 
 
+    #[test]
+    fn container_picks_generate_a_seed_only_for_unseeded_random_slots() {
+        use colors::containers::{Category, part_id};
+
+        let id: String = part_id("pot", Category::Major, false);
+        let mut c: Cosmetics = Cosmetics::default();
+        c.parts.insert("hair".into(), colors::Pick::Random);
+        assert!(c.container_picks().is_empty());
+        assert!(c.seed.is_empty());
+
+        let rgb: colors::Pick = colors::Pick::Rgb([32, 64, 128]);
+        c.parts.insert(id.clone(), rgb);
+        assert_eq!(c.container_picks().get(&id), Some(&rgb));
+        assert!(c.seed.is_empty());
+
+        c.parts.insert(id.clone(), colors::Pick::Random);
+        let rolled: colors::Picks = c.container_picks();
+        let seed: String = c.seed.clone();
+        assert!(!seed.is_empty());
+        assert!(matches!(rolled.get(&id), Some(colors::Pick::Rgb(_))));
+        assert_eq!(c.parts.get(&id), Some(&colors::Pick::Random));
+
+        let mut seeded: Cosmetics = Cosmetics { seed: seed.clone(), parts: c.parts.clone(), ..Cosmetics::default() };
+        assert_eq!(seeded.container_picks(), rolled);
+        assert_eq!(seeded.seed, seed);
+    }
+
     fn file_loops(file: &P) -> bool {
         fs::read(file).is_ok_and(|b| looping(&b[..b.len().min(HEAD)]))
     }

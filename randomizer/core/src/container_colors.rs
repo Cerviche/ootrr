@@ -783,6 +783,57 @@ mod tests {
     use super::*;
 
     #[test]
+    fn categories_prioritize_specific_rewards_before_major_status() {
+        for (name, kind, major, want) in [
+            ("Heart Container", "Item", true, Category::Heart),
+            ("Piece of Heart (Treasure Chest Game)", "Item", true, Category::Piece),
+            ("Gold Skulltula Token", "Token", true, Category::Skull),
+            ("Small Key", "SmallKey", true, Category::SmallKey),
+            ("Key Ring", "SmallKeyRing", false, Category::SmallKey),
+            ("Boss Key", "BossKey", true, Category::BossKey),
+            ("Ganon Boss Key", "GanonBossKey", true, Category::BossKey),
+            ("Boomerang", "Item", true, Category::Major),
+            ("Rupee (1)", "Item", false, Category::Junk),
+        ] {
+            let item: crate::slice::data::Item = crate::slice::data::Item {
+                name: name.into(), kind: kind.into(), adv: major, actor: None,
+                conf: String::new(), dungeon: None, tiers: Vec::new(), world: Vec::new(),
+            };
+            assert_eq!(category(&item, major), want, "{name}");
+        }
+    }
+
+    #[test]
+    fn finish_clamps_highlights_and_blends_between_chest_tones() {
+        let finish: Finish = Finish {
+            category: Category::Major, colors: [Some([255, 0, 0]), Some([0, 0, 255])],
+        };
+        assert_eq!(finish.paint([255; 3], false), [255, 0, 0]);
+        assert_eq!(finish.paint([0; 3], false), [89, 0, 0]);
+        for pixel in [[0; 3], [255; 3], [26, 0, 0], [0, 0, 255]] {
+            assert_eq!(finish.chest(pixel), finish.paint(pixel, true));
+        }
+        for pixel in [[62, 0, 0], [255, 0, 0]] {
+            assert_eq!(finish.chest(pixel), finish.paint(pixel, false));
+        }
+        let pixel: [u8; 3] = [44, 0, 0];
+        let [red, green, blue] = finish.chest(pixel);
+        assert_eq!([red, green, blue], [finish.paint(pixel, false)[0] / 2, 0, finish.paint(pixel, true)[2] / 2]);
+    }
+
+    #[test]
+    fn invalid_project_and_model_suffixes_return_errors() {
+        let finish: Finish = Finish { category: Category::Major, colors: [None, None] };
+        for name in ["", "A", "Aé", "é1"] {
+            assert!(matches!(variant_project(name, '1', finish), Err(Error::Msg(_))));
+        }
+        for name in ["", "Obj_Pot_é", "Obj_Pot_２"] {
+            assert!(matches!(model_number(name), Err(Error::Msg(_))));
+        }
+        assert_eq!(variant_project("Obj_PotA1", '8', finish).unwrap(), "Obj_PotM8");
+    }
+
+    #[test]
     fn custom_container_assets_build_from_the_game() {
         let root: std::path::PathBuf = ootrr_game::test_romfs::path();
         if !root.join("Pack/ZsDic.pack.zs").is_file() {
