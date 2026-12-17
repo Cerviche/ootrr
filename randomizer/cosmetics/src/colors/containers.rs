@@ -21,6 +21,30 @@ impl Category {
         Self::Junk,
     ];
 
+    pub fn slug(self) -> &'static str {
+        match self {
+            Self::SmallKey => "small_key",
+            Self::BossKey => "boss_key",
+            Self::Piece => "piece",
+            Self::Heart => "heart",
+            Self::Skull => "skull",
+            Self::Major => "major",
+            Self::Junk => "junk",
+        }
+    }
+
+    pub fn code(self) -> char {
+        match self {
+            Self::SmallKey => 'K',
+            Self::BossKey => 'B',
+            Self::Piece => 'P',
+            Self::Heart => 'H',
+            Self::Skull => 'S',
+            Self::Major => 'M',
+            Self::Junk => 'J',
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Self::SmallKey => "Small keys",
@@ -41,15 +65,7 @@ pub const GROUPS: [(&str, &str, &str); 3] = [
 ];
 
 pub fn part_id(group: &str, category: Category, accent: bool) -> String {
-    let reward = [
-        "small_key",
-        "boss_key",
-        "piece",
-        "heart",
-        "skull",
-        "major",
-        "junk",
-    ][category as usize];
+    let reward: &str = category.slug();
     format!(
         "container_{group}_{reward}_{}",
         if accent { "accent" } else { "body" }

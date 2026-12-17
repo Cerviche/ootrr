@@ -159,10 +159,6 @@ fn on_crossbeam(u: f32, v: f32) -> bool {
     })
 }
 
-fn code(style: Finish) -> char {
-    ['K', 'B', 'P', 'H', 'S', 'M', 'J'][style.category as usize]
-}
-
 fn value<'a>(node: &'a Node, key: &str) -> Res<&'a str> {
     node.get(key)
         .and_then(Node::as_str)
@@ -171,9 +167,9 @@ fn value<'a>(node: &'a Node, key: &str) -> Res<&'a str> {
 
 fn actor_name(source: &str, style: Finish) -> String {
     if source.starts_with(FLYING) {
-        source.replacen(FLYING, &format!("Enemy_Flyin{}Pot", code(style)), 1)
+        source.replacen(FLYING, &format!("Enemy_Flyin{}Pot", style.category.code()), 1)
     } else {
-        source.replacen("_A_", &format!("_{}_", code(style)), 1)
+        source.replacen("_A_", &format!("_{}_", style.category.code()), 1)
     }
 }
 
@@ -477,11 +473,11 @@ fn stage_variant(
     let project: String = if !painted {
         old_project.clone()
     } else if flying {
-        format!("Enemy_Flyin{}Pot", code(style))
+        format!("Enemy_Flyin{}Pot", style.category.code())
     } else if chest {
         let mut name: String = actor_name(&old_project, style);
         if old_project == "Obj_TBox_A" {
-            name = format!("Obj_TBox_{}", code(style));
+            name = format!("Obj_TBox_{}", style.category.code());
         }
         name
     } else {
@@ -685,11 +681,11 @@ fn variant_project(source: &str, id: char, style: Finish) -> Res<String> {
         .filter(|_| source.is_ascii())
         .map(|(stem, _)| stem)
         .ok_or_else(|| Error::Msg(format!("container texture: invalid model project {source:?}")))?;
-    Ok(format!("{stem}{}{id}", code(style)))
+    Ok(format!("{stem}{}{id}", style.category.code()))
 }
 
 fn stage_texture(rf: &mut Romfs, staged: &mut Staged, albedo: &str, style: Finish) -> Res<String> {
-    let name: String = albedo.replacen("_A_", &format!("_{}_", code(style)), 1);
+    let name: String = albedo.replacen("_A_", &format!("_{}_", style.category.code()), 1);
     let path: String = format!("Tex/{name}.bntx.zs");
     let source: String = format!("Tex/{albedo}.bntx.zs");
     if let Some((peer, _, _)) = staged.peers.get(&path) {
