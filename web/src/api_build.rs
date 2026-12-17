@@ -384,7 +384,7 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
         return Err(Fail::new(409, "An Archipelago mod is being built. Wait for it to finish, then build again."));
     }
     let mut p: Plan = plan(b)?;
-    let container_picks = p.cos.container_picks();
+    let container_picks: ootrr_core::colors::Picks = p.cos.container_picks();
     let target: String = pathsafe::text(&p.target);
     let n: usize = p.seed.placements.len();
     // A race seed always shows its hash, drawn with the Randomizer line.

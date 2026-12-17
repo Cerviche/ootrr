@@ -101,7 +101,7 @@ pub fn build(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
         return Err(Fail::new(409, "Another build is running. Wait for it to finish, then build again."));
     }
     let mut cos: Cosmetics = api_build::cosmetics(b)?;
-    let container_picks = cos.container_picks();
+    let container_picks: ootrr_core::colors::Picks = cos.container_picks();
     let title: bool = cos.title;
     let icon: bool = cos.icon;
     let target: String = pathsafe::text(&pl.target);

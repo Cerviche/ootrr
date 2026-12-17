@@ -1,10 +1,12 @@
 // The colors string: every part color, lock and re-roll choice of the Colors page in one short
 // line that can be shared and loaded again, like the settings string.
 //
-// After the tag it is base64url of: one header byte (bit 0 re-roll, bit 1 shades of one color,
-// order of PARTS (2 bits: 0 unset, 1 random, 2 a color; 1 bit: locked), then 3 bytes of red,
-// green and blue for each part that has a color. Parts after the last one set or locked are left
-// out.
+// After the tag is base64url of one header byte and a body. Header masks are 1 re-roll,
+// 2 shared color, 4 deflated body, 8 reserved (legacy container locks), and 16 relative locks.
+// The body starts with a one-byte part count, then 3 bits per part in order: 2 for the
+// pick (0 unset, 1 random, 2 RGB) and 1 for the lock. RGB picks take 3 bytes each after
+// the packed bits. Unset and unchanged slots at the end are omitted.
+// Container parts follow PARTS in the server's color_parts() order, which is part of the format.
 import { h, fill, notice, copy, toast } from "./dom.js";
 import { state, restore_colors, color_locked } from "./store.js";
 
@@ -27,7 +29,6 @@ const parts_order = () => [...PARTS, ...((state.info && state.info.color_parts) 
 const REROLL = 1;
 const SHARED = 2;
 const DEFLATED = 4;
-const CONTAINER_LOCKS = 8;
 const RELATIVE_LOCKS = 16;
 const HEX = /^#[0-9a-f]{6}$/;
 
@@ -139,7 +140,6 @@ export async function load(cos, text) {
     }
     if (pick) out[id] = pick;
     if (v & 4) locks[id] = !(head & RELATIVE_LOCKS && id.startsWith("container_"));
-    else if ((head & CONTAINER_LOCKS) && id.startsWith("container_")) locks[id] = false;
   }
   if (at !== body.length) throw new Error(DAMAGED);
   cos.parts = {};

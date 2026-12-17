@@ -184,39 +184,40 @@ pub fn repaint(b: &mut [u8], f: Map) -> Res<Count> {
     Ok(n)
 }
 
+/// Repaints ASTC atlas textures and leaves other texture formats untouched.
 pub fn atlas(b: &mut [u8], paint: impl Fn([u8; 3], f32, f32) -> [u8; 3]) -> Res<Count> {
     use crate::tex::swizzle;
-    let textures = bntx::parse(b)?;
-    let mips = bntx::mip_starts(b)?;
-    let tables = Tables::new();
-    let mut count = Count::default();
+    let textures: Vec<bntx::Tex> = bntx::parse(b)?;
+    let mips: Vec<Vec<usize>> = bntx::mip_starts(b)?;
+    let tables: Tables = Tables::new();
+    let mut count: Count = Count::default();
     for (texture, starts) in textures.iter().zip(mips) {
         let Some(Kind::Astc(cw, ch)) = surface::kind(texture.fmt) else {
-            return Err(Error::Format("atlas repaint requires ASTC"));
+            continue;
         };
-        let shape = Shape::new(cw, ch);
-        let srgb = texture.fmt & 0xff == 6;
-        let mut texels = [[0; 4]; MAX_TEXELS];
+        let shape: Shape = Shape::new(cw, ch);
+        let srgb: bool = texture.fmt & 0xff == 6;
+        let mut texels: [[u8; 4]; MAX_TEXELS] = [[0; 4]; MAX_TEXELS];
         for (mip, start) in starts.iter().copied().enumerate() {
-            let width = (texture.w >> mip).max(1);
-            let height = (texture.h >> mip).max(1);
-            let wb = width.div_ceil(cw);
-            let hb = height.div_ceil(ch);
-            let mut gobs = texture.gobs;
+            let width: usize = (texture.w >> mip).max(1);
+            let height: usize = (texture.h >> mip).max(1);
+            let wb: usize = width.div_ceil(cw);
+            let hb: usize = height.div_ceil(ch);
+            let mut gobs: usize = texture.gobs;
             while gobs > 1 && hb <= 4 * gobs {
                 gobs /= 2;
             }
-            let end = starts
+            let end: usize = starts
                 .get(mip + 1)
                 .copied()
                 .unwrap_or(texture.off + texture.size);
-            let data = b
+            let data: &mut [u8] = b
                 .get_mut(start..end)
                 .ok_or(Error::Format("atlas repaint: invalid mip bounds"))?;
             for by in 0..hb {
                 for bx in 0..wb {
-                    let address = swizzle::addr(bx, by, wb, gobs);
-                    let block = data
+                    let address: usize = swizzle::addr(bx, by, wb, gobs);
+                    let block: &mut [u8] = data
                         .get_mut(address..address + 16)
                         .ok_or(Error::Format("atlas repaint: block is outside mip"))?;
                     let mut original: [u8; 16] = [0; 16];
@@ -228,21 +229,21 @@ pub fn atlas(b: &mut [u8], paint: impl Fn([u8; 3], f32, f32) -> [u8; 3]) -> Res<
                     }
                     let u = |x: usize| ((bx * cw + x).min(width - 1) as f32 + 0.5) / width as f32;
                     let v = |y: usize| ((by * ch + y).min(height - 1) as f32 + 0.5) / height as f32;
-                    let mut changed = false;
+                    let mut changed: bool = false;
                     for (index, pixel) in texels[..cw * ch].iter_mut().enumerate() {
                         let original = [pixel[0], pixel[1], pixel[2]];
-                        let color = paint(original, u(index % cw), v(index / cw));
+                        let color: [u8; 3] = paint(original, u(index % cw), v(index / cw));
                         changed |= color != original;
                         pixel[..3].copy_from_slice(&color);
                     }
                     if !changed {
                         continue;
                     }
-                    let mut first = original;
+                    let mut first: [u8; 16] = original;
                     recolor_sized(&mut first, cw, ch, &tables, &|color| {
                         paint(color, u(cw / 2), v(ch / 2))
                     });
-                    let out = encode::encode(
+                    let out: [u8; 16] = encode::encode(
                         &texels[..cw * ch],
                         &original,
                         &first,
@@ -300,6 +301,22 @@ mod tests {
                 assert_eq!(q, [p[2], p[0], p[1], p[3]]);
             }
         }
+    }
+
+    #[test]
+    fn atlas_repaints_astc_blocks_and_leaves_other_formats_alone() {
+        let mut b: Vec<u8> = build(&[
+            Fake { name: "Atlas", fmt: bntx::ASTC_4X4_SRGB, w: 8, h: 4, layout: 0, comp: [2, 3, 4, 5], rgba: paint },
+            Fake { name: "Other", fmt: 0x1d01, w: 4, h: 4, layout: 0, comp: [2, 3, 4, 5], rgba: paint },
+        ]);
+        let ts: Vec<Tex> = bntx::parse(&b).unwrap();
+        let old: Vec<u8> = b.clone();
+        let count: Count = atlas(&mut b, |rgb, u, _| if u < 0.5 { [0, 0, 0] } else { rgb }).unwrap();
+        assert_eq!((count.blocks, count.changed, count.skipped), (2, 1, 0));
+        assert_eq!(&b[ts[1].off..], &old[ts[1].off..]);
+        let (image, _): (Img, usize) = bntx::decode(&b, &ts[0]).unwrap();
+        assert_eq!(image.at(0, 0), [0, 0, 0, 200]);
+        assert_eq!(image.at(4, 0), paint(1, 0));
     }
 
     #[test]

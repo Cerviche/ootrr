@@ -141,7 +141,8 @@ export function colour_editor() {
       },
     }));
     return h("div", { class: `crow${lk ? " lk" : ""}` }, sw,
-      h("div", { class: "cname" }, h("span", { title: p.tip }, p.label), text),
+      h("div", { class: "cname" }, h("span", null, p.label), text,
+        p.tip ? h("small", { class: "hint" }, p.tip) : null),
       h("div", { class: "cacts" },
         p.default_locked && lk ? null : ib("die", `Randomize ${g} ${p.label}`, () => roll_into([p], "random")),
         ib("reset", `Reset ${g} ${p.label}`, () => {
@@ -183,7 +184,8 @@ export function colour_editor() {
     const ps = groups.flatMap(([, x]) => x);
     const containers = ps.filter((p) => p.default_locked);
     const has_container_picks = containers.some((p) => cos.parts[p.id] || cos.locks[p.id] === false);
-    const n = ps.filter((p) => color_locked(cos, p)).length;
+    const ordinary = ps.filter((p) => !p.default_locked);
+    const n = ordinary.filter((p) => color_locked(cos, p)).length;
     const style = h("select", { "aria-label": "Colors drawn at each build", disabled: !cos.reroll },
       h("option", { value: "random" }, "A random color for each part"),
       h("option", { value: "shared" }, "Shades of one random color"));
@@ -208,9 +210,9 @@ export function colour_editor() {
         h("span", { class: "csp" }),
         h("span", { class: "hint" }, `${n} locked`),
         h("button", { type: "button", class: "btn", onclick: () => {
-          for (const p of ps) cos.locks[p.id] = n !== ps.length;
+          for (const p of ordinary) cos.locks[p.id] = n !== ordinary.length;
           changed();
-        } }, n === ps.length ? "Unlock all" : "Lock all"),
+        } }, n === ordinary.length ? "Unlock all" : "Lock all"),
         h("button", { type: "button", class: "btn", onclick: () => import_colors(cos, changed) }, "Import"),
         h("button", { type: "button", class: "btn", onclick: () => export_colors(cos) }, "Export")),
       containers.length ? h("div", { class: "cedbar" },

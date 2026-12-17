@@ -1052,9 +1052,9 @@ pub(super) fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod
         crate::difficulty::drops::cut_banc_hearts(&mut rf, &work, &mut rst, &skip)?;
     }
     if container_colors.keys().any(|id| crate::colors::containers::is_part(id)) {
-        let staged = crate::container_colors::stage(&mut rf, &work, &d, seed, &pot_ts, &size_ctx, &twins, container_colors)?;
+        let staged: crate::container_colors::Staged = crate::container_colors::stage(&mut rf, &work, &d, seed, &pot_ts, &size_ctx, &twins, container_colors)?;
         if staged.count != 0 {
-            let table = match rst.as_mut() {
+            let table: &mut Rst = match rst.as_mut() {
                 Some(table) => table,
                 None => rst.insert(rsizetable::load(&mut rf)?),
             };

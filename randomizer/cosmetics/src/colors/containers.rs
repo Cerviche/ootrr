@@ -21,6 +21,30 @@ impl Category {
         Self::Junk,
     ];
 
+    pub fn slug(self) -> &'static str {
+        match self {
+            Self::SmallKey => "small_key",
+            Self::BossKey => "boss_key",
+            Self::Piece => "piece",
+            Self::Heart => "heart",
+            Self::Skull => "skull",
+            Self::Major => "major",
+            Self::Junk => "junk",
+        }
+    }
+
+    pub fn code(self) -> char {
+        match self {
+            Self::SmallKey => 'K',
+            Self::BossKey => 'B',
+            Self::Piece => 'P',
+            Self::Heart => 'H',
+            Self::Skull => 'S',
+            Self::Major => 'M',
+            Self::Junk => 'J',
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Self::SmallKey => "Small keys",
@@ -41,15 +65,7 @@ pub const GROUPS: [(&str, &str, &str); 3] = [
 ];
 
 pub fn part_id(group: &str, category: Category, accent: bool) -> String {
-    let reward = [
-        "small_key",
-        "boss_key",
-        "piece",
-        "heart",
-        "skull",
-        "major",
-        "junk",
-    ][category as usize];
+    let reward: &str = category.slug();
     format!(
         "container_{group}_{reward}_{}",
         if accent { "accent" } else { "body" }
@@ -73,7 +89,7 @@ pub fn default_color(group: &str, category: Category, accent: bool) -> Option<[u
     const SILVER: [u8; 3] = [234, 243, 255];
     const RUBY: [u8; 3] = [217, 38, 59];
     const RED: [u8; 3] = [255, 57, 74];
-    let pair = match (group, category) {
+    let pair: [[u8; 3]; 2] = match (group, category) {
         (_, Category::Junk) => return None,
         ("crate" | "pot", Category::Skull) => [CHARCOAL, IVORY],
         ("crate", Category::SmallKey) => [IVORY, BLUE],
@@ -97,9 +113,32 @@ pub fn default_color(group: &str, category: Category, accent: bool) -> Option<[u
 pub fn roll(style: super::Colors, seed: &str, id: &str) -> [u8; 3] {
     use crate::rng::Rng;
     if style == super::Colors::Shared {
-        let base = super::roll(&mut Rng::from_text(&format!("{seed} colors shared")));
+        let base: [u8; 3] = super::roll(&mut Rng::from_text(&format!("{seed} colors shared")));
         super::shade_of(base, &mut Rng::from_text(&format!("{seed} colors shade {id}")))
     } else {
         super::part_roll(seed, id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn part_ids_are_unique_recognized_and_have_the_expected_defaults() {
+        let mut ids: BTreeSet<String> = BTreeSet::new();
+        for (group, _, _) in GROUPS {
+            for category in Category::ALL {
+                for accent in [false, true] {
+                    let id: String = part_id(group, category, accent);
+                    assert!(is_part(&id), "{id}");
+                    assert_eq!(default_color(group, category, accent).is_some(), category != Category::Junk, "{id}");
+                    assert!(ids.insert(id));
+                }
+            }
+        }
+        assert_eq!(ids.len(), 42);
+        assert!(!is_part("container_pot_major_trim"));
     }
 }
