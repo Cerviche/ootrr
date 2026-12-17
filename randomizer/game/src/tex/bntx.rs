@@ -87,7 +87,6 @@ pub fn parse(b: &[u8]) -> Res<Vec<Tex>> {
     Ok(out)
 }
 
-/// The recorded start offsets for every mip of each texture in parse order.
 pub fn mip_starts(b: &[u8]) -> Res<Vec<Vec<usize>>> {
     let textures = parse(b)?;
     let array = ptr_at(b, 0x28)?;

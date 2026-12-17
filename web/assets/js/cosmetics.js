@@ -60,15 +60,13 @@ function shown(id) {
   const v = state.cosmetic.parts[id];
   if (HEX.test(v || "")) return v;
   const up = follows(id);
-  return up ? shown(up) : (HEX.test(part(id)?.default_color || "") ? part(id).default_color : SWATCH[id] || "#808080");
+  return up ? shown(up) : (SWATCH[id] || "#808080");
 }
 
 function said(id) {
   const v = state.cosmetic.parts[id];
   if (HEX.test(v || "")) return v;
   if (v === "random") return "new color each build";
-  const fallback = part(id)?.default_color;
-  if (HEX.test(fallback || "")) return fallback;
   const up = follows(id);
   return up ? `same as ${(part(up) || {}).label || up}` : "original";
 }
@@ -105,7 +103,6 @@ export function colour_editor() {
     busy = true;
     try {
       const c = await rolled(style);
-      // Manual reward colors stay in the picker and out of both roll modes.
       for (const p of ps) if (c[p.id]) cos.parts[p.id] = c[p.id];
       if (ps.length > 1) cos.style = style;
       changed();
@@ -144,7 +141,7 @@ export function colour_editor() {
       },
     }));
     return h("div", { class: `crow${lk ? " lk" : ""}` }, sw,
-      h("div", { class: "cname" }, h("span", null, p.label), text),
+      h("div", { class: "cname" }, h("span", { title: p.tip }, p.label), text),
       h("div", { class: "cacts" },
         p.default_locked && lk ? null : ib("die", `Randomize ${g} ${p.label}`, () => roll_into([p], "random")),
         ib("reset", `Reset ${g} ${p.label}`, () => {
@@ -184,6 +181,8 @@ export function colour_editor() {
 
   const draw = () => {
     const ps = groups.flatMap(([, x]) => x);
+    const containers = ps.filter((p) => p.default_locked);
+    const has_container_picks = containers.some((p) => cos.parts[p.id] || cos.locks[p.id] === false);
     const n = ps.filter((p) => color_locked(cos, p)).length;
     const style = h("select", { "aria-label": "Colors drawn at each build", disabled: !cos.reroll },
       h("option", { value: "random" }, "A random color for each part"),
@@ -214,13 +213,33 @@ export function colour_editor() {
         } }, n === ps.length ? "Unlock all" : "Lock all"),
         h("button", { type: "button", class: "btn", onclick: () => import_colors(cos, changed) }, "Import"),
         h("button", { type: "button", class: "btn", onclick: () => export_colors(cos) }, "Export")),
+      containers.length ? h("div", { class: "cedbar" },
+        h("button", { type: "button", class: "btn", onclick: () => {
+          for (const p of containers) {
+            if (HEX.test(p.default_color || "")) {
+              cos.parts[p.id] = p.default_color;
+              cos.locks[p.id] = true;
+            } else {
+              delete cos.parts[p.id];
+              delete cos.locks[p.id];
+            }
+          }
+          changed();
+        } }, "Apply container palette"),
+        h("button", { type: "button", class: "btn", disabled: !has_container_picks, onclick: () => {
+          for (const p of containers) {
+            delete cos.parts[p.id];
+            delete cos.locks[p.id];
+          }
+          changed();
+        } }, "Clear container colors")) : null,
       h("div", { class: "cfolds" }, groups.map(fold)),
       h("div", { class: "cedbar" },
         h("label", { class: "chk", for: "f_reroll" }, re, h("span", null, "Re-roll unlocked parts on every build")),
         cos.reroll ? style : null),
       h("p", { class: "hint" }, cos.reroll
-        ? "Locked parts keep the color shown. Every other part gets a new color at each build."
-        : "The mod gets exactly the colors shown. Parts marked original keep the game's own color."));
+        ? "Unlocked parts get a new color at each build. Locked container parts without a pick use the normal look."
+        : "Parts marked original use the normal look. Apply the container palette or pick individual colors to customize containers."));
   };
   box.append(body);
   draw();

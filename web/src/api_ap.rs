@@ -132,7 +132,6 @@ pub fn build(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
             }
         }
         c.begin("Check the world with OOTRR's logic and build the mod");
-        // Apply the same manual palette to slot rewards during the seed build.
         let (mut built, s) = match ap_build::build_colored(&p, &romfs, &pl.load, &pl.name, pl.host, &container_picks) {
             Ok(x) => x,
             Err(e) => return fail(c, &e.to_string()),

@@ -123,11 +123,7 @@ impl Default for Cosmetics {
 }
 
 impl Cosmetics {
-    /// Resolve container rolls before scene staging. Other cosmetics are
-    /// applied later, after the reward-specific container assets have been built.
     pub fn container_picks(&mut self) -> colors::Picks {
-        // Share the generated seed with the later character-color pass, so
-        // “shades of one color” has the same base hue in both build phases.
         if self.seed.trim().is_empty() && self.parts.iter().any(|(id, pick)| {
             colors::containers::is_part(id) && *pick == colors::Pick::Random
         }) {
