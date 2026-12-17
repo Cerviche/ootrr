@@ -190,8 +190,10 @@ pub const REFUSED: &[(&str, &str)] = &[(
     "Zelda's Letter shares the child trade slot in the remake, so the Weird Egg or the next child trade item would take its place and the logic would lose it. Use Skip Zelda Meeting (skip_child_zelda) instead",
 )];
 
+pub const ZELDAS_LULLABY: (&str, &str, &str) = ("zeldas_lullaby", "Zeldas Lullaby", "IsGet.Item_Melody_ZeldaLullaby");
+
 pub const SONGS: &[(&str, &str, &str)] = &[
-    ("zeldas_lullaby", "Zeldas Lullaby", "IsGet.Item_Melody_ZeldaLullaby"),
+    ZELDAS_LULLABY,
     ("eponas_song", "Eponas Song", "IsGet.Item_Melody_EponaSong"),
     ("sarias_song", "Sarias Song", "IsGet.Item_Melody_SariaSong"),
     ("suns_song", "Suns Song", "IsGet.Item_Melody_SunSong"),
