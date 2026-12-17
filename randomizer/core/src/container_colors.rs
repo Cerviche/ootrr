@@ -485,11 +485,7 @@ fn stage_variant(
         }
         name
     } else {
-        variant_project(
-            &old_project,
-            source.as_bytes()[source.len() - 1] as char,
-            style,
-        )
+        variant_project(&old_project, model_number(source)?, style)?
     };
     let material: Option<(&str, &str)> = material_animation(&model_name);
     if let Some((anim, clip)) = material {
@@ -534,15 +530,7 @@ fn stage_variant(
         let old: String = value(&params.root, "ModelProjectName")?.to_string();
         let fmdb: String = value(&params.root, "FmdbName")?.to_string();
         let new_project: String = if flying {
-            let id = fmdb
-                .trim_end_matches("_fracture")
-                .as_bytes()
-                .last()
-                .copied()
-                .ok_or(Error::Format(
-                    "flying pot texture: no fracture model number",
-                ))?;
-            variant_project(&old, id as char, style)
+            variant_project(&old, model_number(fmdb.trim_end_matches("_fracture"))?, style)?
         } else {
             project.clone()
         };
@@ -685,8 +673,19 @@ fn stage_variant(
     Ok((project, new_model_name, material))
 }
 
-fn variant_project(source: &str, id: char, style: Finish) -> String {
-    format!("{}{}{id}", &source[..source.len() - 2], code(style))
+fn model_number(source: &str) -> Res<char> {
+    source.chars().next_back()
+        .filter(|id| source.is_ascii() && id.is_ascii_digit())
+        .ok_or_else(|| Error::Msg(format!("container texture: missing model number in {source:?}")))
+}
+
+fn variant_project(source: &str, id: char, style: Finish) -> Res<String> {
+    let stem: &str = source.len().checked_sub(2)
+        .and_then(|at| source.split_at_checked(at))
+        .filter(|_| source.is_ascii())
+        .map(|(stem, _)| stem)
+        .ok_or_else(|| Error::Msg(format!("container texture: invalid model project {source:?}")))?;
+    Ok(format!("{stem}{}{id}", code(style)))
 }
 
 fn stage_texture(rf: &mut Romfs, staged: &mut Staged, albedo: &str, style: Finish) -> Res<String> {
