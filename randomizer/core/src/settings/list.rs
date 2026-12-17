@@ -231,26 +231,26 @@ fn difficulty() -> Vec<Setting> {
             .tip("How much damage Link takes. God Mode prevents all damage and knockback. Stacks with Enemy Damage."),
         Setting::number(d::SPEED_NUM, d::SPEED, "difficulty", "Enemy Speed", d::NORMAL, d::SPEED_RANGE.0, d::SPEED_RANGE.1)
             .multiplier(d::SPEED_STEP, d::NORMAL)
-            .tip("How fast most enemies move and attack, from 0.75x to 2x. Bosses and minibosses keep their usual speed. Untested in game."),
+            .tip("How fast ordinary enemies move and attack, from 0.75x to 2x. Scripted actions can ignore this multiplier."),
         // Use the same multiplier metadata as ordinary enemies so all three groups share controls and steps.
-        Setting::number(d::MINIBOSS_HEALTH_NUM, d::MINIBOSS_HEALTH, "difficulty", "Miniboss health", d::NORMAL, d::HEALTH_RANGE.0, d::HEALTH_RANGE.1)
+        Setting::number(d::MINIBOSS_HEALTH_NUM, d::MINIBOSS_HEALTH, "difficulty", "Miniboss Health", d::NORMAL, d::HEALTH_RANGE.0, d::HEALTH_RANGE.1)
             .multiplier(d::STAT_STEP, d::NORMAL)
-            .min_label("Insta-kill")
-            .tip("Health for minibosses. Insta-kill sets scalable health to 1."),
-        Setting::number(d::MINIBOSS_DAMAGE_NUM, d::MINIBOSS_DAMAGE, "difficulty", "Miniboss damage", d::NORMAL, d::STAT_RANGE.0, d::STAT_RANGE.1)
+            .min_label("Insta-Kill")
+            .tip("Health for the game’s miniboss actors, including Dead Hand and Nabooru’s Iron Knuckle. Insta-Kill sets scalable health to 1."),
+        Setting::number(d::MINIBOSS_DAMAGE_NUM, d::MINIBOSS_DAMAGE, "difficulty", "Miniboss Damage", d::NORMAL, d::STAT_RANGE.0, d::STAT_RANGE.1)
             .multiplier(d::STAT_STEP, d::NORMAL)
-            .tip("Damage dealt by minibosses and their projectiles."),
-        Setting::number(d::MINIBOSS_SPEED_NUM, d::MINIBOSS_SPEED, "difficulty", "Miniboss speed", d::NORMAL, d::SPEED_RANGE.0, d::SPEED_RANGE.1)
+            .tip("Damage dealt by minibosses, including grabs and projectiles."),
+        Setting::number(d::MINIBOSS_SPEED_NUM, d::MINIBOSS_SPEED, "difficulty", "Miniboss Speed", d::NORMAL, d::SPEED_RANGE.0, d::SPEED_RANGE.1)
             .multiplier(d::SPEED_STEP, d::NORMAL)
             .tip("Experimental movement and attack speed for minibosses. Scripted actions can ignore this multiplier."),
-        Setting::number(d::BOSS_HEALTH_NUM, d::BOSS_HEALTH, "difficulty", "Boss health", d::NORMAL, d::HEALTH_RANGE.0, d::HEALTH_RANGE.1)
+        Setting::number(d::BOSS_HEALTH_NUM, d::BOSS_HEALTH, "difficulty", "Boss Health", d::NORMAL, d::HEALTH_RANGE.0, d::HEALTH_RANGE.1)
             .multiplier(d::STAT_STEP, d::NORMAL)
-            .min_label("Insta-kill")
-            .tip("Health for bosses. Insta-kill sets scalable health to 1."),
-        Setting::number(d::BOSS_DAMAGE_NUM, d::BOSS_DAMAGE, "difficulty", "Boss damage", d::NORMAL, d::STAT_RANGE.0, d::STAT_RANGE.1)
+            .min_label("Insta-Kill")
+            .tip("Health for bosses. Insta-Kill sets scalable health to 1."),
+        Setting::number(d::BOSS_DAMAGE_NUM, d::BOSS_DAMAGE, "difficulty", "Boss Damage", d::NORMAL, d::STAT_RANGE.0, d::STAT_RANGE.1)
             .multiplier(d::STAT_STEP, d::NORMAL)
-            .tip("Damage dealt by bosses and their projectiles."),
-        Setting::number(d::BOSS_SPEED_NUM, d::BOSS_SPEED, "difficulty", "Boss speed", d::NORMAL, d::SPEED_RANGE.0, d::SPEED_RANGE.1)
+            .tip("Damage dealt by bosses, including grabs and projectiles."),
+        Setting::number(d::BOSS_SPEED_NUM, d::BOSS_SPEED, "difficulty", "Boss Speed", d::NORMAL, d::SPEED_RANGE.0, d::SPEED_RANGE.1)
             .multiplier(d::SPEED_STEP, d::NORMAL)
             .tip("Experimental movement and attack speed for bosses. Scripted actions can ignore this multiplier."),
         Setting::toggle(d::REGEN_NUM, d::REGEN, "difficulty", "Enemy Health Regen", false)
