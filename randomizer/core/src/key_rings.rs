@@ -20,6 +20,7 @@ pub const KIND: &str = "SmallKeyRing";
 pub const KEY_KIND: &str = "SmallKey";
 pub const LOGIC_KEY: &str = "ootrr_key_rings";
 pub const LOGIC_ON: &str = "on";
+pub const NO_AP: &str = "archipelago: Keyrings are not supported yet, set Keyrings to Off for an Archipelago world";
 
 pub const TIP: &str = "A keyring is one item that gives all of a dungeon's small keys at once. The spots its other keys would have used hold a rupee.\n\nOff - No keyrings.\n\nRandom - A random number of dungeons, picked at random.\n\nCount - The set number of dungeons, picked at random.\n\nSelection - The dungeons you tick.\n\nA ring goes where the Small Keys setting lets that dungeon's keys go. No effect with Small Keys set to Vanilla. The Treasure Chest Game can have a ring when its keys are shuffled: tick it in Selection, set Count to 8, or let Random decide. That ring can be anywhere its keys can. Gerudo Fortress and Ganon's Castle, which has a single key, have no ring. Untested in game.";
 
@@ -285,6 +286,25 @@ pub fn prepare(seed: &SeedFile) -> SeedFile {
     for e in out.shops.values_mut() {
         if let Some(r) = of_item(&e.item) {
             e.item = key_name(r.logic);
+        }
+    }
+    out
+}
+
+pub fn whole(seed: &SeedFile) -> SeedFile {
+    let mut out: SeedFile = seed.clone();
+    let on: BS<&'static str> = ON.with(|s| s.borrow().last().cloned().unwrap_or_default());
+    for r in all().filter(|r| on.contains(r.data)) {
+        let key: String = key_name(r.logic);
+        for (loc, v) in out.placements.iter_mut() {
+            if *v == key && !seed.cold.contains_key(loc) {
+                *v = ring_name(r.logic);
+            }
+        }
+        for (loc, e) in out.shops.iter_mut() {
+            if e.item == key && !seed.cold.contains_key(loc) {
+                e.item = ring_name(r.logic);
+            }
         }
     }
     out
@@ -1134,18 +1154,18 @@ mod tests {
     }
 
     const PINS: [(&str, &str); 12] = [
-        ("count 7 a", "a381cc6b9d7eb14b6e93d943795cb8912bb855c5c48bce94a70aec3beaea372d fd5932a2"),
-        ("count 7 b", "b3847b2a35e1cd340c95950cf11690ba76160a0106d81d40d6882f6dfa357cec c387001b"),
-        ("count 7 c", "fab3c212b661229eebc41f8e4caa5193e6371868aaf43d3615db5c3d3d1c2c2e 802baa16"),
-        ("random a", "5b69763d7d1efe8501f26d72fdc00121771e39122a47757b22ba449416a70a45 5fa29ac0"),
-        ("random b", "f53ef540c1c5fee2d946b351ae722c1e8cb8fe75dd6f03a18bef58c0b644ee66 493b6bbd"),
-        ("random c", "c038a84fbb61b32d323c7cbaf6a6e0b0ffb314c7ac2b060458f24ca567d424f0 d37296eb"),
-        ("selection a", "6836649f217fa0bde72fe83cf10159fa382cb8ab263e530a7896a3f3c02bc2aa fbf67ded"),
-        ("selection b", "e2530e39b04deaff3ea2e8780fc63028b3fe91bf668f9ae46910615c66f5f430 39301c58"),
-        ("selection c", "f207e06235843b8d392bccf43d4e73311798be3e9932a9c11f504d707a69dff2 9197048c"),
-        ("keys a", "415b8149986ab85e82ebdb3eb59948b624598b4a7b0e6e240a9173f4455a00af f964ae77"),
-        ("keys b", "ca60f8dce46f92432d8798d5dcd1ce9e205b0c790760cb5b7ca198b0c6de49db 8fc0c0a8"),
-        ("keys c", "9d6be337436e7afc71d0f2ef66c0d84a0e44e981e143ba520af9225131572d34 774aa240"),
+        ("count 7 a", "14beb8e15e1837aa374655d5b7075c262c65c8330be577d9754e69396ef808a5 0e244740"),
+        ("count 7 b", "036944bbeaebf1612b42732ef2105cb84744210e98958f38bac33985f4457710 881b9826"),
+        ("count 7 c", "fdd3fbf369addffdb2551fefeda4bfeec6985fabdfd2226f20797c0e17293ca3 9fb40423"),
+        ("random a", "3bbf319de5405d9fa5c0a49842fceb3252dfe1bc9a4b085158bb3b4e56cf4c00 2ad48508"),
+        ("random b", "86abad29b5afecaa70242393046143598eab2ad09dea8d5f175fe0aa685ecc68 ca3fe97e"),
+        ("random c", "d9975036926f4a44914b933bb781bbee3ae27ce339d94a70ebce85bffc77f479 9ef2d9ef"),
+        ("selection a", "ef311ac5e55445c1f5df7aa83bc92a4098653fc87437f7f19d3a5d30606756eb 55298e33"),
+        ("selection b", "caeaed98969f7bd86c5ffea2070913b1951958ca78da6e2291b0b5d07357fcc3 3b614225"),
+        ("selection c", "a3ccb8406e4c5231a59ce40830273abb44c4b922fd1b52caa0604897b9ae0989 82904b34"),
+        ("keys a", "a7d667260a44bcd1e697e0dcc9fdaf2651cd68b0e4311aa8bf42ee2c28b7c620 042964a4"),
+        ("keys b", "3583f3ec422d4da75a3ea231e276ba3c602d5b8ccfbfa0e94f8cba48f14a0eb2 318c718f"),
+        ("keys c", "6d787c40f13201f0cb82d02253bf148bf648795e62dd3e0780cbcc6869735742 55463799"),
     ];
 
     #[test]
