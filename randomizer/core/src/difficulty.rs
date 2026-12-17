@@ -474,7 +474,8 @@ fn combat_stats(stem: &str, o: &Opts) -> CombatStats {
     const MINIBOSS_PREFIXES: &[&str] = &["Enemy_MiddleBoss_", "MiddleBoss", "Enemy_DeadHand"];
     const BOSS_PREFIXES: &[&str] = &[
         "Enemy_DungeonBoss_", "DungeonBoss", "Twinrova_Bullet_",
-        "KotakeKoume", "PhantomGanon_Bullet_",
+        "KotakeKoume", "Enemy_KotakeKoume",
+        "PhantomGanon_Bullet_", "Enemy_PhantomGanonHorse",
     ];
     if MINIBOSS_PREFIXES.iter().any(|prefix| stem.starts_with(*prefix)) {
         return o.miniboss_stats;
@@ -1297,6 +1298,9 @@ mod tests {
         let foe_m: &str = "BSA/MovementParam/Enemy_Stalfos.game__bsa__MovementParam.bgyml";
         let boss_m: &str = "BSA/MovementParam/Enemy_DungeonBoss_Gohma.game__bsa__MovementParam.bgyml";
         let mini_m: &str = "BSA/MovementParam/Enemy_MiddleBoss_DarkLink.game__bsa__MovementParam.bgyml";
+        for boss in ["Enemy_KotakeKoumeBattleManager", "Enemy_PhantomGanonHorse"] {
+            assert_eq!(combat_stats(boss, &Opts { speed: 200, ..Opts::default() }).speed, NORMAL);
+        }
         let twin_m: &str = "BSA/MovementParam/Enemy_KotakeKoumeBattleManager.game__bsa__MovementParam.bgyml";
         let boss_p: &str = "GameBalance/AttackInterval/Enemy_DungeonBoss_Ganon.game__gamebalance__AttackInterval.bgyml";
         let mini_p: &str = "GameBalance/AttackInterval/Enemy_MiddleBoss_DarkLink_Berserk.game__gamebalance__AttackInterval.bgyml";
