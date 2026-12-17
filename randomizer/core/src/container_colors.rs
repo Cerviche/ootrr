@@ -348,6 +348,9 @@ pub(crate) fn stage(
         staging::edit_staged(rf, &mut staged.outputs, &work, table, true, |raw| {
             let mut byml = Byml::parse(raw)?;
             for (source, actor, project, fmdb, is_twin, style, material) in &rows_to_clone {
+                if rows::find(&byml, actor).is_some() {
+                    return Err(Error::Msg(format!("container texture: actor {actor} already exists in {table}")));
+                }
                 let Some(mut row) = rows::find(&byml, source).cloned() else {
                     if table == rows::GAME_ACTOR_INFO {
                         continue;
@@ -405,6 +408,13 @@ fn styled_actor_name(source: &str, style: Finish, is_twin: bool) -> String {
     }
 }
 
+fn require_unused_asset(rf: &Romfs, path: &str) -> Res<()> {
+    if rf.has(path)? {
+        return Err(Error::Msg(format!("container texture: asset {path} already exists in RomFS")));
+    }
+    Ok(())
+}
+
 fn stage_variant(
     rf: &mut Romfs,
     staged: &mut Staged,
@@ -414,6 +424,11 @@ fn stage_variant(
     deaths: &[sarc::Entry],
 ) -> Res<(String, String, Option<(&'static str, &'static str)>)> {
     let pack = |name| format!("Pack/Actor/{name}.pack.zs");
+    let target: String = pack(actor);
+    require_unused_asset(rf, &target)?;
+    if staged.peers.contains_key(&target) {
+        return Err(Error::Msg(format!("container texture: actor pack {target} was generated twice")));
+    }
     let actor_param = |name| format!("Actor/{name}.engine__actor__ActorParam.bgyml");
     let original = actor_param(source);
     let raw = rf.read_zs(&pack(source))?;
@@ -584,7 +599,7 @@ fn stage_variant(
     entry.name = new_param;
     entry.data = bytes;
     let out = staging::rewrite(rf, &pack(source), |_| sarc::write(&files))?;
-    staged.clone_resource(out, pack(actor));
+    staged.clone_resource(out, target);
     if !painted {
         return Ok((project, new_model_name, None));
     }
@@ -677,8 +692,14 @@ fn variant_project(source: &str, id: char, style: Finish) -> String {
 fn stage_texture(rf: &mut Romfs, staged: &mut Staged, albedo: &str, style: Finish) -> Res<String> {
     let name = albedo.replacen("_A_", &format!("_{}_", code(style)), 1);
     let path = format!("Tex/{name}.bntx.zs");
-    if !staged.peers.contains_key(&path) {
-        let out = staging::rewrite(rf, &format!("Tex/{albedo}.bntx.zs"), |raw| {
+    let source: String = format!("Tex/{albedo}.bntx.zs");
+    if let Some((peer, _, _)) = staged.peers.get(&path) {
+        if peer != &source {
+            return Err(Error::Msg(format!("container texture: {peer} and {source} both generate {path}")));
+        }
+    } else {
+        require_unused_asset(rf, &path)?;
+        let out = staging::rewrite(rf, &source, |raw| {
             let mut bytes = raw.to_vec();
             if albedo.starts_with("Mt_Obj_TBox_") {
                 repaint::repaint(&mut bytes, &|pixel| style.chest(pixel))?;
@@ -770,9 +791,13 @@ mod tests {
     fn custom_container_assets_build_from_the_game() {
         let root = ootrr_game::test_romfs::path();
         if !root.join("Pack/ZsDic.pack.zs").is_file() {
+            eprintln!("Skipping container asset and collision checks. Set OOTRR_ROMFS to the extracted game folder.");
             return;
         }
         let mut rf = Romfs::open(&root).unwrap();
+        for path in ["Pack/Actor/Obj_Pot_A_01.pack.zs", "Tex/Rock_Pot_A_Alb.bntx.zs"] {
+            assert!(matches!(require_unused_asset(&rf, path), Err(Error::Msg(m)) if m.contains(path)));
+        }
         let mut staged = Staged::default();
         let finish = Finish {
             category: Category::Junk,
