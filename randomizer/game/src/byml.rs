@@ -180,7 +180,7 @@ impl<'a> Rd<'a> {
         match t {
             HASH_MAP if self.skip => Ok(Node::Null),
             HASH_MAP => {
-                if self.bytes(o, 1)?[0] != 0x20 {
+                if self.bytes(o, 1)?[0] != HASH_MAP {
                     return Err(Error::Format("byml: bad hash map"));
                 }
                 let n: usize = self.num(o + 1, 3)? as usize;
@@ -775,6 +775,49 @@ mod tests {
     fn duplicate_keys_are_rejected() {
         let a: Byml = Byml {
             root: Node::Map(vec![("a".into(), Node::I32(1)), ("a".into(), Node::I32(2))]),
+            version: 7,
+            big: false,
+        };
+        assert!(a.write().is_err());
+    }
+
+    #[test]
+    fn hash_map_round_trips_both_byte_orders() {
+        let sorted: Node = Node::Map(vec![
+            ("h".into(), Node::Hash(vec![
+                (0x0000_0010, Node::I32(-7)),
+                (0x1234_5678, s("val")),
+                (0xDEAD_BEEF, Node::U64(0x1122_3344_5566_7788)),
+                (0xFFFF_FFFE, Node::Arr(vec![Node::Bool(true), Node::Null])),
+            ])),
+            ("n".into(), Node::U32(9)),
+        ]);
+        let unsorted: Node = Node::Map(vec![
+            ("h".into(), Node::Hash(vec![
+                (0xDEAD_BEEF, Node::U64(0x1122_3344_5566_7788)),
+                (0x0000_0010, Node::I32(-7)),
+                (0xFFFF_FFFE, Node::Arr(vec![Node::Bool(true), Node::Null])),
+                (0x1234_5678, s("val")),
+            ])),
+            ("n".into(), Node::U32(9)),
+        ]);
+        for big in [false, true] {
+            let a: Byml = Byml { root: sorted.clone(), version: 7, big };
+            let b: Vec<u8> = a.write().unwrap();
+            assert_eq!(Byml::parse(&b).unwrap(), a);
+            assert_eq!(Byml::parse(&b).unwrap().write().unwrap(), b);
+            let u: Byml = Byml { root: unsorted.clone(), version: 7, big };
+            assert_eq!(u.write().unwrap(), b);
+            let v: Node = Byml::view(&b).unwrap();
+            assert_eq!(v.get("h"), Some(&Node::Null));
+            assert_eq!(v.get("n"), Some(&Node::U32(9)));
+        }
+    }
+
+    #[test]
+    fn duplicate_hash_keys_are_rejected() {
+        let a: Byml = Byml {
+            root: Node::Hash(vec![(42, Node::I32(1)), (42, Node::I32(2))]),
             version: 7,
             big: false,
         };

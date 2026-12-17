@@ -150,7 +150,6 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     } else {
         s.add_helpers(&crate::slice::soul_rules::text(&helpers, souls)?)?;
     }
-    crate::ageless::logic::apply(&mut s, over)?;
     if crate::pot_slice::strict::wanted(over) {
         let mut base: Spec = s.clone();
         base.regions.extend(unique(files.clone()));

@@ -179,22 +179,26 @@ pub fn grow_packed(rf: &mut Romfs, t: &mut Rst, o: &Out) -> Res<usize> {
                 n += 1;
             }
         } else if t.get(&e.name).is_none() {
-            let sz: u32 = match crate::pickup_pack::sizes::file_size(t, &peers, &e.name, e.data.len()) {
-                Ok(v) => v,
-                Err(_) if e.name.ends_with(".ainb") => {
-                    let over: u64 = peers
-                        .iter()
-                        .filter(|p| p.0.ends_with(".ainb"))
-                        .filter_map(|p| t.get(&p.0).map(|s| (s as u64).saturating_sub(p.1 as u64)))
-                        .max()
-                        .ok_or_else(|| crate::error::Error::Msg(format!("no shipped ainb in {} to learn size from", o.path)))?;
-                    u32::try_from(rsizetable::align(e.data.len() as u64 + over) + crate::pickup_pack::sizes::FILE_MARGIN)
-                        .map_err(|_| crate::error::Error::Format("file size does not fit in 32 bits"))?
-                }
-                Err(err) => return Err(err),
+            let sz: Option<u32> = match crate::pickup_pack::sizes::file_size(t, &peers, &e.name, e.data.len()) {
+                Ok(v) => Some(v),
+                Err(_) if e.name.ends_with(".ainb") => match peers
+                    .iter()
+                    .filter(|p| p.0.ends_with(".ainb"))
+                    .filter_map(|p| t.get(&p.0).map(|s| (s as u64).saturating_sub(p.1 as u64)))
+                    .max()
+                {
+                    Some(over) => Some(
+                        u32::try_from(rsizetable::align(e.data.len() as u64 + over) + crate::pickup_pack::sizes::FILE_MARGIN)
+                            .map_err(|_| crate::error::Error::Format("file size does not fit in 32 bits"))?,
+                    ),
+                    None => None,
+                },
+                Err(_) => None,
             };
-            t.set_size(&e.name, sz)?;
-            n += 1;
+            if let Some(sz) = sz {
+                t.set_size(&e.name, sz)?;
+                n += 1;
+            }
         }
     }
     Ok(n)

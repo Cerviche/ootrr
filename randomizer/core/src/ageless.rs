@@ -1,6 +1,7 @@
 pub mod anim;
 pub mod equip;
-pub mod logic;
+#[cfg(test)]
+mod logic;
 pub mod player;
 pub mod pouch;
 pub mod utility;
@@ -34,7 +35,6 @@ pub const GIANTS_KNIFE_NUM: u16 = 632;
 pub const BIGGORON_SWORD_NUM: u16 = 633;
 pub const DEKU_SHIELD_NUM: u16 = 634;
 pub const HYLIAN_SHIELD_NUM: u16 = 635;
-pub const MIRROR_SHIELD_NUM: u16 = 636;
 pub const STICKS_NUM: u16 = 641;
 pub const BOOMERANG_NUM: u16 = 642;
 pub const HAMMER_NUM: u16 = 643;
@@ -167,8 +167,8 @@ pub fn settings() -> Vec<Setting> {
             .tip("Child Link can equip and use Biggoron's Sword. Untested in game."),
         Setting::toggle(DEKU_SHIELD_NUM, DEKU_SHIELD, "world", "Ageless Deku Shield", false)
             .tip("Adult Link can equip and use the Deku Shield. Untested in game."),
-        Setting::toggle(HYLIAN_SHIELD_NUM, HYLIAN_SHIELD, "world", "Child holds Hylian Shield like Adult", false)
-            .tip("Child Link holds the Hylian Shield upright on his arm like Adult Link instead of crouching under it. Untested in game."),
+        Setting::toggle(HYLIAN_SHIELD_NUM, HYLIAN_SHIELD, "world", "Ageless Hylian Shield", false)
+            .tip("Child Link holds the Hylian Shield upright on his arm like Adult Link instead of crouching under it, and logic counts Child Link as shielded with it. Untested in game."),
         Setting::toggle(STICKS_NUM, STICKS, "world", "Ageless Sticks", false)
             .tip("Adult Link can equip and use Deku Sticks. Untested in game."),
         Setting::toggle(BOOMERANG_NUM, BOOMERANG, "world", "Ageless Boomerang", false)
@@ -268,7 +268,7 @@ mod tests {
         s.set(crate::sot_swap::SETTING, crate::settings::Value::Bool(true)).unwrap();
         s.set(crate::master_sword::SETTING, crate::settings::Value::Bool(true)).unwrap();
         let g: crate::slice::Generated = crate::slice::generate::generate_data(&d, &s, "ageless-all", &crate::slice::GenOpts::default()).unwrap();
-        let load: std::path::PathBuf = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/ageless_test_mods");
+        let load: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr-ageless-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&load);
         let built: crate::slice::edit::Built = crate::slice::edit::build(&g.seed_file, P::new(&root), &load, "ageless-all").unwrap();
         let out: std::path::PathBuf = built.root.join("romfs");
@@ -306,5 +306,6 @@ mod tests {
             let budget: usize = rst.get(f).unwrap() as usize;
             assert!(budget >= raw.len() + clips * 1400, "{f}: budget={budget} raw={} clips={clips}", raw.len());
         }
+        let _ = std::fs::remove_dir_all(&load);
     }
 }
