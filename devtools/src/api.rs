@@ -24,6 +24,13 @@ use crate::names::Names;
 use crate::page;
 use crate::place;
 use crate::mat::V3;
+use crate::romfs_tree::changes::{ChangeSet, Scan, State};
+use crate::romfs_tree::details::{self, Facts as Known};
+use crate::romfs_tree::diff as romfs_diff;
+use crate::romfs_tree::layout::Layout;
+use crate::romfs_tree::search::search;
+use crate::romfs_tree::tree::{Index as TreeIndex, Look, Page, children};
+use std::collections::BTreeMap as BM;
 use crate::seeds;
 use crate::spots;
 use crate::warp::{self, Finder, Row, Warps};
@@ -53,6 +60,8 @@ struct Shown {
     lib: Library,
     flags: Option<crate::flags::FlagIndex>,
     groups: Option<(String, Option<usize>, Arc<Groups>)>,
+    tree: Option<TreeIndex>,
+    facts: Known,
 }
 
 #[derive(Default, Clone)]
@@ -66,6 +75,9 @@ pub struct Api {
     names: Mutex<Option<Arc<Names>>>,
     data: OnceLock<Data>,
     words: OnceLock<Words>,
+    layout: OnceLock<Result<Layout, String>>,
+    kinds: OnceLock<BM<String, String>>,
+    changes: Scan,
     shown: Mutex<Option<Shown>>,
     live: OnceLock<Mutex<Live>>,
     why: Mutex<String>,
@@ -183,7 +195,7 @@ fn is_longshot_post(path: &str) -> bool {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), editing: Mutex::new(()), export_to: None, page_dir: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), score_port: None }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), layout: OnceLock::new(), kinds: OnceLock::new(), changes: Scan::default(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), flag_watch: Watcher::default(), control_pid: Mutex::new(None), placing: Mutex::new(()), recoloring: Mutex::new(()), editing: Mutex::new(()), export_to: None, page_dir: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None), score_port: None }
     }
 
     pub fn with_score_port(mut self, port: Option<u16>) -> Api {
@@ -998,6 +1010,85 @@ impl Api {
         once(&self.words, crate::need::words)
     }
 
+    fn layout(&self) -> Result<&Layout, &str> {
+        self.layout
+            .get_or_init(|| match self.longshot_mod.as_deref().map(|m| m.join("data").join("romfs-layout.json")).filter(|f| f.exists()) {
+                Some(f) => Layout::load(&f).map_err(|e| e.to_string()),
+                None => Layout::builtin().map_err(|e| e.to_string()),
+            })
+            .as_ref()
+            .map_err(String::as_str)
+    }
+
+    fn kinds(&self) -> &BM<String, String> {
+        self.kinds.get_or_init(|| self.enemy_repo_root().and_then(|r| crate::enemies::names(&r).ok()).unwrap_or_default())
+    }
+
+    fn romfs_tree(&self, r: &Req, f: impl FnOnce(&mut Files, &mut TreeIndex, &Look) -> Res<Option<Json>>) -> Hr<Option<Json>> {
+        let state: Option<State> = self.first_mod(r)?.map(|i| self.changes.state(i));
+        let set: Option<Arc<ChangeSet>> = match &state {
+            Some(State::Ready(c)) => Some(Arc::clone(c)),
+            _ => None,
+        };
+        let look: Look = Look { layout: self.layout().ok(), kinds: self.kinds(), changes: set.as_deref(), only: r.param("changed") == Some("1") };
+        let j: Option<Json> = self.with(|s| {
+            let ix: &mut TreeIndex = TreeIndex::kept(&mut s.tree, &s.lib.fs, &look)?;
+            f(&mut s.lib.fs, ix, &look)
+        })?;
+        let error: Json = match &state {
+            Some(State::Failed(e)) => e.as_str().into(),
+            _ => Json::Null,
+        };
+        Ok(j.map(|j| j.with("counting", matches!(state, Some(State::Counting)).into()).with("changes_error", error)))
+    }
+
+    fn romfs_file(&self, r: &Req) -> Hr<Json> {
+        let path: &str = r.param("path").unwrap_or("");
+        let i: Option<usize> = self.first_mod(r)?;
+        let look: Look = Look { layout: self.layout().ok(), kinds: self.kinds(), changes: None, only: false };
+        let tables: Option<(Option<PB>, Option<PB>)> = details::wants_groups(path).then(|| (self.tables_data_dir(), self.goal_rules_dir()));
+        let d: Option<Option<Json>> = self.with(|s| {
+            let m: Option<mods::Mod> = match i {
+                Some(i) => match s.lib.mods.get(i) {
+                    Some(m) => Some(m.clone()),
+                    None => return Ok(None),
+                },
+                None => None,
+            };
+            if let Some((data_d, goal_d)) = &tables
+                && s.facts.groups.is_none()
+            {
+                s.facts.groups = Some(details::logic_maps(&crate::tables::summary_with_goal(&mut s.lib, data_d.as_deref(), goal_d.as_deref())?));
+            }
+            s.facts.load(&mut s.lib.fs)?;
+            let ix: &mut TreeIndex = TreeIndex::kept(&mut s.tree, &s.lib.fs, &look)?;
+            Ok(Some(details::of(&mut s.lib.fs, ix, &look, &s.facts, m.as_ref(), path)?))
+        })?;
+        let gone: String = match i {
+            Some(i) => format!("neither the game nor mod {i} has {path}"),
+            None => format!("the game has no file or folder {path}"),
+        };
+        d.ok_or_else(|| Fail::new(404, &format!("no loaded mod {}", i.unwrap_or(0))))?.ok_or_else(|| Fail::new(404, &gone))
+    }
+
+    fn romfs_diff(&self, r: &Req) -> Hr<Json> {
+        let path: &str = r.param("path").unwrap_or("");
+        let i: usize = self.first_mod(r)?.ok_or_else(|| Fail::bad("a diff needs a loaded mod"))?;
+        let look: Look = Look { layout: self.layout().ok(), kinds: self.kinds(), changes: None, only: false };
+        let d: Option<Option<Json>> = self.with(|s| match s.lib.mods.get(i).cloned() {
+            Some(m) => Ok(Some(romfs_diff::of(&mut s.lib.fs, &m, &look, &s.facts, path, i)?)),
+            None => Ok(None),
+        })?;
+        d.ok_or_else(|| Fail::new(404, &format!("no loaded mod {i}")))?.ok_or_else(|| Fail::new(404, &format!("neither the game nor mod {i} has {path}")))
+    }
+
+    fn romfs_list(&self, r: &Req) -> Hr<Json> {
+        let from: usize = r.param("from").map_or(Ok(0), str::parse).map_err(|_| Fail::bad("from is not a number"))?;
+        let path: &str = r.param("path").unwrap_or("");
+        let page: Option<Json> = self.romfs_tree(r, |fs, ix, look| Ok(children(fs, ix, look, path, from)?.as_ref().map(Page::json)))?;
+        page.ok_or_else(|| Fail::new(404, &format!("the game and mod have no folder or archive {path}")))
+    }
+
     fn live(&self) -> Res<MutexGuard<'_, Live>> {
         Ok(lock(once(&self.live, || Ok(Mutex::new(Live::new()?)))?))
     }
@@ -1005,10 +1096,12 @@ impl Api {
     pub fn open(&self, game: &P, update: Option<&P>, folders: &[PB]) -> Res<usize> {
         let mut slot: MutexGuard<Option<Shown>> = lock(&self.shown);
         let found: Vec<mods::Mod> = mods::all(folders)?;
-        let lib: Library = Library::open(Files::open(game, update)?, found)?;
+        let lib: Library = Library::open(Files::open(game, update)?, found.clone())?;
+        let (g, u): (PB, Option<PB>) = (game.to_path_buf(), update.map(P::to_path_buf));
+        self.changes.start(move || Files::open(&g, u.as_deref()), found);
         let name: String = game.file_name().and_then(|n| n.to_str()).unwrap_or("game").to_string();
         let n: usize = lib.defs.len();
-        *slot = Some(Shown { name, game: update.is_none().then(|| game.to_path_buf()), lib, flags: None, groups: None });
+        *slot = Some(Shown { name, game: update.is_none().then(|| game.to_path_buf()), lib, flags: None, groups: None, tree: None, facts: Known::default() });
         *lock(&self.gs_index) = None;
         *lock(&self.paths) = OpenPaths {
             game: game.to_string_lossy().into_owned(),
@@ -1135,6 +1228,14 @@ impl Api {
                 let kind: &str = p("kind")?;
                 Answer::json(&self.with(|s| crate::graph::pack_one(&mut s.lib, kind))?)
             }
+            "/api/romfs/layout" => Answer::json(&match self.layout() {
+                Ok(l) => l.json.clone(),
+                Err(e) => Json::obj().with("error", e.into()),
+            }),
+            "/api/romfs/list" => Answer::json(&self.romfs_list(r)?),
+            "/api/romfs/file" => Answer::json(&self.romfs_file(r)?),
+            "/api/romfs/diff" => Answer::json(&self.romfs_diff(r)?),
+            "/api/romfs/search" => Answer::json(&self.romfs_tree(r, |_, ix, look| Ok(Some(search(ix, look, r.param("q").unwrap_or("")).json())))?.unwrap_or_else(Json::obj)),
             "/api/graph/check-actor" => {
                 let kind: &str = p("kind")?;
                 let mi: Option<usize> = match r.param("mod") {
@@ -3023,6 +3124,8 @@ mod tests {
             },
             flags: None,
             groups: None,
+            tree: None,
+            facts: Known::default(),
         });
         let u1: Answer = api.answer(&no_game);
         assert_eq!(u1.status, 200);
@@ -3243,5 +3346,232 @@ mod tests {
         assert_eq!(ground_map(&defs, "KokiriForest").as_deref(), Some("KokiriForest_Child"));
         assert_eq!(ground_map(&defs, "FireTemple"), None);
         assert_eq!(ground_map(&[], "HyruleField"), None);
+    }
+
+    #[test]
+    fn feat_romfs_layout_route_answers_the_file_or_its_error_never_a_failure() {
+        let body = |a: &Api| -> Json {
+            let r: Answer = a.answer(&rq("GET", "/api/romfs/layout", &[], ""));
+            assert_eq!(r.status, 200);
+            ootrr_core::json::parse(&String::from_utf8_lossy(&r.body)).unwrap()
+        };
+        let builtin: Json = body(&Api::new(false, false));
+        assert!(builtin.get("rows").and_then(Json::as_arr).is_some_and(|r| !r.is_empty()), "{builtin:?}");
+        assert!(builtin.get("error").is_none());
+        let mk: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-layout-{}", std::process::id()));
+        std::fs::create_dir_all(mk.join("data")).unwrap();
+        let f: PB = mk.join("data").join("romfs-layout.json");
+        std::fs::write(&f, "{bad").unwrap();
+        let e: Json = body(&Api::new(false, false).with_longshot_mod(Some(mk.clone())));
+        assert!(e.get("error").and_then(Json::as_str).unwrap().contains("romfs-layout.json: json:"), "{e:?}");
+        std::fs::write(&f, r#"{"name_rules":{"default":"d"},"viewer_keys":{},"rows":[{"path":"","description":"root","name":"default","count":0}]}"#).unwrap();
+        let ok: Json = body(&Api::new(false, false).with_longshot_mod(Some(mk.clone())));
+        assert_eq!(ok.get("rows").and_then(Json::as_arr).map(|r| r.len()), Some(1));
+        assert!(ok.get("error").is_none());
+        let _ = std::fs::remove_dir_all(&mk);
+    }
+
+    #[test]
+    fn feat_romfs_list_and_search_mark_a_mod_s_changes_once_counted() {
+        let (d, fs, m): (PB, Files, mods::Mod) = crate::romfs_tree::changes::tests::fixture("api");
+        let api: Api = Api::new(false, false);
+        let lib: Library = Library { fs, defs: Vec::new(), mods: vec![m.clone()], actors: crate::actors::Actors::default() };
+        *lock(&api.shown) = Some(Shown { name: "test".into(), game: Some(d.join("g")), lib, flags: None, groups: None, tree: None, facts: Known::default() });
+        let (tx, rx): (std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>) = std::sync::mpsc::channel();
+        let g: PB = d.join("g");
+        api.changes.start(
+            move || {
+                rx.recv().unwrap();
+                Ok(crate::files::tests::folder(&g))
+            },
+            vec![m],
+        );
+        let ask = |route: &str, q: &[(&str, &str)]| -> Json {
+            let mut r: Req = rq("GET", route, &[], "");
+            r.query = q.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+            let a: Answer = api.answer(&r);
+            assert_eq!(a.status, 200);
+            ootrr_core::json::parse(&String::from_utf8(a.body).unwrap()).unwrap()
+        };
+        let col = |j: &Json, list: &str, key: &str| -> Vec<String> { j.get(list).and_then(Json::as_arr).unwrap().iter().filter_map(|n| n.get(key).and_then(Json::as_str).map(str::to_string)).collect() };
+        let early: Json = ask("/api/romfs/list", &[("changed", "1")]);
+        assert_eq!((early.get("counting"), col(&early, "nodes", "path")), (Some(&Json::Bool(true)), vec!["Banc".to_string(), "Pack".into(), "Tex".into()]));
+        tx.send(()).unwrap();
+        assert!(crate::romfs_tree::changes::tests::settled(&api.changes));
+        let root: Json = ask("/api/romfs/list", &[("changed", "1")]);
+        assert_eq!((root.get("counting"), col(&root, "nodes", "path")), (Some(&Json::Bool(false)), vec!["Banc".to_string(), "New".into(), "Pack".into()]));
+        let new: Json = ask("/api/romfs/list", &[("path", "New"), ("mod", "0")]);
+        assert_eq!(col(&new, "nodes", "change"), ["added"]);
+        let game: Json = ask("/api/romfs/list", &[("mod", "none"), ("changed", "1")]);
+        assert_eq!((game.get("counting"), col(&game, "nodes", "path")), (Some(&Json::Bool(false)), vec!["Banc".to_string(), "Pack".into(), "Tex".into()]));
+        assert_eq!(col(&game, "nodes", "change"), ["none", "none", "none"]);
+        let found: Json = ask("/api/romfs/search", &[("q", "n.bin"), ("mod", "0")]);
+        assert_eq!((col(&found, "hits", "path"), col(&found, "hits", "change")), (vec!["New/n.bin".to_string()], vec!["added".to_string()]));
+        assert_eq!(col(&ask("/api/romfs/search", &[("q", "n.bin"), ("mod", "none")]), "hits", "path"), Vec::<String>::new());
+        let bad: Json = ask("/api/romfs/list", &[("mod", "3")]);
+        assert_eq!(bad.get("changes_error").and_then(Json::as_str), Some("no loaded mod 3"));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn feat_romfs_diff_route_answers_a_mod_file_s_diff_and_refuses_without_a_mod() {
+        let (d, fs, m): (PB, Files, mods::Mod) = crate::romfs_tree::changes::tests::fixture("api-diff");
+        let api: Api = Api::new(false, false);
+        let lib: Library = Library { fs, defs: Vec::new(), mods: vec![m], actors: crate::actors::Actors::default() };
+        *lock(&api.shown) = Some(Shown { name: "test".into(), game: Some(d.join("g")), lib, flags: None, groups: None, tree: None, facts: Known::default() });
+        let ask = |q: &[(&str, &str)]| -> Answer {
+            let mut r: Req = rq("GET", "/api/romfs/diff", &[], "");
+            r.query = q.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+            api.answer(&r)
+        };
+        let a: Answer = ask(&[("path", "Banc/Graveyard/a.bcett.byml.zs")]);
+        assert_eq!(a.status, 200);
+        let j: Json = ootrr_core::json::parse(&String::from_utf8(a.body).unwrap()).unwrap();
+        let k: &Json = &j.get("diff").and_then(|x| x.get("keys")).and_then(Json::as_arr).unwrap()[0];
+        assert_eq!((j.get("change").and_then(Json::as_str), k.get("key").and_then(Json::as_str), k.get("mod").and_then(Json::as_i64)), (Some("changed"), Some("Life"), Some(2)));
+        assert_eq!(ask(&[("path", "Nope/x.bin"), ("mod", "0")]).status, 404);
+        assert_eq!(ask(&[("path", "New/n.bin"), ("mod", "1")]).status, 404);
+        assert_eq!(ask(&[("path", "New/n.bin"), ("mod", "none")]).status, 400);
+        assert_eq!(ask(&[("path", "../x"), ("mod", "0")]).status, 422);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn bug_romfs_file_route_answers_404_for_files_members_and_folders_the_mod_adds() {
+        let (d, fs, m): (PB, Files, mods::Mod) = crate::romfs_tree::changes::tests::fixture("api-file");
+        let api: Api = Api::new(false, false);
+        let lib: Library = Library { fs, defs: Vec::new(), mods: vec![m], actors: crate::actors::Actors::default() };
+        *lock(&api.shown) = Some(Shown { name: "test".into(), game: Some(d.join("g")), lib, flags: None, groups: None, tree: None, facts: Known::default() });
+        let ask = |path: &str, i: &str| -> (u16, Json) {
+            let mut r: Req = rq("GET", "/api/romfs/file", &[], "");
+            r.query = vec![("path".to_string(), path.to_string()), ("mod".to_string(), i.to_string())];
+            let a: Answer = api.answer(&r);
+            (a.status, ootrr_core::json::parse(&String::from_utf8(a.body).unwrap()).unwrap())
+        };
+        let facts = |path: &str, i: &str| -> (u16, Option<String>, Option<String>, Option<i64>) {
+            let (st, j): (u16, Json) = ask(path, i);
+            let s = |k: &str| j.get(k).and_then(Json::as_str).map(str::to_string);
+            (st, s("kind"), s("real_name"), j.get("size").and_then(Json::as_i64))
+        };
+        assert_eq!(facts("New/n.bin", "0"), (200, Some("file".into()), Some("n.bin".into()), Some(3)));
+        assert_eq!(facts("New", "0"), (200, Some("folder".into()), Some("New".into()), None));
+        assert_eq!(facts("Pack/Actor/C.pack.zs", "0").1.as_deref(), Some("archive"));
+        assert_eq!(facts("Pack/Actor/C.pack.zs/AI/c.ainb", "0"), (200, Some("member".into()), Some("c.ainb".into()), Some(1)));
+        assert_eq!(ask("Pack/Actor/C.pack.zs/AI/c.ainb", "0").1.get("viewers"), Some(&Json::strs(["#tab=romfs&sub=graph&g=ai:C:AI/c.ainb"])));
+        assert_eq!(facts("Pack/Actor/C.pack.zs/AI", "0").1.as_deref(), Some("folder"));
+        assert_eq!(facts("Pack/Actor/A.pack.zs/Component/c.bgyml", "0"), (200, Some("member".into()), Some("c.bgyml".into()), Some(1)));
+        let life = |i: &str| ask("Banc/Graveyard/a.bcett.byml.zs", i).1.get("preview").and_then(|p| p.get("root")).and_then(|r| r.get("Life")).and_then(Json::as_i64);
+        assert_eq!((life("0"), life("none")), (Some(2), Some(1)));
+        assert_eq!(facts("New/n.bin", "none").0, 404);
+        let none: (u16, Json) = ask("New/n.bin", "1");
+        assert_eq!((none.0, none.1.get("error").and_then(Json::as_str)), (404, Some("no loaded mod 1")));
+        assert_eq!(ask("Nope/x.bin", "0").1.get("error").and_then(Json::as_str), Some("neither the game nor mod 0 has Nope/x.bin"));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn feat_an_opened_game_and_mod_give_size_table_entries_enemy_names_map_groups_and_counted_changes() {
+        use ootrr_core::byml::{Byml, Node};
+        use ootrr_core::rsizetable::{Rst, TABLE_PATH, hash};
+        use ootrr_core::{sarc, zs};
+        let d: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-open-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let put = |rel: &str, b: &[u8]| {
+            std::fs::create_dir_all(d.join(rel).parent().unwrap()).unwrap();
+            std::fs::write(d.join(rel), b).unwrap();
+        };
+        let z = |b: &[u8]| zs::compress_raw(b, None).unwrap();
+        put("g/Pack/ZsDic.pack.zs", &z(&sarc::write(&Vec::<sarc::Entry>::new()).unwrap()));
+        put("g/Phive/StaticCompoundBody/Grave/Grave.Nin_Ounce_NVN2.bphsc.zs", b"x");
+        let group: Node = Node::Map(vec![("Hash".into(), Node::U64(5)), ("Logic".into(), Node::Str("Logic/Room_Gate_1.logic.root.ainb".into())), ("References".into(), Node::Arr(Vec::new()))]);
+        let banc: Byml = Byml { root: Node::Map(vec![("Actors".into(), Node::Arr(Vec::new())), ("AiGroups".into(), Node::Arr(vec![group]))]), version: 7, big: false };
+        put("g/Banc/Grave/Grave_Static.bcett.byml.zs", &z(&banc.write().unwrap()));
+        put("g/Logic/Room_Gate_1.logic.root.ainb", b"AIB");
+        put("g/Pack/Actor/Enemy_Tektite_Red.pack.zs", &z(&sarc::write(&[sarc::Entry { name: "AI/t.ainb".into(), data: vec![1] }]).unwrap()));
+        let rst: Rst = Rst { version: 1, name_len: 160, crc: vec![(hash("Pack/Actor/Enemy_Tektite_Red.pack"), 4096)], names: Vec::new() };
+        put(&format!("g/{TABLE_PATH}"), &z(&rst.write().unwrap()));
+        put("m/romfs/New/n.bin", b"new");
+        put("mk/data/enemy_placements.json", b"[]");
+        put("mk/data/enemy_kinds.json", br#"{"Enemy_Tektite_Red": {"name": "Red Tektite"}}"#);
+        put("mk/data/romfs-layout.json", br#"{"name_rules":{"default":"d","actor":"a"},"viewer_keys":{},"rows":[{"path":"Pack/Actor","description":"actors","name":"actor","count":1}]}"#);
+        let api: Api = Api::new(false, false).with_longshot_mod(Some(d.join("mk")));
+        api.open(&d.join("g"), None, &[d.join("m")]).unwrap();
+        assert!(crate::romfs_tree::changes::tests::settled(&api.changes));
+        let ask = |route: &str, q: &[(&str, &str)]| -> Json {
+            let mut r: Req = rq("GET", route, &[], "");
+            r.query = q.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+            let a: Answer = api.answer(&r);
+            let j: Json = ootrr_core::json::parse(&String::from_utf8(a.body).unwrap()).unwrap();
+            assert_eq!(a.status, 200, "{j}");
+            j
+        };
+        let root: Json = ask("/api/romfs/list", &[("changed", "1")]);
+        let nodes: Vec<(Option<&str>, Option<i64>)> = root.get("nodes").and_then(Json::as_arr).unwrap().iter().map(|n| (n.get("path").and_then(Json::as_str), n.get("below").and_then(|b| b.get("added")).and_then(Json::as_i64))).collect();
+        assert_eq!((root.get("counting"), nodes), (Some(&Json::Bool(false)), vec![(Some("New"), Some(1))]));
+        let p: Json = ask("/api/romfs/file", &[("path", "Pack/Actor/Enemy_Tektite_Red.pack.zs")]);
+        assert_eq!((p.get("readable").and_then(Json::as_str), p.get("rst").and_then(Json::as_i64)), (Some("Red Tektite"), Some(4096)));
+        let l: Json = ask("/api/romfs/file", &[("path", "Logic/Room_Gate_1.logic.root.ainb")]);
+        assert_eq!(l.get("viewers"), Some(&Json::strs(["#tab=romfs&sub=groups&map=Grave", "#tab=romfs&sub=graph&g=seq:Logic/Room_Gate_1.logic.root.ainb"])));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn feat_romfs_list_route_pages_a_folder_and_refuses_paths_outside_the_game() {
+        let game: PB = std::env::temp_dir().join(format!("ootrr-devtools-api-list-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&game);
+        std::fs::create_dir_all(game.join("Banc/Graveyard")).unwrap();
+        std::fs::write(game.join("Banc/Graveyard/a.bin"), "ab").unwrap();
+        let api: Api = Api::new(false, false);
+        let ask = |q: &[(&str, &str)]| -> Answer {
+            let mut r: Req = rq("GET", "/api/romfs/list", &[], "");
+            r.query = q.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+            api.answer(&r)
+        };
+        assert_eq!(ask(&[]).status, 409);
+        *lock(&api.shown) = Some(Shown {
+            name: "test".into(),
+            game: Some(game.clone()),
+            lib: Library { fs: crate::files::tests::folder(&game), defs: Vec::new(), mods: Vec::new(), actors: crate::actors::Actors::default() },
+            flags: None,
+            groups: None,
+            tree: None,
+            facts: Known::default(),
+        });
+        let root: Answer = ask(&[]);
+        assert_eq!(root.status, 200);
+        let j: Json = ootrr_core::json::parse(&String::from_utf8(root.body).unwrap()).unwrap();
+        assert_eq!(j.get("total").and_then(Json::as_i64), Some(1));
+        let n: &Json = &j.get("nodes").and_then(Json::as_arr).unwrap()[0];
+        assert_eq!((n.get("path").and_then(Json::as_str), n.get("kind").and_then(Json::as_str), n.get("count").and_then(Json::as_i64)), (Some("Banc"), Some("folder"), Some(1)));
+        let f: Answer = ask(&[("path", "Banc/Graveyard"), ("from", "0")]);
+        let j: Json = ootrr_core::json::parse(&String::from_utf8(f.body).unwrap()).unwrap();
+        assert_eq!(j.get("nodes").and_then(Json::as_arr).unwrap()[0].get("size").and_then(Json::as_i64), Some(2));
+        assert_eq!(ask(&[("path", "Nope")]).status, 404);
+        assert_eq!(ask(&[("path", "../x")]).status, 422);
+        assert_eq!(ask(&[("path", "Banc"), ("from", "x")]).status, 400);
+        let find = |q: &str| -> Json {
+            let mut r: Req = rq("GET", "/api/romfs/search", &[], "");
+            r.query = vec![("q".to_string(), q.to_string())];
+            let a: Answer = api.answer(&r);
+            assert_eq!(a.status, 200);
+            ootrr_core::json::parse(&String::from_utf8(a.body).unwrap()).unwrap()
+        };
+        let hits = |j: &Json| -> Vec<String> { j.get("hits").and_then(Json::as_arr).unwrap().iter().filter_map(|h| h.get("path").and_then(Json::as_str).map(str::to_string)).collect() };
+        assert_eq!(hits(&find("A.BIN")), ["Banc/Graveyard/a.bin"]);
+        assert_eq!(find("a.bin").get("more"), Some(&Json::Bool(false)));
+        assert_eq!(hits(&find("a")), Vec::<String>::new());
+        let file = |path: &str| -> Answer {
+            let mut r: Req = rq("GET", "/api/romfs/file", &[], "");
+            r.query = vec![("path".to_string(), path.to_string())];
+            api.answer(&r)
+        };
+        let a: Answer = file("Banc/Graveyard/a.bin");
+        assert_eq!(a.status, 200);
+        let j: Json = ootrr_core::json::parse(&String::from_utf8(a.body).unwrap()).unwrap();
+        assert_eq!((j.get("kind").and_then(Json::as_str), j.get("size").and_then(Json::as_i64), j.get("dict")), (Some("file"), Some(2), Some(&Json::Null)));
+        assert_eq!(file("Banc").status, 200);
+        assert_eq!(file("Banc/none.bin").status, 404);
+        assert_eq!(file("../x").status, 422);
+        std::fs::remove_dir_all(&game).unwrap();
     }
 }
