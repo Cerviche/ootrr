@@ -2171,7 +2171,7 @@ mod tests {
                 left += n;
                 redrawn += r;
             }
-            println!("{g:?}: {left} left out, {redrawn} redrawn in {TEN_X_SEEDS} seeds; seeds over by fixed extras {fx}, by a kind with no joints {zr}");
+            println!("{g:?}: {left} left out, {redrawn} redrawn in {TEN_X_SEEDS} seeds. Seeds over by fixed extras {fx}, by a kind with no joints {zr}");
             if g.is_none() {
                 assert!(left == 0 && redrawn > 0, "{left} {redrawn}");
             }
