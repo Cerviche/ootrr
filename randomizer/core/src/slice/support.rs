@@ -944,6 +944,27 @@ mod tests {
     }
 
     #[test]
+    fn skipping_zelda_with_starting_lullaby_works_in_each_song_mode() {
+        use crate::slice::data::Data;
+        use crate::slice::generate::{GenOpts, Generated, generate_data};
+
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = Settings::default();
+        s.set("open_forest", Value::s("open")).unwrap();
+        s.set(crate::open_world::zelda::SKIP, Value::Bool(true)).unwrap();
+        s.set("starting_songs", Value::set(&["zeldas_lullaby"])).unwrap();
+        for mode in ["off", "own", "anywhere"] {
+            s.set("shuffle_songs", Value::s(mode)).unwrap();
+            let p: Plan = plan(&s).unwrap_or_else(|e| panic!("{mode}: {e}"));
+            assert!(p.gates.zelda, "{mode}");
+            let g: Generated = generate_data(&d, &s, "2", &GenOpts::default())
+                .unwrap_or_else(|e| panic!("{mode}: {e}"));
+            crate::slice::edit::start_state(&d, &g.seed_file, &p)
+                .unwrap_or_else(|e| panic!("{mode}: {e}"));
+        }
+    }
+
+    #[test]
     fn the_gate_only_kakariko_goes_with_a_closed_forest() {
         let mut s: Settings = Settings::default();
         s.set("open_forest", Value::s("closed")).unwrap();

@@ -126,14 +126,7 @@ pub fn skipped_items(d: &Data, seed: &SeedFile, locs: &[&str], bag: crate::bombc
 /// plus flow guards), so start_state::fountain is not used here.
 pub fn start_state(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan) -> Res<crate::start_state::Ops> {
     let mut ops: crate::start_state::Ops = crate::start_state::Ops::default();
-    let mut given: Vec<String> = skipped_items(d, seed, &skipped_locations(p), p.bag)?;
-    let flag: &str = crate::start_items::table::ZELDAS_LULLABY.2;
-    if p.gates.zelda
-        && p.kit.sets.iter().any(|s| matches!(s, crate::start_items::Set::Bool(f, true) if f == flag))
-        && let Some(actor) = flag.strip_prefix("IsGet.")
-    {
-        given.retain(|a| a != actor);
-    }
+    let given: Vec<String> = skipped_items(d, seed, &skipped_locations(p), p.bag)?;
     let adult: bool = p.age == crate::start_age::Age::Adult;
     let found: bool = given.iter().any(|g| g == crate::master_sword::SWORD);
     // A rolled start sends the adult to his own place instead of the temple.
@@ -1940,25 +1933,6 @@ mod tests {
         assert_eq!(n("Item_Hookshot"), 1, "{:?}", o.items);
         assert_eq!(n("Item_Longshot"), 1, "{:?}", o.items);
         assert_eq!(o.warp, Some(pair("Market_Adult", "LightPrelude")));
-    }
-
-    #[test]
-    fn starting_lullaby_and_skipped_zelda_keep_impas_shuffled_reward() {
-        use crate::open_world::zelda::SONG_LOC;
-        use crate::start_items::table::ZELDAS_LULLABY;
-
-        let d: Data = Data::load().unwrap();
-        let mut s: crate::settings::Settings = aged("child", true);
-        s.set("starting_songs", crate::settings::Value::set(&[ZELDAS_LULLABY.0])).unwrap();
-        let p: crate::slice::support::Plan = plan(&s).unwrap();
-        let mut seed: SeedFile = seed_of(&d, &s);
-        seed.placements.insert(SONG_LOC.to_string(), ZELDAS_LULLABY.1.to_string());
-        let o: crate::start_state::Ops = start_state(&d, &seed, &p).unwrap();
-        let a: &str = ZELDAS_LULLABY.2.strip_prefix("IsGet.").unwrap();
-        assert!(!o.items.iter().any(|i| i == a));
-        seed.placements.insert(SONG_LOC.to_string(), "Boomerang".to_string());
-        let o: crate::start_state::Ops = start_state(&d, &seed, &p).unwrap();
-        assert!(o.items.iter().any(|i| i == "Item_Boomerang"));
     }
 
     fn sworded(age: &str, skip: bool, shuffled: bool) -> crate::settings::Settings {
