@@ -193,7 +193,7 @@ mod tests {
     #[test]
     fn the_families_are_listed_once_each_in_the_order_they_are_written() {
         let names: Vec<&str> = FAMILIES.iter().map(|f| f.name).collect();
-        let want: [&str; 19] = [
+        let want: [&str; 20] = [
             "leevers",
             "tektites",
             "knuckles",
@@ -213,6 +213,7 @@ mod tests {
             "middle_boss_lizalfos",
             "beamos",
             "floormaster_mini",
+            "dodongo",
         ];
         assert_eq!(names, want);
         let late: Vec<&str> = FAMILIES.iter().filter(|f| matches!(f.write, Write::Encounter(_))).map(|f| f.name).collect();

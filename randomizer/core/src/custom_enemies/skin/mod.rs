@@ -25,10 +25,10 @@ pub const PLAIN: [&str; 18] = [
     "Enemy_C_Anubis",
     "Enemy_C_BigOcto",
     "Enemy_C_BubbleGreenBig",
+    "Enemy_C_Dodongo",
     "Enemy_C_FlareDancer",
     "Enemy_C_Leever",
     "Enemy_C_LeeverGiant",
-    "Enemy_C_LikeLikeStorage",
     "Enemy_C_MoblinClub",
     "Enemy_C_MoblinSpear",
     "Enemy_C_PoeBig",
@@ -57,10 +57,11 @@ pub const LOOK: [&str; 14] = [
     "Enemy_C_TektiteRed",
     "Enemy_C_Wallmaster",
 ];
-pub const NOT: [(&str, &str); 4] = [
+pub const NOT: [(&str, &str); 5] = [
     ("Enemy_C_BeamosLongRange", "part of its grey is set in its materials, so the picture on the page would be wrong"),
     ("Enemy_C_DarkLink", "it wears the skins of Link"),
     ("Enemy_C_Gerudo", "it wears the skins of the Gerudo"),
+    ("Enemy_C_LikeLikeStorage", "a build step of its own paints its model"),
     ("Enemy_C_Volvagia", "a build step of its own makes it"),
 ];
 pub const ENDS: [&str; 2] = ["_Alb", "_Emc"];
@@ -404,6 +405,7 @@ const READS: [(&str, &[&str]); 32] = [
     ("Enemy_C_BubbleBlue", &["Model/Enemy_Bubble.Enemy_Bubble.bfres.zs", "Model/Enemy_Bubble_Animation.anim.bfres.zs", "Model/Enemy_Bubble.anim.bfres.zs"]),
     ("Enemy_C_BubbleGreenBig", &["Model/Enemy_Bubble_Big.Enemy_Bubble_Big.bfres.zs", "Model/Enemy_Bubble_Big_Animation.anim.bfres.zs"]),
     ("Enemy_C_BubbleWhite", &["Model/Enemy_Bubble.Enemy_Bubble.bfres.zs", "Model/Enemy_Bubble_Animation.anim.bfres.zs", "Model/Enemy_Bubble.anim.bfres.zs"]),
+    ("Enemy_C_Dodongo", &["Model/Enemy_Dodongo.Enemy_Dodongo.bfres.zs", "Model/Enemy_Dodongo_Animation.anim.bfres.zs"]),
     ("Enemy_C_FlareDancer", &["Model/Enemy_MiddleBoss_FlareDancer_Core.Enemy_MiddleBoss_FlareDancer_Core.bfres.zs", "Model/Enemy_MiddleBoss_FlareDancer_Core_Animation.anim.bfres.zs"]),
     ("Enemy_C_FloormasterMini", &["Model/Enemy_Floormaster_Little.Enemy_Floormaster_Little.bfres.zs", "Model/Enemy_Floormaster_Little_Animation.anim.bfres.zs", "Model/Enemy_Floormaster_Little.anim.bfres.zs"]),
     ("Enemy_C_GuayBoss", &["Model/Enemy_Guay.Enemy_Guay.bfres.zs", "Model/Enemy_Guay_Animation.anim.bfres.zs"]),
@@ -412,8 +414,7 @@ const READS: [(&str, &[&str]); 32] = [
     ("Enemy_C_KnuckleSilver", &["Model/Enemy_IronKnuckle_Silver.Enemy_IronKnuckle_Silver.bfres.zs", "Model/Enemy_Ironknuckle_Silver_Animation.anim.bfres.zs", "Model/Enemy_IronKnuckle_Silver.anim.bfres.zs"]),
     ("Enemy_C_KnuckleWhite", &["Model/Enemy_IronKnuckle_Silver.Enemy_IronKnuckle_Silver.bfres.zs", "Model/Enemy_Ironknuckle_Silver_Animation.anim.bfres.zs", "Model/Enemy_IronKnuckle_Silver.anim.bfres.zs"]),
     ("Enemy_C_Leever", &["Model/Enemy_Leever.Enemy_Leever.bfres.zs", "Model/Enemy_Leever_Animation.anim.bfres.zs"]),
-    ("Enemy_C_LeeverGiant", &["Model/Enemy_Leever.Enemy_Leever.bfres.zs", "Model/Enemy_Leever_Animation.anim.bfres.zs"]),
-    ("Enemy_C_LikeLikeStorage", &["Model/Enemy_LikeLike.Enemy_LikeLike.bfres.zs", "Model/Enemy_LikeLike_Animation.anim.bfres.zs"]),
+    ("Enemy_C_LeeverGiant", &["Model/Enemy_Leever_Big.Enemy_Leever_Big.bfres.zs", "Model/Enemy_Leever_Animation.anim.bfres.zs"]),
     ("Enemy_C_MiddleBossLizalfos", &["Model/Enemy_Lizalfos.Enemy_Lizalfos.bfres.zs", "Model/Enemy_Lizalfos_Animation.anim.bfres.zs"]),
     ("Enemy_C_MoblinClub", &["Model/Enemy_Moblin_Club.Enemy_Moblin_Club.bfres.zs", "Model/Enemy_Moblin_Club_Animation.anim.bfres.zs"]),
     ("Enemy_C_MoblinSpear", &["Model/Enemy_Moblin.Enemy_Moblin.bfres.zs", "Model/Enemy_Moblin_Animation.anim.bfres.zs"]),
