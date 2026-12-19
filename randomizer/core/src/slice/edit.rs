@@ -774,7 +774,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         crate::master_sword::stage(&mut rf, &mut late, &work, &give_for(crate::master_sword::LOC))?;
     }
     if p.sot_swap {
-        crate::sot_swap::stage(&mut rf, &mut late, &work, &p.door)?;
+        crate::sot_swap::stage(&mut rf, &mut late, &work, &p.door, p.age)?;
     }
     if let Some(b) = &bosses {
         crate::boss_shuffle::stage(&mut rf, &mut late, &work, b, p.qol.navi != crate::qol::navi_return::Mode::Off)?;
