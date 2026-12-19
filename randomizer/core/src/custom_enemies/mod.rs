@@ -4,6 +4,7 @@ pub mod beamos;
 pub mod big_octo;
 pub mod bubble;
 pub mod darklink;
+pub mod dodongo;
 pub mod flare_dancer;
 pub mod floormaster_mini;
 pub mod gerudo;
@@ -68,7 +69,7 @@ fn write_tektites(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, placed: &[&s
     tektites::write(rf, pk, rst, &tektites::classes(placed))
 }
 
-pub const FAMILIES: [Family; 19] = [
+pub const FAMILIES: [Family; 20] = [
     Family { name: "leevers", base_of: leevers::base_of, sources: || vec![pack::pack_of(leevers::BASE), pack::pack_of(leevers::GIANT_BASE), leevers::GLOBAL.to_string()], scan: Scan::Leevers, write: Write::Placed(leevers::write) },
     Family { name: "tektites", base_of: tektites::base_of, sources: || pairs(&tektites::PAIRS), scan: Scan::Seen(tektites::placed), write: Write::Placed(write_tektites) },
     Family { name: "knuckles", base_of: knuckles::base_of, sources: || pairs(&knuckles::PAIRS), scan: Scan::Seen(knuckles::placed), write: Write::Placed(knuckles::write) },
@@ -100,6 +101,7 @@ pub const FAMILIES: [Family; 19] = [
         scan: Scan::Seen(floormaster_mini::placed),
         write: Write::Encounter(floormaster_mini::write),
     },
+    Family { name: "dodongo", base_of: dodongo::base_of, sources: dodongo::sources, scan: Scan::Seen(dodongo::placed), write: Write::Placed(dodongo::write) },
 ];
 
 pub fn base_of(g: &str) -> Option<&'static str> {
