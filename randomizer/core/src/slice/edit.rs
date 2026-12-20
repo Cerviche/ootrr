@@ -774,7 +774,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         crate::master_sword::stage(&mut rf, &mut late, &work, &give_for(crate::master_sword::LOC))?;
     }
     if p.sot_swap {
-        crate::sot_swap::stage(&mut rf, &mut late, &work, &p.door)?;
+        crate::sot_swap::stage(&mut rf, &mut late, &work, &p.door, p.age, p.ageless.master_sword)?;
     }
     if let Some(b) = &bosses {
         crate::boss_shuffle::stage(&mut rf, &mut late, &work, b, p.qol.navi != crate::qol::navi_return::Mode::Off)?;
@@ -883,6 +883,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     if p.fast {
         crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::fast::reveal::GIVE_FLOW, crate::fast::reveal::patch_give)?;
     }
+    crate::ageless::stage(&mut rf, &mut late, &work, &p.ageless, p.master_sword)?;
     let giant: bool = p.difficulty.gate_list().iter().any(|g| g.new_kind == crate::difficulty::gates::LEEVER_GIANT);
     let custom_placed: crate::custom_enemies::Placed = crate::custom_enemies::scan_placed(&mut rf, &late, giant, swapped_leevers)?;
     let sized_placed: Vec<(String, crate::difficulty::size_data::Tier)> = match p.difficulty.sizes()? {
