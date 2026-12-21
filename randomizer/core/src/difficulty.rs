@@ -25,6 +25,7 @@ pub mod ground;
 pub mod moving_ground;
 pub mod horde;
 pub mod fairy;
+pub mod fairy_cutscene;
 pub mod fast_redead;
 pub mod flows;
 pub use ootrr_game::elink;
@@ -624,9 +625,13 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     if o.fairy_helps {
         step(rf, &mut outs, have, |rf, have| Ok(fairy::stage(rf, have, ACTOR_PACKS)?.1))?;
     }
-    if o.regen || o.fairy_helps {
-        step(rf, &mut outs, have, fx::link_stage)?;
-    } else if o.mega_like {
+    if o.regen {
+        step(rf, &mut outs, have, |rf, have| fx::link_stage_parts(rf, have, &fx::REGEN_PARTS, fx::REGEN_FRAMES))?;
+    }
+    if o.fairy_helps {
+        step(rf, &mut outs, have, |rf, have| fx::link_stage_parts(rf, have, &fx::FAIRY_PARTS, fx::FAIRY_FRAMES))?;
+    }
+    if o.mega_like {
         step(rf, &mut outs, have, |rf, have| fx::link_stage_for(rf, have, vec![crate::custom_enemies::likelike_storage::BASE.to_string()]))?;
     }
     if o.backup && soul_mode != crate::enemy_souls::Mode::Enemies {
@@ -642,6 +647,7 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     if o.fairy_helps {
         step(rf, &mut outs, have, |rf, have| Ok(vec![edit_zs(rf, have, flows::OVER_FILE, |raw| flows::fairy_used(raw, flows::OVER_FLOW, flows::REVIVE))?]))?;
         step(rf, &mut outs, have, |rf, have| Ok(vec![edit_zs(rf, have, flows::OUT_FAIRY_FILE, |raw| flows::fairy_used(raw, flows::OUT_FAIRY_FLOW, flows::OUT_FAIRY))?]))?;
+        step(rf, &mut outs, have, fairy_cutscene::stage)?;
     }
     if o.no_bottles {
         for (file, name) in flows::BOTTLE_FLOWS {
@@ -1749,7 +1755,7 @@ mod tests {
         }
         at(bowling::PACK);
         at(bowling::PACK_B);
-        assert!(!outs.iter().any(|x| x.path.contains("Player_")), "the player packs are left alone");
+        assert!(fairy_cutscene::PLAYER_PACKS.iter().all(|p| outs.iter().any(|x| x.path == *p)), "the fairy cutscene patches all three player packs");
         let plain: Vec<Out> = stage(&mut rf, &Opts { health: 200, damage: 150, speed: 150, no_hearts: true, no_ammo: true, no_target: true, ..Opts::default() }, &none, "seed").unwrap();
         for x in plain.iter().filter(|x| x.path.ends_with(".pack.zs")) {
             if x.new > x.old {
@@ -1819,7 +1825,7 @@ mod tests {
         let vanilla_emits = |n: &str| -> usize { crate::ainb::Ainb::parse(&sarc::get(&vanilla, n).unwrap().data).unwrap().find_els(fx::EMIT).len() };
         for name in ["AI/Enemy_Stalfos.utility.root.ainb", "AI/EnemyBase.utility.root.ainb"] {
             let caller: crate::ainb::Ainb = crate::ainb::Ainb::parse(&sarc::get(&shared, name).unwrap().data).unwrap();
-            assert_eq!((caller.find_els(regen::HEAL).len(), caller.find_els(fairy::CLEAR).len(), caller.find_els(backup::REQUEST).len(), caller.find_els(fx::EMIT).len() - vanilla_emits(name)), (4, 1, 1, 7),"{name} carries regen, fairy and backup, each with its flash");
+            assert_eq!((caller.find_els(regen::HEAL).len(), caller.find_els(fairy::CLEAR).len(), caller.find_els(backup::REQUEST).len(), caller.find_els(fx::EMIT).len() - vanilla_emits(name)), (4, 1, 1, 4), "{name} carries regen, fairy and backup, each with its flash");
             assert!(crate::ainb::audit(&caller).is_empty());
         }
         assert_eq!(outs.iter().filter(|x| x.path == "Pack/Actor/Enemy_Stalfos.pack.zs").count(), 1);
@@ -1828,7 +1834,8 @@ mod tests {
         let heap = |y: &Byml, n: &str| -> Option<Node> { crate::pickup_pack::rows::find(y, n)?.get(crate::pickup_pack::rows::HEAP).cloned() };
         let Some(Node::I32(h)) = heap(&before, "Enemy_Stalfos") else { panic!() };
         assert_eq!(heap(&table, "Enemy_Stalfos"), Some(Node::I32(h + regen::HEAP_EXTRA + fairy::HEAP_EXTRA + backup::HEAP_EXTRA)), "the heap growth of each graph edit adds up");
-        assert_eq!(heap(&table, "Player_Child"), heap(&before, "Player_Child"));
+        let Some(Node::I32(ph)) = heap(&before, "Player_Child") else { panic!() };
+        assert_eq!(heap(&table, "Player_Child"), Some(Node::I32(ph + fairy_cutscene::PLAYER_HEAP)));
         for (file, name, used, other) in [(flows::OVER_FILE, flows::OVER_FLOW, flows::REVIVE, flows::HEART_MARK), (flows::OUT_FAIRY_FILE, flows::OUT_FAIRY_FLOW, flows::OUT_FAIRY, flows::BOTTLE_MARK)] {
             let b: crate::bfevfl::Bf = crate::bfevfl::Bf::parse(&rf.zs.decompress(&at(file).z).unwrap()).unwrap();
             let f: &crate::bfevfl::Flow = b.flows.iter().find(|f| f.name == name).unwrap();
@@ -2506,7 +2513,7 @@ mod tests {
         assert!(sarc::get(&es, backup::STALFOS_GRAPH).map(|e| &e.data) == sarc::get(&was, backup::STALFOS_GRAPH).map(|e| &e.data), "the module itself is vanilla");
         assert!(sarc::get(&es, backup::HELPERS[backup::helper_of("Enemy_Stalfos")].1).is_some() && sarc::get(&was, backup::HELPERS[backup::helper_of("Enemy_Stalfos")].1).is_none());
         assert_eq!(backup::holder_of(&es, "Enemy_Stalfos").unwrap().as_deref(), Some(backup::HELPERS[backup::helper_of("Enemy_Stalfos")].1));
-        assert!(!outs.iter().any(|x| x.path.contains("Player_")), "the player packs are left alone");
+        assert!(fairy_cutscene::PLAYER_PACKS.iter().all(|p| outs.iter().any(|x| x.path == *p)), "the fairy cutscene patches all three player packs");
     }
 
     #[test]
