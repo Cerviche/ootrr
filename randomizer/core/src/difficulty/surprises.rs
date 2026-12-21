@@ -77,7 +77,7 @@ pub const POT_KEYS: [&str; 8] = ["Dynamic", "Gyaml", "Hash", "IsPhysicsStable", 
 pub const RESETTER: &str = "SupplyItemResetSystemActor";
 pub const GROUPS: [&str; 2] = ["FarDeleteGroups", "SimultaneousGroups"];
 pub const NOTE: &str = "About 25 times in 100, cutting grass or breaking an ordinary pot lets out an enemy instead of the usual drop: a Poe or a small crawling hand from a pot, a Skulltula or a small hand from grass. A pot the game placed empty stays empty, and a pot that holds an item (a shuffled one, a key, a rupee) always gives its item and never an enemy. About 1 in 10 plain pots are flying pots in disguise (never pots that hold a key, a fairy, an item or a set drop, nor any in the first room of a dungeon). Experimental, untested in the game.";
-pub const SOULS_NOTE: &str = "With Enemy Souls on, cutting grass or breaking a pot never lets out an enemy: both give their usual drops. About 1 in 10 plain pots are flying pots in disguise (never pots that hold a key, a fairy, an item or a set drop, nor any in the first room of a dungeon), and each one appears only once you have the Flying Pot soul, or its region's soul when souls are grouped by region. Places outside every region get no disguised pots then. Experimental, untested in the game.";
+pub const SOULS_NOTE: &str = "With Enemy Souls on, pots and grass drop their usual items instead of spawning enemies. About 1 in 10 plain pots are disguised Flying Pots that appear once you have the Flying Pot soul, or their region's soul when grouped by region.";
 
 pub fn share(i: usize, n: usize) -> i32 {
     let over: Option<i32> = std::env::var(CHANCE_VAR).ok().and_then(|v| v.parse::<i32>().ok()).filter(|v| (1..=20).contains(v));

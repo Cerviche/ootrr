@@ -322,9 +322,9 @@ fn difficulty() -> Vec<Setting> {
         Setting::toggle(d::RANDOM_SIZES_NUM, d::RANDOM_SIZES, "difficulty", "Random Enemy Sizes", false)
             .tip("Enemies appear in five sizes from tiny to giant. Smaller enemies are faster and bigger ones are tougher. Untested in game."),
         Setting::choice(d::INVISIBLE_NUM, d::INVISIBLE, "difficulty", "Invisible Enemies", "default")
-            .opt("default", "Default", "Some enemies can only be seen through the Lens of Truth.")
-            .opt(d::invisible::NONE, "None", "Every enemy can be seen without the Lens.")
-            .tip("Default: some enemies can only be seen through the Lens of Truth, as in the game. None: every enemy can be seen without the Lens. Untested in game."),
+            .opt("default", "Default", "Some enemies need the Lens of Truth to be seen.")
+            .opt(d::invisible::NONE, "None", "Every enemy can be seen without the Lens of Truth.")
+            .tip("Whether enemies that normally need the Lens of Truth can be seen without it."),
         Setting::toggle(d::FAIRY_HELPS_NUM, d::FAIRY_HELPS, "difficulty", "Fairies Heal Enemies", false)
             .tip("Using a fairy heals every awake enemy and boss too."),
         Setting::toggle(d::ONE_HIT_NUM, d::ONE_HIT, "difficulty", "One-hit bosses", false)
