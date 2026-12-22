@@ -535,7 +535,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     marked.extend(crate::gift_keys::marked(&gift_keys));
     marked.extend(sent.iter().filter_map(|(i, d)| match i {
         crate::gift_keys::Item::Other(k) => Some((*k, *d)),
-        crate::gift_keys::Item::Small | crate::gift_keys::Item::Soul(_) => None,
+        crate::gift_keys::Item::Small | crate::gift_keys::Item::Soul(_) | crate::gift_keys::Item::Silver(_) => None,
     }));
     // Boss keys, maps and compasses sold in a shop deal name their dungeon after the sale.
     for (loc, item) in &seed.placements {
@@ -551,11 +551,11 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     }
     marked.extend(flow_cs.iter().chain(chest_cs.iter()).filter_map(|c| match c.item {
         crate::gift_keys::Item::Other(k) => Some((k, c.dungeon)),
-        crate::gift_keys::Item::Small | crate::gift_keys::Item::Soul(_) => None,
+        crate::gift_keys::Item::Small | crate::gift_keys::Item::Soul(_) | crate::gift_keys::Item::Silver(_) => None,
     }));
     marked.extend(key_cs.iter().filter_map(|c| match c.item {
         crate::gift_keys::Item::Other(k) => Some((k, c.dungeon)),
-        crate::gift_keys::Item::Small | crate::gift_keys::Item::Soul(_) => None,
+        crate::gift_keys::Item::Small | crate::gift_keys::Item::Soul(_) | crate::gift_keys::Item::Silver(_) => None,
     }));
     let mut traps: Vec<u64> = ts.iter().filter(|t| t.old_actor == crate::slice::trap_chests::ACTOR).map(|t| t.hash).collect();
     traps.extend(crate::slice::silver::trap_hashes(&d, seed));
@@ -567,7 +567,6 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         keys: &keys,
         hearts: &hearts,
         marked: &marked,
-        silver: &passes.silver_used,
         quiet: &quiet,
         work: &work,
         pots: &pots,
