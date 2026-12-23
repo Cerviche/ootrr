@@ -772,6 +772,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     if p.master_sword {
         crate::master_sword::stage(&mut rf, &mut late, &work, &give_for(crate::master_sword::LOC))?;
     }
+    crate::qol::navi_return::stage_warp_safety(&mut rf, &mut late, &work)?;
     if p.sot_swap {
         crate::sot_swap::stage(&mut rf, &mut late, &work, &p.door, p.age, p.ageless.master_sword)?;
     }
@@ -824,7 +825,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     crate::bombchu_bag::guard::stage(&mut rf, &mut late, &work, p.bag)?;
     crate::ocarina_hold::stage(&mut rf, &mut late, &work, crate::ocarina_hold::picked_up(&d, seed))?;
     crate::ocarina_hold::stage_sales(&mut rf, &mut late, &work, &crate::ocarina_hold::sale_events(&d, &flows, &scrub_jobs))?;
-    if crate::ocarina_hold::offered(&d, seed) || crate::slice::tcg_keys::medigoron(seed) {
+    if seed.placements.contains_key(crate::flow_extra::MEDIGORON) {
         crate::ocarina_hold::stage_room(&mut rf, &mut late, &work)?;
     }
     if let Some(t) = ts.iter().find(|t| t.hash == crate::slice::treasure::FIRST && t.key.is_none() && crate::progressive::guarded(&t.new_actor, p.bag)) {
@@ -911,6 +912,14 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
             crate::difficulty::backup::size(&mut rf, t)?;
         }
     }
+    if p.enemy_souls_mode.on() {
+        if rst.is_none() {
+            rst = Some(rsizetable::load(&mut rf)?);
+        }
+        if let Some(t) = rst.as_mut() {
+            crate::difficulty::minions::size(&mut rf, t)?;
+        }
+    }
     if p.difficulty.encounters {
         if rst.is_none() {
             rst = Some(rsizetable::load(&mut rf)?);
@@ -975,8 +984,14 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     if let Some(t) = p.difficulty.sizes()? {
         extra += crate::difficulty::size_place::write(&mut rf, &pk, &mut rst, &sized_placed, t, p.difficulty.pin_life())?;
     }
-    if p.difficulty.visible {
-        extra += crate::difficulty::invisible::write(&mut rf, &pk, &mut rst)?;
+    match p.difficulty.invisible {
+        crate::difficulty::invisible::Mode::None => {
+            extra += crate::difficulty::invisible::write(&mut rf, &pk, &mut rst)?;
+        }
+        crate::difficulty::invisible::Mode::Extra(pct) => {
+            extra += crate::difficulty::invisible_extra::write(&mut rf, &pk, &mut rst, &d, seed, pct)?;
+        }
+        crate::difficulty::invisible::Mode::Default => {}
     }
     if p.open.epona {
         extra += crate::open_world::write_epona_event(&mut rf, &pk, &mut rst)?;
