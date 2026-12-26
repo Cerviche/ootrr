@@ -119,6 +119,7 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     crate::slice::gold_rules::apply(&mut files, d, crate::gold_souls::wanted(over))?;
     crate::boss_souls::logic::apply(&mut files, crate::boss_souls::logic::wanted(over))?;
     crate::spots::inject(&mut files, over)?;
+    crate::slice::soul_rules::apply_flying(&mut files, soul_mode)?;
     if crate::flow_extra::potion::wanted(over) {
         crate::flow_extra::potion::apply(&mut files)?;
     }
@@ -150,6 +151,7 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     } else {
         s.add_helpers(&crate::slice::soul_rules::text(&helpers, souls)?)?;
     }
+    crate::slice::age_rules::apply(&mut files, d)?;
     if crate::pot_slice::strict::wanted(over) {
         let mut base: Spec = s.clone();
         base.regions.extend(unique(files.clone()));
@@ -643,6 +645,21 @@ mod tests {
     }
 
     #[test]
+    fn bug_a_child_without_an_explosive_reaches_the_dodongos_cavern_bombable_wall_skulltula() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world(&d).unwrap();
+        assert!(!w.settings.flag(crate::slice::bombchus::LOGIC_KEY));
+        let n: &str = "Dodongos Cavern GS Bombable Wall Baby Dodongos Room";
+        let kit: [&str; 4] = ["Kokiri Sword", "Deku Stick Drop", "Slingshot", "Boomerang"];
+        let mut bad: Vec<String> = Vec::new();
+        note(&mut bad, "child kit", rule_at(&w, n, Age::Child, 0, &kit), false);
+        note(&mut bad, "child Bomb Bag", rule_at(&w, n, Age::Child, 0, &plus(&kit, &["Bomb Bag"])), true);
+        note(&mut bad, "child Bombchus", rule_at(&w, n, Age::Child, 0, &plus(&kit, &["Bombchu Bag", "Bombchu Drop"])), true);
+        note(&mut bad, "adult Megaton Hammer", rule_at(&w, n, Age::Adult, 0, &["Megaton Hammer"]), true);
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    #[test]
     fn spells_the_lens_and_the_arrows_need_the_meter_item_and_nothing_else_gives_one() {
         let d: Data = Data::load().unwrap();
         let w: World = world(&d).unwrap();
@@ -687,8 +704,8 @@ mod tests {
     }
 
     const WORLD_PINS: [u64; 8] = [
-        14951502439122924339, 15540603328681624735, 12086089525202856163, 12086089525202856163,
-        5918497706596652828, 11464533717948696316, 12086089525202856163, 12086089525202856163,
+        4150554077121105580, 14198444564741473903, 12086089525202856163, 12086089525202856163,
+        10532152637343158580, 11030527445422826531, 12086089525202856163, 12086089525202856163,
     ];
 
     #[test]
