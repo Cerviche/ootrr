@@ -535,7 +535,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     marked.extend(crate::gift_keys::marked(&gift_keys));
     marked.extend(sent.iter().filter_map(|(i, d)| match i {
         crate::gift_keys::Item::Other(k) => Some((*k, *d)),
-        crate::gift_keys::Item::Small | crate::gift_keys::Item::Soul(_) => None,
+        crate::gift_keys::Item::Small | crate::gift_keys::Item::Soul(_) | crate::gift_keys::Item::Silver(_) => None,
     }));
     // Boss keys, maps and compasses sold in a shop deal name their dungeon after the sale.
     for (loc, item) in &seed.placements {
@@ -551,11 +551,11 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     }
     marked.extend(flow_cs.iter().chain(chest_cs.iter()).filter_map(|c| match c.item {
         crate::gift_keys::Item::Other(k) => Some((k, c.dungeon)),
-        crate::gift_keys::Item::Small | crate::gift_keys::Item::Soul(_) => None,
+        crate::gift_keys::Item::Small | crate::gift_keys::Item::Soul(_) | crate::gift_keys::Item::Silver(_) => None,
     }));
     marked.extend(key_cs.iter().filter_map(|c| match c.item {
         crate::gift_keys::Item::Other(k) => Some((k, c.dungeon)),
-        crate::gift_keys::Item::Small | crate::gift_keys::Item::Soul(_) => None,
+        crate::gift_keys::Item::Small | crate::gift_keys::Item::Soul(_) | crate::gift_keys::Item::Silver(_) => None,
     }));
     let mut traps: Vec<u64> = ts.iter().filter(|t| t.old_actor == crate::slice::trap_chests::ACTOR).map(|t| t.hash).collect();
     traps.extend(crate::slice::silver::trap_hashes(&d, seed));
@@ -567,7 +567,6 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         keys: &keys,
         hearts: &hearts,
         marked: &marked,
-        silver: &passes.silver_used,
         quiet: &quiet,
         work: &work,
         pots: &pots,
@@ -773,6 +772,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     if p.master_sword {
         crate::master_sword::stage(&mut rf, &mut late, &work, &give_for(crate::master_sword::LOC))?;
     }
+    crate::qol::navi_return::stage_warp_safety(&mut rf, &mut late, &work)?;
     if p.sot_swap {
         crate::sot_swap::stage(&mut rf, &mut late, &work, &p.door, p.age, p.ageless.master_sword)?;
     }
@@ -825,7 +825,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     crate::bombchu_bag::guard::stage(&mut rf, &mut late, &work, p.bag)?;
     crate::ocarina_hold::stage(&mut rf, &mut late, &work, crate::ocarina_hold::picked_up(&d, seed))?;
     crate::ocarina_hold::stage_sales(&mut rf, &mut late, &work, &crate::ocarina_hold::sale_events(&d, &flows, &scrub_jobs))?;
-    if crate::ocarina_hold::offered(&d, seed) || crate::slice::tcg_keys::medigoron(seed) {
+    if seed.placements.contains_key(crate::flow_extra::MEDIGORON) {
         crate::ocarina_hold::stage_room(&mut rf, &mut late, &work)?;
     }
     if let Some(t) = ts.iter().find(|t| t.hash == crate::slice::treasure::FIRST && t.key.is_none() && crate::progressive::guarded(&t.new_actor, p.bag)) {
@@ -912,6 +912,14 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
             crate::difficulty::backup::size(&mut rf, t)?;
         }
     }
+    if p.enemy_souls_mode.on() {
+        if rst.is_none() {
+            rst = Some(rsizetable::load(&mut rf)?);
+        }
+        if let Some(t) = rst.as_mut() {
+            crate::difficulty::minions::size(&mut rf, t)?;
+        }
+    }
     if p.difficulty.encounters {
         if rst.is_none() {
             rst = Some(rsizetable::load(&mut rf)?);
@@ -971,8 +979,19 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     } else {
         Vec::new()
     };
+    let (skin_files, skin_lines): (usize, Vec<String>) = crate::custom_enemies::skin::write(&mut rf, &pk, &mut rst)?;
+    extra += skin_files;
     if let Some(t) = p.difficulty.sizes()? {
         extra += crate::difficulty::size_place::write(&mut rf, &pk, &mut rst, &sized_placed, t, p.difficulty.pin_life())?;
+    }
+    match p.difficulty.invisible {
+        crate::difficulty::invisible::Mode::None => {
+            extra += crate::difficulty::invisible::write(&mut rf, &pk, &mut rst)?;
+        }
+        crate::difficulty::invisible::Mode::Extra(pct) => {
+            extra += crate::difficulty::invisible_extra::write(&mut rf, &pk, &mut rst, &d, seed, pct)?;
+        }
+        crate::difficulty::invisible::Mode::Default => {}
     }
     if p.open.epona {
         extra += crate::open_world::write_epona_event(&mut rf, &pk, &mut rst)?;
@@ -1217,6 +1236,10 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     if !mega_lines.is_empty() {
         notes.push("Storage Like Likes, files made:".to_string());
         notes.extend(mega_lines.iter().map(|l| format!("  {l}")));
+    }
+    if !skin_lines.is_empty() {
+        notes.push("Custom enemies in recolours of their own:".to_string());
+        notes.extend(skin_lines.iter().map(|l| format!("  {l}")));
     }
     if let Some((_, a)) = &loads {
         notes.push(format!("{} events now load the flows their edited events call:", a.len()));
